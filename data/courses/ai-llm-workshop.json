@@ -1,11 +1,20 @@
 {
   "id": "ai-llm-workshop",
   "title": "KI & LLMs in der Softwareentwicklung",
-  "description": "Umfassender Workshop zu LLMs im Coding-Kontext: Von Grundlagen über Best Practices bis zur praktischen Anwendung",
+  "description": "Praxisnaher Workshop zu LLMs, Coding-Agenten und Modellalternativen: von Grundlagen über Prompting bis zu provider-unabhängiger Integration",
   "author": "Nika Klassen",
   "difficulty": "intermediate",
   "estimatedHours": 8,
-  "tags": ["AI", "LLM", "Prompting", "Coding", "GPT", "Copilot"],
+  "tags": [
+    "AI",
+    "LLM",
+    "Prompting",
+    "Coding",
+    "Groq",
+    "Anthropic",
+    "SambaNova",
+    "GitHub Copilot"
+  ],
   "modules": [
     {
       "id": "intro-basics",
@@ -17,7 +26,7 @@
           "title": "Architektur-Grundlagen",
           "type": "text",
           "content": {
-            "text": "## Transformer & Attention-Mechanismen\n\nLarge Language Models (LLMs) basieren auf der Transformer-Architektur, die 2017 von Google eingeführt wurde.\n\n### Kernkonzepte:\n- **Self-Attention**: Ermöglicht dem Modell, Beziehungen zwischen allen Wörtern in einem Text zu verstehen\n- **Positional Encoding**: Gibt dem Modell Information über die Position von Wörtern\n- **Multi-Head Attention**: Mehrere parallele Attention-Mechanismen für verschiedene Aspekte\n\n### Unterschied: Reasoning-Modelle vs. klassische LLMs\n- **Klassische LLMs** (GPT-3.5): Schnelle Antworten, gut für einfache Aufgaben\n- **Reasoning-Modelle** (o1, Claude 3): Mehrschrittiges Denken, besser für komplexe Probleme"
+            "text": "## Transformer & Attention-Mechanismen\n\nLarge Language Models (LLMs) basieren überwiegend auf Transformer-Architekturen. Statt nur das nächste Wort aus dem lokalen Satzanfang abzuleiten, gewichten sie Beziehungen über einen längeren Kontext.\n\n### Kernkonzepte\n- **Self-Attention**: Gewichtet relevante Beziehungen zwischen Tokens im Kontext\n- **Positional Encoding**: Bewahrt Informationen zur Reihenfolge der Tokens\n- **Mixture of Experts**: Aktiviert bei vielen Modellen nur einen Teil der Parameter pro Token\n- **Reasoning-Modelle**: Reservieren zusätzliche Rechenschritte für Planung und Prüfung\n\n### Nicht die Marke entscheidet, sondern die Aufgabe\n- **Schnelle Modelle**: Autocomplete, kurze Transformationen und kleine Refactorings\n- **Grosse Modelle**: schwierige Architektur- und Debugging-Aufgaben\n- **Lange Kontexte**: viele Dateien, Logs oder Dokumente auf einmal\n- **Coding-Agenten**: Modelle plus Werkzeuge, Dateizugriff, Tests und Feedbackschleifen\n\nVergleiche Modelle deshalb mit derselben Aufgabe und messbarer Bewertung statt mit einem pauschalen \"besten\" Anbieter. Meist variieren Qualität, Latenz, Datenschutz, Preis und Kontextlänge gemeinsam."
           }
         },
         {
@@ -33,7 +42,7 @@
           "title": "Überblick über aktuelle Tools & Modelle",
           "type": "text",
           "content": {
-            "text": "## AI-Tools für Entwickler\n\n### IDE-Integrationen\n| Tool | Stärken | IDE-Support |\n|------|---------|-------------|\n| **GitHub Copilot** | Code-Completion, Chat | VS Code, JetBrains, Neovim |\n| **Cursor** | Full IDE with AI | Standalone |\n| **Tabnine** | Privacy-focused | Alle gängigen IDEs |\n| **Windsurf** | Pair-Programming | VS Code |\n\n### Standalone-Tools\n- **ChatGPT**: Allrounder für alle Aufgaben\n- **Claude**: Starkes Reasoning, lange Kontexte\n- **Lovable AI**: UI/UX-fokussiert\n- **bolt.new**: Schnelles Prototyping\n\n### Vor- und Nachteile\n✅ **Vorteile**: Schnellere Entwicklung, weniger Boilerplate, bessere Dokumentation\n❌ **Nachteile**: Halluzinationen, veraltetes Wissen, Datenschutz-Bedenken"
+            "text": "## Das Modell-Ökosystem statt nur eines Assistenten\n\n| Kategorie | Beispiele | Gut für |\n|---|---|---|\n| **Schnelle Inferenz** | Groq, SambaNova | iteratives Coding, niedrige Latenz, Open-Weight-Modelle |\n| **Allround & lange Kontexte** | Anthropic Claude, Google Gemini | komplexe Analyse, grosse Codebasen, Dokumente |\n| **Microsoft-Ökosystem** | GitHub Copilot, Azure AI / Azure OpenAI | IDE-Workflows, Agenten, Enterprise-Governance |\n| **Lokale Modelle** | Ollama, LM Studio | sensible Daten, Experimente ohne Cloud |\n\n### GitHub Copilot ist nicht \"das Modell\"\nCopilot ist eine Coding-Umgebung, die je nach Funktion unterschiedliche Modelle bereitstellen kann. Entscheidend sind der konkrete Modus, die gewählte Modellfamilie, freigegebene Tools und die Unternehmensrichtlinien.\n\n### Auswahlrahmen\n1. **Qualität**: Kann das Modell die Aufgabe im vorhandenen Repo lösen?\n2. **Geschwindigkeit**: Passt die Antwortzeit zum Arbeitsrhythmus?\n3. **Kontext**: Reichen Tokenfenster und Dateiauswahl?\n4. **Werkzeuge**: Darf es suchen, editieren, Tests ausführen und Git nutzen?\n5. **Compliance**: Wo werden Prompts, Code und Logs verarbeitet?\n6. **Fallback**: Welches zweite Modell übernimmt, wenn das erste scheitert?\n\n### Empfohlener Workflow\nStarte mit einem schnellen Modell, wechsle bei komplexen Aufgaben zu einem stärkeren Reasoning-Modell und nutze eine unabhängige Prüfung für wichtige Änderungen. Das reduziert Lock-in und macht Modellverhalten sichtbar."
           }
         },
         {
@@ -44,21 +53,36 @@
             "questions": [
               {
                 "question": "Welche Architektur liegt den meisten modernen LLMs zugrunde?",
-                "options": ["RNN", "CNN", "Transformer", "LSTM"],
+                "options": [
+                  "RNN",
+                  "CNN",
+                  "Transformer",
+                  "LSTM"
+                ],
                 "correct": 2,
                 "explanation": "Die Transformer-Architektur mit Self-Attention ist die Grundlage für GPT, Claude und andere moderne LLMs."
               },
               {
                 "question": "Was ist der Hauptvorteil von Reasoning-Modellen gegenüber klassischen LLMs?",
-                "options": ["Schnellere Antworten", "Günstigerer Preis", "Besseres mehrschrittiges Denken", "Mehr Trainings-Daten"],
+                "options": [
+                  "Niedrigere Latenz",
+                  "Keine Halluzinationen",
+                  "Mehr Struktur und Prüfung bei komplexen Aufgaben",
+                  "Immer ein grösseres Kontextfenster"
+                ],
                 "correct": 2,
-                "explanation": "Reasoning-Modelle wie o1 sind für komplexe Probleme optimiert, die mehrere Denkschritte erfordern."
+                "explanation": "Reasoning-Modelle investieren häufig mehr Rechenaufwand in Planung und Verifikation; welches Modell besser ist, hängt trotzdem von Aufgabe, Latenz und Kosten ab."
               },
               {
-                "question": "Welches Tool ist bekannt für seinen Fokus auf Datenschutz?",
-                "options": ["GitHub Copilot", "ChatGPT", "Tabnine", "Cursor"],
-                "correct": 2,
-                "explanation": "Tabnine bietet on-premise Lösungen und legt besonderen Wert auf Datenschutz."
+                "question": "Was ist beim Einsatz von GitHub Copilot besonders wichtig zu unterscheiden?",
+                "options": [
+                  "Copilot ist immer dasselbe Modell",
+                  "Produkt, Agentenmodus, Modellwahl und erlaubte Tools sind getrennte Ebenen",
+                  "Microsoft-Tools benötigen keine Datenschutzprüfung",
+                  "Lokale Modelle funktionieren nur mit Copilot"
+                ],
+                "correct": 1,
+                "explanation": "GitHub Copilot ist eine Coding-Oberfläche. Modell, Modus, Werkzeuge, Datenfluss und Unternehmensrichtlinien bestimmen gemeinsam das Verhalten."
               }
             ]
           }
@@ -118,19 +142,34 @@
             "questions": [
               {
                 "question": "Welche Technik eignet sich am besten, um ein LLM zur schrittweisen Problemlösung anzuleiten?",
-                "options": ["Few-Shot-Prompting", "Chain-of-Thought", "Role-Play", "Zero-Shot"],
+                "options": [
+                  "Few-Shot-Prompting",
+                  "Chain-of-Thought",
+                  "Role-Play",
+                  "Zero-Shot"
+                ],
                 "correct": 1,
                 "explanation": "Chain-of-Thought-Prompting ermutigt das LLM, seinen Denkprozess zu zeigen und Schritt für Schritt vorzugehen."
               },
               {
                 "question": "Was ist der Hauptvorteil von Few-Shot-Prompting?",
-                "options": ["Schnellere Antworten", "Das Modell lernt das gewünschte Muster durch Beispiele", "Weniger Token-Verbrauch", "Bessere Kreativität"],
+                "options": [
+                  "Schnellere Antworten",
+                  "Das Modell lernt das gewünschte Muster durch Beispiele",
+                  "Weniger Token-Verbrauch",
+                  "Bessere Kreativität"
+                ],
                 "correct": 1,
                 "explanation": "Durch konkrete Beispiele versteht das LLM besser, welches Format und welchen Stil du erwartest."
               },
               {
                 "question": "Wann solltest du Role-Play-Prompts verwenden?",
-                "options": ["Immer", "Nur bei kreativen Aufgaben", "Wenn du spezialisierte, konsistente Antworten brauchst", "Nur für Debugging"],
+                "options": [
+                  "Immer",
+                  "Nur bei kreativen Aufgaben",
+                  "Wenn du spezialisierte, konsistente Antworten brauchst",
+                  "Nur für Debugging"
+                ],
                 "correct": 2,
                 "explanation": "Role-Play hilft, wenn du Antworten aus einer bestimmten Perspektive brauchst, z.B. als Code-Reviewer oder Architekt."
               }
@@ -147,7 +186,12 @@
               {
                 "title": "Verbessere diesen Prompt",
                 "badPrompt": "Schreib mir eine Login-Funktion",
-                "hints": ["Welche Sprache?", "Welches Framework?", "Welche Security-Anforderungen?", "Wie soll mit Fehlern umgegangen werden?"],
+                "hints": [
+                  "Welche Sprache?",
+                  "Welches Framework?",
+                  "Welche Security-Anforderungen?",
+                  "Wie soll mit Fehlern umgegangen werden?"
+                ],
                 "exampleGoodPrompt": "Schreibe eine Login-Funktion in TypeScript für ein Next.js 14 Projekt mit folgenden Anforderungen:\n- Nutze bcrypt für Passwort-Hashing\n- Implementiere Rate-Limiting (max 5 Versuche pro Minute)\n- Gib aussagekräftige Fehlermeldungen zurück (ohne Security-relevante Details)\n- Nutze Zod für Input-Validierung\n- Schreibe Jest-Tests für Success- und Failure-Cases"
               },
               {
@@ -200,12 +244,23 @@
               {
                 "title": "Kleine Aufgabe: Utility-Funktion",
                 "task": "Generiere eine Funktion, die Datums-Strings in verschiedenen Formaten parst und normalisiert",
-                "requirements": ["TypeScript", "Fehlerbehandlung", "Tests", "JSDoc-Dokumentation"]
+                "requirements": [
+                  "TypeScript",
+                  "Fehlerbehandlung",
+                  "Tests",
+                  "JSDoc-Dokumentation"
+                ]
               },
               {
                 "title": "Große Aufgabe: REST-API-Endpoint",
                 "task": "Generiere einen kompletten CRUD-Endpoint für eine User-Ressource",
-                "requirements": ["Next.js App Router", "Zod-Validierung", "Error-Handling", "Rate-Limiting", "Tests"]
+                "requirements": [
+                  "Next.js App Router",
+                  "Zod-Validierung",
+                  "Error-Handling",
+                  "Rate-Limiting",
+                  "Tests"
+                ]
               }
             ]
           }
@@ -237,7 +292,13 @@
           "content": {
             "description": "Refactore Legacy-Code mit LLM-Unterstützung",
             "codeToRefactor": "function processData(d) {\n  var result = [];\n  for (var i = 0; i < d.length; i++) {\n    if (d[i].status == 'active') {\n      if (d[i].type == 'premium') {\n        result.push({n: d[i].name, v: d[i].value * 1.2});\n      } else {\n        result.push({n: d[i].name, v: d[i].value});\n      }\n    }\n  }\n  return result;\n}",
-            "goals": ["Modern ES6+ Syntax", "Aussagekräftige Variablennamen", "Funktionale Programmierung", "TypeScript-Typen", "Tests"]
+            "goals": [
+              "Modern ES6+ Syntax",
+              "Aussagekräftige Variablennamen",
+              "Funktionale Programmierung",
+              "TypeScript-Typen",
+              "Tests"
+            ]
           }
         },
         {
@@ -247,7 +308,13 @@
           "content": {
             "description": "Lasse Unit-Tests generieren und verbessere sie",
             "functionToTest": "async function fetchUserData(userId: string): Promise<User | null> {\n  try {\n    const response = await fetch(`/api/users/${userId}`);\n    if (!response.ok) {\n      if (response.status === 404) return null;\n      throw new Error(`HTTP ${response.status}`);\n    }\n    return response.json();\n  } catch (error) {\n    console.error('Failed to fetch user:', error);\n    throw error;\n  }\n}",
-            "requirements": ["Jest + Testing Library", "Mock fetch", "Test alle Branches", "Edge-Cases", "Error-Scenarios"]
+            "requirements": [
+              "Jest + Testing Library",
+              "Mock fetch",
+              "Test alle Branches",
+              "Edge-Cases",
+              "Error-Scenarios"
+            ]
           }
         },
         {
@@ -258,7 +325,15 @@
             "description": "Übersetze User Stories in technische Tasks",
             "userStory": "Als Benutzer möchte ich mich mit meiner E-Mail-Adresse registrieren können, damit ich Zugang zu Premium-Features habe.",
             "task": "Erstelle einen Prompt, der diese Story in detaillierte technische Tasks aufteilt",
-            "expectedOutput": ["API-Endpoints", "Datenbank-Schema", "Frontend-Komponenten", "Validierung", "E-Mail-Verifizierung", "Tests", "Acceptance Criteria"]
+            "expectedOutput": [
+              "API-Endpoints",
+              "Datenbank-Schema",
+              "Frontend-Komponenten",
+              "Validierung",
+              "E-Mail-Verifizierung",
+              "Tests",
+              "Acceptance Criteria"
+            ]
           }
         },
         {
@@ -270,9 +345,19 @@
             "challenge": {
               "title": "Real-Time Search mit Debouncing",
               "requirements": "Implementiere eine React-Komponente für Echtzeit-Suche mit:\n- Debounced API-Calls (300ms)\n- Loading-State\n- Error-Handling\n- Keyboard-Navigation durch Ergebnisse\n- Accessibility (ARIA)\n- TypeScript\n- Tests",
-              "evaluation": ["Code-Qualität", "Vollständigkeit", "Best Practices", "Performance", "Accessibility"]
+              "evaluation": [
+                "Code-Qualität",
+                "Vollständigkeit",
+                "Best Practices",
+                "Performance",
+                "Accessibility"
+              ]
             },
-            "tips": ["Nutze alle gelernten Prompting-Techniken", "Iteriere über das Ergebnis", "Lass dir den Code erklären"]
+            "tips": [
+              "Nutze alle gelernten Prompting-Techniken",
+              "Iteriere über das Ergebnis",
+              "Lass dir den Code erklären"
+            ]
           }
         }
       ]
@@ -314,19 +399,34 @@
             "questions": [
               {
                 "question": "Was ist eine 'Halluzination' bei LLMs?",
-                "options": ["Ein visueller Fehler", "Das Erfinden von plausibel klingenden aber falschen Informationen", "Ein Speicherproblem", "Langsame Antworten"],
+                "options": [
+                  "Ein visueller Fehler",
+                  "Das Erfinden von plausibel klingenden aber falschen Informationen",
+                  "Ein Speicherproblem",
+                  "Langsame Antworten"
+                ],
                 "correct": 1,
                 "explanation": "LLMs generieren manchmal Fakten, APIs oder Code, die nicht existieren, aber überzeugend klingen."
               },
               {
                 "question": "Welche Daten solltest du NIEMALS an ein LLM senden?",
-                "options": ["Öffentlichen Open-Source-Code", "Abstrakte Problembeschreibungen", "Echte API-Keys und Passwörter", "Pseudocode"],
+                "options": [
+                  "Öffentlichen Open-Source-Code",
+                  "Abstrakte Problembeschreibungen",
+                  "Echte API-Keys und Passwörter",
+                  "Pseudocode"
+                ],
                 "correct": 2,
                 "explanation": "Sensible Daten wie Credentials dürfen nie an externe Services gesendet werden."
               },
               {
                 "question": "Warum ist Code-Review bei AI-generiertem Code besonders wichtig?",
-                "options": ["AI-Code ist immer fehlerhaft", "Um Lizenz-Probleme und Bugs zu erkennen", "Weil AI-Code nicht kompiliert", "Um die AI zu trainieren"],
+                "options": [
+                  "AI-Code ist immer fehlerhaft",
+                  "Um Lizenz-Probleme und Bugs zu erkennen",
+                  "Weil AI-Code nicht kompiliert",
+                  "Um die AI zu trainieren"
+                ],
                 "correct": 1,
                 "explanation": "AI-Code kann Bugs, Security-Issues oder Lizenz-problematischen Code aus Training-Daten enthalten."
               }
@@ -345,7 +445,7 @@
           "title": "LLMs via API nutzen",
           "type": "text",
           "content": {
-            "text": "## OpenAI API Grundlagen\n\n### Setup\n```typescript\nimport OpenAI from 'openai';\n\nconst openai = new OpenAI({\n  apiKey: process.env.OPENAI_API_KEY\n});\n```\n\n### Einfacher API-Call\n```typescript\nconst completion = await openai.chat.completions.create({\n  model: 'gpt-4-turbo',\n  messages: [\n    { role: 'system', content: 'Du bist ein hilfreicher Coding-Assistent.' },\n    { role: 'user', content: 'Erkläre async/await in TypeScript.' }\n  ],\n  temperature: 0.7,\n  max_tokens: 1000\n});\n\nconsole.log(completion.choices[0].message.content);\n```\n\n### Wichtige Parameter\n\n| Parameter | Beschreibung | Typischer Wert |\n|-----------|--------------|----------------|\n| model | Modell-Auswahl | gpt-4-turbo, gpt-3.5-turbo |\n| temperature | Kreativität (0-2) | 0.1-0.3 für Code, 0.7-1.0 für Text |\n| max_tokens | Maximale Antwortlänge | 500-4000 |\n| top_p | Alternative zu temperature | 0.9 |\n\n### Alternativen zu OpenAI\n- **Anthropic Claude API**: Ähnliches Interface\n- **Azure OpenAI**: Enterprise-ready\n- **Open-Source**: Ollama, LM Studio für lokale Modelle"
+            "text": "## Provider-unabhängige LLM-APIs\n\nViele Anbieter unterstützen ein OpenAI-kompatibles Nachrichtenformat. Das macht den Client austauschbar, aber Modelle unterscheiden sich weiterhin bei Tool-Aufrufen, Reasoning, Kontext und Fehlermodi.\n\n### Gleicher Client, verschiedene Umgebungen\n```typescript\nimport OpenAI from 'openai';\n\nconst client = new OpenAI({\n  baseURL: process.env.LLM_BASE_URL,\n  apiKey: process.env.LLM_API_KEY,\n});\n\nconst completion = await client.chat.completions.create({\n  model: process.env.LLM_MODEL ?? 'choose-a-configured-model',\n  messages: [\n    { role: 'system', content: 'Du bist ein hilfreicher Coding-Assistent.' },\n    { role: 'user', content: 'Erkläre async/await in TypeScript.' }\n  ],\n  temperature: 0.2,\n  max_tokens: 1000\n});\n```\n\n### Praktische Alternativen\n- **Groq**: sehr schnelle Inferenz für iterative Entwicklung\n- **SambaNova**: weitere Open-Weight- und Frontier-Modelle über eine API\n- **Anthropic Claude**: starke Analyse und lange Kontexte über ein eigenes API-Format\n- **Azure AI / Azure OpenAI**: Microsoft-Netzwerk-, Identitäts- und Governance-Integration\n- **Lokale APIs**: Ollama oder LM Studio für private und Offline-Experimente\n\n### Adapter statt Vendor-Lock-in\nHalte Anbieter, Modellname, Limits und Secrets in Konfiguration. Baue einen kleinen Adapter je Provider und teste dieselben Fixtures gegen jedes Modell. Unterstützte Parameter und Tool-Formate müssen pro Provider normalisiert werden."
           }
         },
         {
@@ -361,7 +461,7 @@
           "title": "Function Calling: LLMs mit Tools verbinden",
           "type": "text",
           "content": {
-            "text": "## Function Calling\n\nErmöglicht dem LLM, definierte Funktionen aufzurufen.\n\n### Beispiel: Wetter-Abfrage\n\n```typescript\nconst tools = [{\n  type: 'function',\n  function: {\n    name: 'getWeather',\n    description: 'Holt aktuelle Wetterdaten für einen Ort',\n    parameters: {\n      type: 'object',\n      properties: {\n        location: {\n          type: 'string',\n          description: 'Stadt, z.B. \"Berlin, DE\"'\n        },\n        unit: {\n          type: 'string',\n          enum: ['celsius', 'fahrenheit']\n        }\n      },\n      required: ['location']\n    }\n  }\n}];\n\nconst response = await openai.chat.completions.create({\n  model: 'gpt-4-turbo',\n  messages: [{ role: 'user', content: 'Wie ist das Wetter in München?' }],\n  tools,\n  tool_choice: 'auto'\n});\n\n// LLM entscheidet, ob Function aufgerufen werden soll\nif (response.choices[0].message.tool_calls) {\n  const call = response.choices[0].message.tool_calls[0];\n  const args = JSON.parse(call.function.arguments);\n  const weatherData = await getWeather(args.location, args.unit);\n  // Ergebnis zurück an LLM für finale Antwort\n}\n```\n\n### Anwendungen\n- Datenbank-Abfragen\n- API-Integrationen\n- Berechnungen\n- Externe Services ansprechen"
+            "text": "## Tools: Vom Textmodell zum Agenten\n\nWerkzeugaufrufe verbinden ein Modell mit Suchsystemen, Dateien, Datenbanken und Tests. Das Modell schlägt Argumente vor; die Anwendung validiert und führt den Aufruf aus.\n\n### Minimale Sicherheitsgrenzen\n1. Beschreibe jedes Tool eng und eindeutig.\n2. Validiere Argumente mit einem Schema und Server-seitigen Regeln.\n3. Führe read-only und write Aktionen mit getrennten Berechtigungen aus.\n4. Verlange Bestätigung bei destruktiven Änderungen.\n5. Beobachte Tool-Ausgaben, Kosten, Zeitlimits und Fehler.\n6. Gib niemals Secrets an das Modell oder an generierte Kommandos weiter.\n\n### Provider-Unterschiede\nGroq, Anthropic und Azure-kompatible APIs verwenden ähnliche Ideen, aber nicht immer dieselben JSON-Felder. Implementiere deshalb einen kleinen Adapter, der Provider-Antworten in einen einheitlichen internen Tool-Call-Typ übersetzt.\n\nEin guter Coding-Agent ist nicht nur ein grosses Modell: Er braucht kontrollierten Repository-Zugriff, Tests, klare Grenzen und überprüfbare Ergebnisse."
           }
         },
         {
@@ -380,19 +480,34 @@
             "questions": [
               {
                 "question": "Was ist der Hauptvorteil von RAG gegenüber Fine-Tuning?",
-                "options": ["Schnellere Antworten", "Wissen kann ohne Neutraining aktualisiert werden", "Günstigere Kosten", "Bessere Code-Qualität"],
+                "options": [
+                  "Schnellere Antworten",
+                  "Wissen kann ohne Neutraining aktualisiert werden",
+                  "Günstigere Kosten",
+                  "Bessere Code-Qualität"
+                ],
                 "correct": 1,
                 "explanation": "RAG erlaubt es, die Wissensbasis zu aktualisieren, ohne das Modell neu trainieren zu müssen."
               },
               {
                 "question": "Wofür wird Function Calling verwendet?",
-                "options": ["Um das LLM schneller zu machen", "Um dem LLM Zugriff auf externe Tools und APIs zu geben", "Um Halluzinationen zu vermeiden", "Um Kosten zu sparen"],
+                "options": [
+                  "Um das LLM schneller zu machen",
+                  "Um dem LLM Zugriff auf externe Tools und APIs zu geben",
+                  "Um Halluzinationen zu vermeiden",
+                  "Um Kosten zu sparen"
+                ],
                 "correct": 1,
                 "explanation": "Function Calling ermöglicht dem LLM, strukturiert externe Funktionen aufzurufen."
               },
               {
                 "question": "Welcher Temperature-Wert eignet sich am besten für Code-Generierung?",
-                "options": ["0.0-0.3 (niedrig)", "0.5 (mittel)", "0.7-1.0 (hoch)", "1.5-2.0 (sehr hoch)"],
+                "options": [
+                  "0.0-0.3 (niedrig)",
+                  "0.5 (mittel)",
+                  "0.7-1.0 (hoch)",
+                  "1.5-2.0 (sehr hoch)"
+                ],
                 "correct": 0,
                 "explanation": "Für Code ist ein niedriger Temperature-Wert besser, da er deterministischere, konsistentere Ergebnisse liefert."
               }
