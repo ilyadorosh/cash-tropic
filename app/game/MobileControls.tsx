@@ -41,16 +41,12 @@ export default function MobileControls({
     return { x: mag > 1 ? x / mag : x, y: mag > 1 ? y / mag : y };
   };
 
-  const handleStart = useCallback(
-    (e: TouchEvent | MouseEvent) => {
+  const activePtr = useRef<number | null>(null);
+
+  const update = useCallback(
+    (clientX: number, clientY: number) => {
       const rect = joystickRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const clientX = (e as TouchEvent).touches
-        ? (e as TouchEvent).touches[0].clientX
-        : (e as MouseEvent).clientX;
-      const clientY = (e as TouchEvent).touches
-        ? (e as TouchEvent).touches[0].clientY
-        : (e as MouseEvent).clientY;
       const n = computeNormalized(clientX, clientY, rect);
       setJoystick({ active: true, x: n.x, y: n.y });
       onMove({ x: n.x, y: n.y });
@@ -58,25 +54,8 @@ export default function MobileControls({
     [onMove],
   );
 
-  const handleMove = useCallback(
-    (e: TouchEvent | MouseEvent) => {
-      if (!joystick.active) return;
-      const rect = joystickRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const clientX = (e as TouchEvent).touches
-        ? (e as TouchEvent).touches[0].clientX
-        : (e as MouseEvent).clientX;
-      const clientY = (e as TouchEvent).touches
-        ? (e as TouchEvent).touches[0].clientY
-        : (e as MouseEvent).clientY;
-      const n = computeNormalized(clientX, clientY, rect);
-      setJoystick({ active: true, x: n.x, y: n.y });
-      onMove({ x: n.x, y: n.y });
-    },
-    [joystick.active, onMove],
-  );
-
   const handleEnd = useCallback(() => {
+    activePtr.current = null;
     setJoystick({ active: false, x: 0, y: 0 });
     onMove({ x: 0, y: 0 });
   }, [onMove]);
@@ -90,26 +69,35 @@ export default function MobileControls({
         bottom: 0,
         left: 0,
         right: 0,
-        height: 220,
+        height: 260,
         pointerEvents: "none",
         zIndex: 1000,
       }}
     >
       <div
         ref={joystickRef}
-        onTouchStart={(e) => handleStart(e.nativeEvent)}
-        onTouchMove={(e) => handleMove(e.nativeEvent)}
-        onTouchEnd={() => handleEnd()}
-        onMouseDown={(e) => handleStart(e.nativeEvent)}
-        onMouseMove={(e) => handleMove(e.nativeEvent)}
-        onMouseUp={() => handleEnd()}
-        onMouseLeave={() => handleEnd()}
+        onPointerDown={(e) => {
+          if (activePtr.current !== null) return;
+          activePtr.current = e.pointerId;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          update(e.clientX, e.clientY);
+        }}
+        onPointerMove={(e) => {
+          if (activePtr.current === e.pointerId) update(e.clientX, e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (activePtr.current === e.pointerId) handleEnd();
+        }}
+        onPointerCancel={(e) => {
+          if (activePtr.current === e.pointerId) handleEnd();
+        }}
         style={{
           position: "absolute",
-          bottom: 20,
-          left: 20,
-          width: 120,
-          height: 120,
+          bottom: "max(24px, env(safe-area-inset-bottom))",
+          left: 24,
+          width: 170,
+          height: 170,
+          userSelect: "none",
           borderRadius: "50%",
           background: "rgba(100,100,100,0.35)",
           border: "3px solid rgba(255,255,255,0.3)",
@@ -120,12 +108,13 @@ export default function MobileControls({
         <div
           style={{
             position: "absolute",
-            width: 50,
-            height: 50,
+            width: 68,
+            height: 68,
             borderRadius: "50%",
             background: "rgba(255,255,255,0.9)",
-            left: `calc(50% - 25px + ${joystick.x * 32}px)`,
-            top: `calc(50% - 25px + ${joystick.y * 32}px)`,
+            pointerEvents: "none",
+            left: `calc(50% - 34px + ${joystick.x * 51}px)`,
+            top: `calc(50% - 34px + ${joystick.y * 51}px)`,
             transition: joystick.active ? "none" : "all 0.15s ease",
           }}
         />
@@ -134,7 +123,7 @@ export default function MobileControls({
       <div
         style={{
           position: "absolute",
-          bottom: 20,
+          bottom: "max(24px, env(safe-area-inset-bottom))",
           right: 20,
           display: "flex",
           flexDirection: "column",
@@ -173,21 +162,20 @@ function ActionButton({
   const [pressed, setPressed] = useState(false);
   return (
     <button
-      onTouchStart={(e) => {
+      onPointerDown={(e) => {
         e.preventDefault();
         setPressed(true);
         onAction(action);
       }}
-      onTouchEnd={() => setPressed(false)}
-      onMouseDown={() => {
-        setPressed(true);
-        onAction(action);
-      }}
-      onMouseUp={() => setPressed(false)}
-      onMouseLeave={() => setPressed(false)}
+      onPointerUp={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
+      onPointerCancel={() => setPressed(false)}
+      onContextMenu={(e) => e.preventDefault()}
       style={{
-        width: wide ? 110 : 50,
-        height: 50,
+        width: wide ? 130 : 60,
+        height: 60,
+        touchAction: "none",
+        userSelect: "none",
         borderRadius: 10,
         backgroundColor: pressed
           ? "rgba(118,185,0,0.9)"
