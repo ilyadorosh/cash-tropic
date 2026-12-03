@@ -574,6 +574,10 @@ export default function GTAEngine3D() {
 
   // === ADD THESE REFS AT THE TOP OF THE COMPONENT (outside useEffect) ===
   const keysRef = useRef<Record<string, boolean>>({});
+  // analog joystick axes: x right+, y DOWN+ (screen space), range -1..1
+  const moveAxisRef = useRef({ x: 0, y: 0 });
+  // touch/wheel camera orbit: yaw (rad), height multiplier, zoom multiplier
+  const camCtlRef = useRef({ yaw: 0, pitch: 1, zoom: 1, lastTouch: 0 });
   const onKeyDownRef = useRef<((e: KeyboardEvent) => void) | null>(null);
 
   // Add ref
@@ -706,10 +710,20 @@ export default function GTAEngine3D() {
 
   // === MOBILE HANDLERS - OUTSIDE useEffect, use refs ===
   const handleMobileMove = useCallback(({ x, y }: { x: number; y: number }) => {
-    keysRef.current["w"] = y > 0.3;
-    keysRef.current["s"] = y < -0.3;
-    keysRef.current["a"] = x < -0.3;
-    keysRef.current["d"] = x > 0.3;
+    // Analog with deadzone + soft curve. Screen y is DOWN-positive, so
+    // pushing the stick UP (y<0) must drive FORWARD (this was inverted).
+    const shape = (v: number) => {
+      const dz = 0.12;
+      const a = Math.abs(v);
+      if (a < dz) return 0;
+      return Math.sign(v) * Math.pow((a - dz) / (1 - dz), 1.25);
+    };
+    moveAxisRef.current.x = shape(x);
+    moveAxisRef.current.y = shape(y);
+    keysRef.current["w"] = false;
+    keysRef.current["s"] = false;
+    keysRef.current["a"] = false;
+    keysRef.current["d"] = false;
   }, []);
 
   const handleMobileAction = useCallback(
@@ -726,7 +740,8 @@ export default function GTAEngine3D() {
           }
           break;
         case "mission":
-          setShowMissions((prev) => !prev);
+          // M on mobile = the region map (same as the M key on desktop)
+          setShowMap((v) => !v);
           break;
         case "brake":
           if (onKeyDownRef.current) {
@@ -3919,6 +3934,65 @@ export default function GTAEngine3D() {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
 
+    // === CAMERA CONTROLS (touch + wheel) ===
+    // 1 finger drag = orbit (left/right) + tilt (up/down); pinch = zoom;
+    // wheel = zoom. Only fires on the 3D canvas, so the joystick/buttons
+    // (separate DOM elements) never rotate the camera.
+    const camEl = renderer.domElement;
+    camEl.style.touchAction = "none";
+    const camPtrs = new Map<number, { x: number; y: number }>();
+    let pinchPrev = 0;
+    const clampCam = () => {
+      const c = camCtlRef.current;
+      c.zoom = Math.max(0.5, Math.min(4, c.zoom));
+      c.pitch = Math.max(0.25, Math.min(3, c.pitch));
+    };
+    const onCamDown = (e: PointerEvent) => {
+      camPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try {
+        camEl.setPointerCapture(e.pointerId);
+      } catch {}
+      if (camPtrs.size === 2) {
+        const [a, b] = [...camPtrs.values()];
+        pinchPrev = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+    };
+    const onCamMove = (e: PointerEvent) => {
+      const prev = camPtrs.get(e.pointerId);
+      if (!prev) return;
+      const c = camCtlRef.current;
+      c.lastTouch = performance.now();
+      if (camPtrs.size >= 2) {
+        camPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const [a, b] = [...camPtrs.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchPrev > 0 && d > 0) c.zoom *= pinchPrev / d; // spread = zoom in
+        pinchPrev = d;
+      } else {
+        // mouse: only while a button is held
+        if (e.pointerType === "mouse" && e.buttons === 0) return;
+        c.yaw -= (e.clientX - prev.x) * 0.008;
+        c.pitch += (e.clientY - prev.y) * 0.006;
+        camPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      clampCam();
+    };
+    const onCamUp = (e: PointerEvent) => {
+      camPtrs.delete(e.pointerId);
+      pinchPrev = 0;
+    };
+    const onCamWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      camCtlRef.current.zoom *= e.deltaY > 0 ? 1.1 : 0.9;
+      camCtlRef.current.lastTouch = performance.now();
+      clampCam();
+    };
+    camEl.addEventListener("pointerdown", onCamDown);
+    camEl.addEventListener("pointermove", onCamMove);
+    camEl.addEventListener("pointerup", onCamUp);
+    camEl.addEventListener("pointercancel", onCamUp);
+    camEl.addEventListener("wheel", onCamWheel, { passive: false });
+
     // Add state variable before the game loop:
     let lastZoneName = "";
     let completedMissions: string[] = [];
@@ -4276,15 +4350,32 @@ export default function GTAEngine3D() {
 
         // Movement
         if (playerState === "driving") {
-          if (keys["w"] || keys["arrowup"]) speed += 0.03;
-          if (keys["s"] || keys["arrowdown"]) speed -= 0.03;
+          const joy = moveAxisRef.current;
+          const thr = Math.max(
+            -1,
+            Math.min(
+              1,
+              (keys["w"] || keys["arrowup"] ? 1 : 0) -
+                (keys["s"] || keys["arrowdown"] ? 1 : 0) -
+                joy.y,
+            ),
+          );
+          speed += 0.03 * thr;
           speed *= 0.98;
 
           if (Math.abs(speed) > 0.1) {
             let turn = 0.0025;
             if (keys["shift"]) turn = 0.004;
-            if (keys["a"] || keys["arrowleft"]) steering += turn;
-            if (keys["d"] || keys["arrowright"]) steering -= turn;
+            const str = Math.max(
+              -1,
+              Math.min(
+                1,
+                (keys["a"] || keys["arrowleft"] ? 1 : 0) -
+                  (keys["d"] || keys["arrowright"] ? 1 : 0) -
+                  joy.x,
+              ),
+            );
+            steering += turn * str;
           }
 
           steering *= 0.92;
@@ -4368,14 +4459,30 @@ export default function GTAEngine3D() {
         } else {
           // Walking
           speed = 0;
+          const joy = moveAxisRef.current;
+          const joyMag = Math.hypot(joy.x, joy.y);
           const sprinting =
-            keys["shift"] && (keys["w"] || keys["a"] || keys["s"] || keys["d"]);
+            (keys["shift"] &&
+              (keys["w"] || keys["a"] || keys["s"] || keys["d"])) ||
+            joyMag > 0.93;
           const walkSpeed = sprinting ? 0.82 : 0.42;
           const turnSpeed = sprinting ? 0.075 : 0.05;
-          if (keys["w"]) playerGroup.translateZ(walkSpeed);
-          if (keys["s"]) playerGroup.translateZ(-walkSpeed * 0.85);
-          if (keys["a"]) playerGroup.rotation.y += turnSpeed;
-          if (keys["d"]) playerGroup.rotation.y -= turnSpeed;
+          const jf = -joy.y;
+          const fwd = Math.max(
+            -0.85,
+            Math.min(
+              1,
+              (keys["w"] ? 1 : 0) -
+                (keys["s"] ? 0.85 : 0) +
+                (jf > 0 ? jf : jf * 0.85),
+            ),
+          );
+          const trn = Math.max(
+            -1,
+            Math.min(1, (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0) - joy.x),
+          );
+          if (fwd !== 0) playerGroup.translateZ(walkSpeed * fwd);
+          if (trn !== 0) playerGroup.rotation.y += turnSpeed * trn;
 
           colliders.forEach((b) => {
             if (
@@ -4946,7 +5053,15 @@ export default function GTAEngine3D() {
 
         // Camera follow
         const focusObj = playerState === "driving" ? activeCar : playerGroup;
-        const offset = new THREE.Vector3(0, 10, -22);
+        const cc = camCtlRef.current;
+        // ease the orbit back behind the player a moment after letting go
+        if (performance.now() - cc.lastTouch > 2500) {
+          cc.yaw *= 0.97;
+          if (Math.abs(cc.yaw) < 0.002) cc.yaw = 0;
+        }
+        const offset = new THREE.Vector3(0, 10 * cc.pitch, -22);
+        offset.multiplyScalar(cc.zoom);
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), cc.yaw);
         if (speed > 0.8) {
           offset.x += (Math.random() - 0.5) * 0.2;
           offset.y += (Math.random() - 0.5) * 0.2;
@@ -5065,6 +5180,11 @@ export default function GTAEngine3D() {
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      camEl.removeEventListener("pointerdown", onCamDown);
+      camEl.removeEventListener("pointermove", onCamMove);
+      camEl.removeEventListener("pointerup", onCamUp);
+      camEl.removeEventListener("pointercancel", onCamUp);
+      camEl.removeEventListener("wheel", onCamWheel);
       if (editorCityKeyHandler) {
         window.removeEventListener("keydown", editorCityKeyHandler);
       }
@@ -5336,9 +5456,30 @@ export default function GTAEngine3D() {
               textShadow: "1px 1px 0 #000",
             }}
           >
-            click = waypoint beacon · M / ESC = close · Map data © OpenStreetMap
+            tap = waypoint beacon · M / ESC / ✕ = close · Map data © OpenStreetMap
             contributors
           </div>
+          <button
+            onClick={() => setShowMap(false)}
+            aria-label="Karte schließen"
+            style={{
+              position: "absolute",
+              top: "max(12px, env(safe-area-inset-top))",
+              right: 12,
+              width: 52,
+              height: 52,
+              borderRadius: 26,
+              border: "2px solid rgba(255,255,255,0.6)",
+              background: "rgba(0,0,0,0.65)",
+              color: "#fff",
+              fontSize: 26,
+              lineHeight: "48px",
+              cursor: "pointer",
+              touchAction: "manipulation",
+            }}
+          >
+            ✕
+          </button>
         </div>
       )}
 
