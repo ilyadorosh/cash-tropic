@@ -264,7 +264,11 @@
   text-align: center;
   pointer-events: auto;
   gap: 14px;
-  background: radial-gradient(800px 500px at 50% 40%, rgba(10, 14, 30, 0.7), rgba(5, 7, 15, 0.93));
+  background: radial-gradient(
+    800px 500px at 50% 40%,
+    rgba(10, 14, 30, 0.7),
+    rgba(5, 7, 15, 0.93)
+  );
 }
 
 .screen.hide {

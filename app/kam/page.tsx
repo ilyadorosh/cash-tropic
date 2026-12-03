@@ -775,10 +775,7 @@ export default function KamPage() {
   };
 
   return (
-    <div
-      ref={rootRef}
-      className={styles.root}
-    >
+    <div ref={rootRef} className={styles.root}>
       <div ref={stageRef} className={styles.stage}>
         <canvas ref={cvRef} className={styles.scope} />
       </div>
