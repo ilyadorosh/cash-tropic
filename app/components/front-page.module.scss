@@ -161,6 +161,47 @@
   padding: 42px 24px 56px;
 }
 
+.organInvitation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px;
+  border: 2px solid var(--ink);
+  border-radius: 20px;
+  background: linear-gradient(120deg, #ffdbbe, #fff6e6 55%, #c4f3df);
+  box-shadow: var(--hard-shadow);
+
+  p:last-child {
+    margin: 8px 0 0;
+    line-height: 1.5;
+  }
+}
+
+.organButton,
+.closeOrgan {
+  padding: 11px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--yellow);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 var(--ink);
+
+  &:focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 3px;
+  }
+}
+
+.closeOrgan {
+  margin-top: 16px;
+  background: var(--paper);
+}
+
 .sectionTitle {
   font-size: clamp(1.5rem, 3.2vw, 2rem);
   font-weight: 800;

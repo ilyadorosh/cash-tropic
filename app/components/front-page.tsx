@@ -18,6 +18,9 @@ const UsersPanel = dynamic(() => import("./front-page-users"), {
 const NetworkPanel = dynamic(() => import("./front-page-network"), {
   loading: () => <p className={styles.muted}>Loading network…</p>,
 });
+const LoveOrgan = dynamic(() => import("./love-organ"), {
+  loading: () => <p className={styles.muted}>Loading instrument…</p>,
+});
 
 export type TrendingPage = { from: string; to: string; score: number };
 export type TrendingProfile = { username: string; score: number };
@@ -44,6 +47,7 @@ type Tab = "none" | "users" | "network";
 export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
   const [tab, setTab] = useState<Tab>("none");
   const [temp, setTemp] = useState(LANDAUER_REFERENCE_TEMP_K);
+  const [organOpen, setOrganOpen] = useState(false);
 
   const toggle = (next: Tab) => setTab((cur) => (cur === next ? "none" : next));
 
@@ -93,6 +97,36 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
           />
         </section>
       )}
+
+      <section className={styles.section}>
+        {!organOpen ? (
+          <div className={styles.organInvitation}>
+            <div>
+              <p className={styles.eyebrow}>Play something kind ♪</p>
+              <h2 className={styles.sectionTitle}>The love organ</h2>
+              <p>Make music, explore chords and share a little joy.</p>
+            </div>
+            <button
+              type="button"
+              className={styles.organButton}
+              onClick={() => setOrganOpen(true)}
+            >
+              Open the instrument →
+            </button>
+          </div>
+        ) : (
+          <>
+            <LoveOrgan />
+            <button
+              type="button"
+              className={styles.closeOrgan}
+              onClick={() => setOrganOpen(false)}
+            >
+              Close instrument
+            </button>
+          </>
+        )}
+      </section>
 
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>Constants of Nature</h2>
