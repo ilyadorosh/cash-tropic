@@ -73,7 +73,7 @@ function QuizLessonContent({
   return (
     <div>
       <p style={{ marginBottom: "24px", opacity: 0.7 }}>
-        Teste dein Wissen mit {content.questions.length} Fragen:
+        Test your intuition with {content.questions.length} questions:
       </p>
       {content.questions.map((q, idx) => (
         <div
@@ -114,7 +114,7 @@ function QuizLessonContent({
           </div>
           <details style={{ marginTop: "16px" }}>
             <summary style={{ cursor: "pointer", color: "var(--primary)" }}>
-              💡 Lösung anzeigen
+              💡 show the answer
             </summary>
             <div
               style={{
@@ -126,7 +126,7 @@ function QuizLessonContent({
               }}
             >
               <p style={{ margin: "0 0 8px", fontWeight: "600" }}>
-                ✅ Richtige Antwort: {q.options[q.correct]}
+                ✅ Correct answer: {q.options[q.correct]}
               </p>
               <p style={{ margin: 0, opacity: 0.8 }}>{q.explanation}</p>
             </div>
@@ -287,7 +287,7 @@ export default async function CourseDetailPage({
                 }}
               >
                 <h2 style={{ margin: 0, fontSize: "1.2rem" }}>
-                  Modul {moduleIdx + 1}: {module.title}
+                  Module {moduleIdx + 1}: {module.title}
                 </h2>
                 <p
                   style={{
@@ -375,8 +375,8 @@ export default async function CourseDetailPage({
                         lesson.type === "playground") && (
                         <div>
                           <p style={{ fontStyle: "italic", opacity: 0.7 }}>
-                            🎯 Interactive {lessonTypeLabels[lesson.type]} —
-                            use the live lab above to complete the experiment.
+                            🎯 Interactive {lessonTypeLabels[lesson.type]} — use
+                            the live lab above to complete the experiment.
                           </p>
                           <pre
                             style={{
@@ -416,7 +416,7 @@ export default async function CourseDetailPage({
               textDecoration: "none",
             }}
           >
-            ← Alle Kurse
+            ← All courses
           </Link>
           <Link
             href="/leaderboard"
