@@ -24,11 +24,11 @@ export default async function CoursesPage() {
   const getDifficultyLabel = (difficulty: string) => {
     switch (difficulty) {
       case "beginner":
-        return "Anfänger";
+        return "Beginner";
       case "intermediate":
-        return "Fortgeschritten";
+        return "Intermediate";
       case "advanced":
-        return "Experte";
+        return "Advanced";
       default:
         return difficulty;
     }
@@ -50,9 +50,9 @@ export default async function CoursesPage() {
         >
           <ChatGptIcon style={{ width: "48px", height: "48px" }} />
           <div>
-            <h1 style={{ margin: 0, fontSize: "2rem" }}>📚 Kurskatalog</h1>
+            <h1 style={{ margin: 0, fontSize: "2rem" }}>Play to understand</h1>
             <p style={{ margin: "5px 0 0", opacity: 0.7 }}>
-              Lerne KI & LLMs für die Softwareentwicklung
+              Interactive courses for ideas that are better felt than memorized.
             </p>
           </div>
         </div>
@@ -160,14 +160,14 @@ export default async function CoursesPage() {
                     opacity: 0.7,
                   }}
                 >
-                  <span>📖 {course.modules.length} Module</span>
+                  <span>📖 {course.modules.length} modules</span>
                   <span>
                     📝{" "}
                     {course.modules.reduce(
                       (sum, m) => sum + m.lessons.length,
                       0,
                     )}{" "}
-                    Lektionen
+                    lessons
                   </span>
                 </div>
               </div>

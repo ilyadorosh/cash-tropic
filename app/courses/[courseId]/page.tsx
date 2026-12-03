@@ -22,7 +22,7 @@ const lessonTypeIcons: Record<string, string> = {
 
 const lessonTypeLabels: Record<string, string> = {
   video: "Video",
-  text: "Lektion",
+  text: "Lesson",
   quiz: "Quiz",
   challenge: "Challenge",
   playground: "Playground",
@@ -151,10 +151,10 @@ export default async function CourseDetailPage({
           className={styles["chat-body"]}
           style={{ padding: "40px", textAlign: "center" }}
         >
-          <h1>Kurs nicht gefunden</h1>
-          <p>Der angeforderte Kurs existiert nicht.</p>
+          <h1>Course not found</h1>
+          <p>The requested course does not exist.</p>
           <Link href="/courses" style={{ color: "var(--primary)" }}>
-            ← Zurück zum Kurskatalog
+            ← Back to the course library
           </Link>
         </div>
       </div>
@@ -186,7 +186,7 @@ export default async function CourseDetailPage({
               marginBottom: "16px",
             }}
           >
-            ← Zurück zum Kurskatalog
+            ← Back to the course library
           </Link>
 
           <div
@@ -219,9 +219,9 @@ export default async function CourseDetailPage({
                 }}
               >
                 <span>👤 {course.author}</span>
-                <span>⏱️ {course.estimatedHours} Stunden</span>
-                <span>📖 {course.modules.length} Module</span>
-                <span>📝 {totalLessons} Lektionen</span>
+                <span>⏱️ {course.estimatedHours} hours</span>
+                <span>📖 {course.modules.length} modules</span>
+                <span>📝 {totalLessons} lessons</span>
               </div>
             </div>
           </div>
@@ -261,7 +261,7 @@ export default async function CourseDetailPage({
             </div>
           </div>
           <span style={{ fontSize: "0.9rem", fontWeight: "600" }}>
-            0% abgeschlossen
+            explore at your own pace
           </span>
         </div>
 
@@ -375,9 +375,8 @@ export default async function CourseDetailPage({
                         lesson.type === "playground") && (
                         <div>
                           <p style={{ fontStyle: "italic", opacity: 0.7 }}>
-                            🎯 Interaktive {lessonTypeLabels[lesson.type]} -
-                            Öffne den Kurs im Lernmodus für volle
-                            Funktionalität.
+                            🎯 Interactive {lessonTypeLabels[lesson.type]} —
+                            use the live lab above to complete the experiment.
                           </p>
                           <pre
                             style={{

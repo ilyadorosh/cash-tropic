@@ -5,13 +5,7 @@
   "author": "Cash Tropic Lab",
   "difficulty": "beginner",
   "estimatedHours": 2,
-  "tags": [
-    "Neural Networks",
-    "Backpropagation",
-    "Interactive",
-    "Math",
-    "XOR"
-  ],
+  "tags": ["Neural Networks", "Backpropagation", "Interactive", "Math", "XOR"],
   "modules": [
     {
       "id": "from-input-to-prediction",
