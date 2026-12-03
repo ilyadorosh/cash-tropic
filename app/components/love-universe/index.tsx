@@ -1942,6 +1942,12 @@ export default function LoveUniverse({
             <Link href="/chat" className={`${styles.chip} ${styles.chipMint}`}>
               💬 chat
             </Link>
+            <Link href="/game" className={styles.chip}>
+              🎮 game
+            </Link>
+            <Link href="/courses" className={styles.chip}>
+              📚 courses
+            </Link>
             <button
               className={styles.chip}
               onClick={() =>
@@ -2090,6 +2096,40 @@ export default function LoveUniverse({
                 </span>
               </div>
             </form>
+          </div>
+
+          <div
+            className={`${styles.worldDoors} ${styles.pop}`}
+            style={{ animationDelay: ".72s" }}
+            aria-label="Explore the universe"
+          >
+            <Link href="/game" className={`${styles.worldDoor} ${styles.worldGame}`}>
+              <span className={styles.worldIcon}>🎮</span>
+              <span>
+                <small>enter the living world</small>
+                <strong>Play the city</strong>
+                <em>Drive, meet model characters, and explore the NCA terrain.</em>
+              </span>
+              <b aria-hidden="true">↗</b>
+            </Link>
+            <Link href="/nca/player" className={`${styles.worldDoor} ${styles.worldNca}`}>
+              <span className={styles.worldIcon}>🦠</span>
+              <span>
+                <small>poke a living system</small>
+                <strong>Grow an automaton</strong>
+                <em>Watch a trained neural organism regenerate in your browser.</em>
+              </span>
+              <b aria-hidden="true">↗</b>
+            </Link>
+            <Link href="/courses" className={`${styles.worldDoor} ${styles.worldLearn}`}>
+              <span className={styles.worldIcon}>✨</span>
+              <span>
+                <small>compare more than one mind</small>
+                <strong>Learn the models</strong>
+                <em>Practical lessons across Groq, Anthropic, SambaNova, and Copilot.</em>
+              </span>
+              <b aria-hidden="true">↗</b>
+            </Link>
           </div>
 
           <div

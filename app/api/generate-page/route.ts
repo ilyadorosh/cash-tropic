@@ -17,7 +17,9 @@ import { requestGroq } from "@/app/api/common";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { from, to, say } = body;
+    const from = typeof body.from === "string" ? body.from.trim() : "";
+    const to = typeof body.to === "string" ? body.to.trim() : "";
+    const say = typeof body.say === "string" ? body.say.trim() : "";
 
     if (!from || !to) {
       return NextResponse.json(
@@ -26,42 +28,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── 1. Profile lookups: Redis L1 → Postgres ────────────────────────────
-    let [fromProfile, toProfile] = await Promise.all([
-      getCachedProfile(from),
-      getCachedProfile(to),
+    // ── 1. Profile lookups: Redis L1 → Postgres → ephemeral profile ────────
+    const [fromResult, toResult] = await Promise.all([
+      resolveProfile(from),
+      resolveProfile(to),
     ]);
+    const { profile: fromProfile } = fromResult;
+    const { profile: toProfile } = toResult;
+    const hasEphemeralProfile = fromResult.ephemeral || toResult.ephemeral;
 
-    if (!fromProfile) {
-      const row = await getProfileByUsername({ username: from });
-      if (!row) {
-        return NextResponse.json(
-          { error: `Profile not found for username: ${from}` },
-          { status: 404 },
-        );
-      }
-      fromProfile = {
-        id: row.id,
-        username: row.username,
-        context: row.context,
-      };
-      await setCachedProfile(from, fromProfile);
-    }
-
-    if (!toProfile) {
-      const row = await getProfileByUsername({ username: to });
-      if (!row) {
-        return NextResponse.json(
-          { error: `Profile not found for username: ${to}` },
-          { status: 404 },
-        );
-      }
-      toProfile = { id: row.id, username: row.username, context: row.context };
-      await setCachedProfile(to, toProfile);
-    }
-
-    // ── 2. Page HTML: Redis L1 → Postgres L2 → generate ──────────────────
-    const cachedHtml = await getCachedPageHtml(from, to, say);
+    // A page made without saved profiles must not be cached: a newly-created
+    // profile would otherwise keep serving content based on placeholder data.
+    const cachedHtml = hasEphemeralProfile
+      ? null
+      : await getCachedPageHtml(from, to, say);
 
     if (cachedHtml) {
       await trackPageView(from, to);
@@ -77,12 +57,14 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Check Postgres L2 cache
-    const dbPage = await getGeneratedPage({
-      fromUsername: from,
-      toUsername: to,
-      customPrompt: say || undefined,
-    });
+    // Check Postgres L2 cache only when both profiles are persisted.
+    const dbPage = hasEphemeralProfile
+      ? null
+      : await getGeneratedPage({
+          fromUsername: from,
+          toUsername: to,
+          customPrompt: say || undefined,
+        });
 
     if (dbPage?.generatedHtml) {
       await Promise.all([
@@ -112,18 +94,19 @@ export async function POST(req: NextRequest) {
 
     const generatedHtml = await generateWithLLM(prompt);
 
-    // Save to Postgres + Redis in parallel
-    await Promise.all([
-      saveGeneratedPage({
-        fromProfileId: fromProfile.id,
-        toProfileId: toProfile.id,
-        customPrompt: say || undefined,
-        generatedHtml,
-      }),
-      setCachedPageHtml(from, to, generatedHtml, say),
-      trackPageView(from, to),
-      trackPageCreated(from, to),
-    ]);
+    if (!hasEphemeralProfile) {
+      await Promise.all([
+        saveGeneratedPage({
+          fromProfileId: fromProfile.id,
+          toProfileId: toProfile.id,
+          customPrompt: say || undefined,
+          generatedHtml,
+        }),
+        setCachedPageHtml(from, to, generatedHtml, say),
+        trackPageView(from, to),
+        trackPageCreated(from, to),
+      ]);
+    }
 
     return NextResponse.json({
       success: true,
@@ -145,6 +128,37 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     );
   }
+}
+
+type ResolvedProfile = {
+  profile: { id: string; username: string; context: string | null };
+  ephemeral: boolean;
+};
+
+async function resolveProfile(username: string): Promise<ResolvedProfile> {
+  const normalizedUsername = username.trim();
+  const cached = await getCachedProfile(normalizedUsername);
+  if (cached) return { profile: cached, ephemeral: false };
+
+  const row = await getProfileByUsername({ username: normalizedUsername });
+  if (row) {
+    const profile = {
+      id: row.id,
+      username: row.username,
+      context: row.context,
+    };
+    await setCachedProfile(normalizedUsername, profile);
+    return { profile, ephemeral: false };
+  }
+
+  return {
+    profile: {
+      id: "",
+      username: normalizedUsername,
+      context: `There is no saved profile for ${normalizedUsername} yet. Create a warm, imaginative page without inventing private facts or claiming anything specific about this person.`,
+    },
+    ephemeral: true,
+  };
 }
 
 function constructPrompt(
