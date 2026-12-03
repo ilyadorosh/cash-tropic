@@ -50,6 +50,7 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
   return (
     <div className={styles.container}>
       <header className={styles.hero}>
+        <p className={styles.eyebrow}>Act in love · wonder without limits</p>
         <h1 className={styles.title}>Illia Dorosh</h1>
         <p className={styles.subtitle}>
           Physics Simulation Engineer · AI Systems · Energy Research —
