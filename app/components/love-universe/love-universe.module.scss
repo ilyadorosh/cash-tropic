@@ -59,12 +59,25 @@
 }
 
 @keyframes shake {
-  0%, 100% { transform: translate(0); }
-  15% { transform: translate(-7px, 3px); }
-  30% { transform: translate(6px, -4px); }
-  45% { transform: translate(-5px, -3px); }
-  60% { transform: translate(5px, 4px); }
-  75% { transform: translate(-3px, 2px); }
+  0%,
+  100% {
+    transform: translate(0);
+  }
+  15% {
+    transform: translate(-7px, 3px);
+  }
+  30% {
+    transform: translate(6px, -4px);
+  }
+  45% {
+    transform: translate(-5px, -3px);
+  }
+  60% {
+    transform: translate(5px, 4px);
+  }
+  75% {
+    transform: translate(-3px, 2px);
+  }
 }
 
 .stars {
@@ -150,7 +163,10 @@
   background: var(--cream2);
   color: var(--ink);
   box-shadow: var(--hard-sm);
-  transition: transform 0.12s, box-shadow 0.12s, background 0.15s;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s,
+    background 0.15s;
   cursor: pointer;
   user-select: none;
   text-decoration: none;
@@ -169,8 +185,12 @@
   }
 }
 
-.chipMint { background: var(--mint); }
-.chipOn { background: var(--yellow); }
+.chipMint {
+  background: var(--mint);
+}
+.chipOn {
+  background: var(--yellow);
+}
 
 /* ── hero ── */
 
@@ -204,8 +224,12 @@
   transition: transform 0.12s cubic-bezier(0.2, 1.6, 0.4, 1);
 }
 
-.word.pulse { transform: scale(1.035); }
-.word.kick { transform: scale(1.015); }
+.word.pulse {
+  transform: scale(1.035);
+}
+.word.kick {
+  transform: scale(1.015);
+}
 
 .word b {
   font-family: var(--disp);
@@ -222,10 +246,22 @@
   transition: transform 0.18s;
 }
 
-.word b:global(.w1) { transform: rotate(-4deg); }
-.word b:global(.w2) { transform: rotate(3deg); color: var(--acc); transition: color 0.8s, transform 0.18s; }
-.word b:global(.w3) { transform: rotate(-2deg); }
-.word b:global(.w3) span { color: var(--coral); }
+.word b:global(.w1) {
+  transform: rotate(-4deg);
+}
+.word b:global(.w2) {
+  transform: rotate(3deg);
+  color: var(--acc);
+  transition:
+    color 0.8s,
+    transform 0.18s;
+}
+.word b:global(.w3) {
+  transform: rotate(-2deg);
+}
+.word b:global(.w3) span {
+  color: var(--coral);
+}
 
 .tag {
   max-width: 34ch;
@@ -302,7 +338,9 @@
   outline: none;
   min-width: 0;
   width: 100%;
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
 
   &:focus {
     transform: translate(-1px, -1px);
@@ -326,11 +364,18 @@
   background: var(--pink);
   box-shadow: var(--hard-sm);
   cursor: pointer;
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
   color: var(--ink);
 
-  &:hover { transform: rotate(180deg); }
-  &:active { transform: translate(2px, 2px) rotate(180deg); box-shadow: 1px 1px 0 var(--ink); }
+  &:hover {
+    transform: rotate(180deg);
+  }
+  &:active {
+    transform: translate(2px, 2px) rotate(180deg);
+    box-shadow: 1px 1px 0 var(--ink);
+  }
 }
 
 .sayInput {
@@ -378,7 +423,9 @@
   box-shadow: var(--hard-sm);
   color: var(--ink);
   text-decoration: none;
-  transition: transform 0.14s, box-shadow 0.14s;
+  transition:
+    transform 0.14s,
+    box-shadow 0.14s;
 
   &:hover {
     transform: translate(-2px, -3px) rotate(-0.4deg);
@@ -432,12 +479,20 @@
   font-size: 21px;
 }
 
-.worldGame { background: var(--mint); }
-.worldNca { background: var(--lav); }
-.worldLearn { background: var(--yellow); }
+.worldGame {
+  background: var(--mint);
+}
+.worldNca {
+  background: var(--lav);
+}
+.worldLearn {
+  background: var(--yellow);
+}
 
 @media (max-width: 740px) {
-  .worldDoors { grid-template-columns: 1fr; }
+  .worldDoors {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ── cta row ── */
@@ -462,7 +517,9 @@
   background: var(--coral);
   color: var(--cream2);
   box-shadow: var(--hard);
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
   user-select: none;
 
   &:hover {
@@ -503,13 +560,24 @@
   transition: background 0.6s;
 }
 
-.groove:global(.on) :global(.eq) i { animation: eq 0.55s ease-in-out infinite; }
-.groove:global(.on) :global(.eq) i:nth-child(2) { animation-delay: 0.12s; }
-.groove:global(.on) :global(.eq) i:nth-child(3) { animation-delay: 0.24s; }
+.groove:global(.on) :global(.eq) i {
+  animation: eq 0.55s ease-in-out infinite;
+}
+.groove:global(.on) :global(.eq) i:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.groove:global(.on) :global(.eq) i:nth-child(3) {
+  animation-delay: 0.24s;
+}
 
 @keyframes eq {
-  0%, 100% { height: 4px; }
-  50% { height: 14px; }
+  0%,
+  100% {
+    height: 4px;
+  }
+  50% {
+    height: 14px;
+  }
 }
 
 .hint {
@@ -591,7 +659,9 @@
   user-select: none;
   transition: 0.12s;
 
-  &:hover { transform: translate(-1px, -1px); }
+  &:hover {
+    transform: translate(-1px, -1px);
+  }
 }
 
 .pal:global(.on) {
@@ -660,11 +730,15 @@
 }
 
 @media (max-width: 680px) {
-  .pads { grid-template-columns: repeat(3, 1fr); }
+  .pads {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 @media (max-width: 430px) {
-  .pads { grid-template-columns: repeat(2, 1fr); }
+  .pads {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .pad {
@@ -675,7 +749,10 @@
   cursor: pointer;
   user-select: none;
   box-shadow: var(--hard);
-  transition: transform 0.1s, box-shadow 0.1s, filter 0.2s;
+  transition:
+    transform 0.1s,
+    box-shadow 0.1s,
+    filter 0.2s;
   position: relative;
   color: var(--ink);
 }
@@ -771,26 +848,50 @@
   -webkit-text-stroke: 3px var(--ink);
 }
 
-.float { animation: floaty 6s ease-in-out infinite; }
-.float.d2 { animation-duration: 7.5s; animation-delay: -2s; }
-.float.d3 { animation-duration: 5.4s; animation-delay: -1s; }
+.float {
+  animation: floaty 6s ease-in-out infinite;
+}
+.float.d2 {
+  animation-duration: 7.5s;
+  animation-delay: -2s;
+}
+.float.d3 {
+  animation-duration: 5.4s;
+  animation-delay: -1s;
+}
 
 @keyframes floaty {
-  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
-  50% { transform: translateY(-16px) rotate(calc(var(--r, 0deg) + 6deg)); }
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, 0deg));
+  }
+  50% {
+    transform: translateY(-16px) rotate(calc(var(--r, 0deg) + 6deg));
+  }
 }
 
-.spin { animation: spin 14s linear infinite; }
+.spin {
+  animation: spin 14s linear infinite;
+}
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.wig { animation: wig 3.5s ease-in-out infinite; }
+.wig {
+  animation: wig 3.5s ease-in-out infinite;
+}
 
 @keyframes wig {
-  0%, 100% { transform: rotate(-3deg); }
-  50% { transform: rotate(4deg); }
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
 }
 
 /* ── marquee ── */
@@ -817,7 +918,9 @@
   animation: slide 28s linear infinite;
 }
 
-.mqTrack span { margin: 0 13px; }
+.mqTrack span {
+  margin: 0 13px;
+}
 
 .mqTrack i {
   color: var(--acc);
@@ -827,7 +930,9 @@
 }
 
 @keyframes slide {
-  to { transform: translateX(-50%); }
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 /* ── social: constellation log + gravity wells ── */
@@ -840,7 +945,9 @@
 }
 
 @media (max-width: 740px) {
-  .social { grid-template-columns: 1fr; }
+  .social {
+    grid-template-columns: 1fr;
+  }
 }
 
 .panel {
@@ -893,8 +1000,13 @@
 }
 
 @keyframes blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.25; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
 }
 
 .feedList {
@@ -911,7 +1023,9 @@
   padding: 10px 2px;
   border-bottom: 2px dashed rgba(24, 20, 16, 0.16);
 
-  &:last-child { border-bottom: 0; }
+  &:last-child {
+    border-bottom: 0;
+  }
 }
 
 .feedIcon {
@@ -932,7 +1046,9 @@
   text-decoration: none;
   word-break: break-word;
 
-  &:hover { color: var(--acc); }
+  &:hover {
+    color: var(--acc);
+  }
 }
 
 .feedPlain {
@@ -989,7 +1105,9 @@
   color: #7a7160;
   margin: 14px 0 8px;
 
-  &:first-of-type { margin-top: 0; }
+  &:first-of-type {
+    margin-top: 0;
+  }
 }
 
 .trendList {
@@ -1009,7 +1127,9 @@
   padding: 8px 12px;
   text-decoration: none;
   color: var(--ink);
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
 
   &:hover {
     transform: translate(-1px, -1px);
@@ -1035,10 +1155,18 @@
   flex-shrink: 0;
 }
 
-.trendItem:nth-child(1) .trendRank { background: var(--yellow); }
-.trendItem:nth-child(2) .trendRank { background: var(--mint); }
-.trendItem:nth-child(3) .trendRank { background: var(--pink); }
-.trendItem:nth-child(n + 4) .trendRank { background: var(--cream2); }
+.trendItem:nth-child(1) .trendRank {
+  background: var(--yellow);
+}
+.trendItem:nth-child(2) .trendRank {
+  background: var(--mint);
+}
+.trendItem:nth-child(3) .trendRank {
+  background: var(--pink);
+}
+.trendItem:nth-child(n + 4) .trendRank {
+  background: var(--cream2);
+}
 
 .trendName {
   font-family: var(--disp);
@@ -1078,7 +1206,9 @@
 }
 
 @media (max-width: 740px) {
-  .acts { grid-template-columns: 1fr; }
+  .acts {
+    grid-template-columns: 1fr;
+  }
 }
 
 .card {
@@ -1088,7 +1218,9 @@
   background: var(--cream2);
   padding: 22px 20px 22px;
   box-shadow: var(--hard);
-  transition: transform 0.14s, box-shadow 0.14s;
+  transition:
+    transform 0.14s,
+    box-shadow 0.14s;
 
   &:hover {
     transform: translate(-2px, -3px) rotate(-0.6deg);
@@ -1112,9 +1244,17 @@
   box-shadow: var(--hard-sm);
 }
 
-.card:global(.k1) :global(.num) { background: var(--coral); color: var(--cream2); }
-.card:global(.k2) :global(.num) { background: var(--blue); color: var(--cream2); }
-.card:global(.k3) :global(.num) { background: var(--mint); }
+.card:global(.k1) :global(.num) {
+  background: var(--coral);
+  color: var(--cream2);
+}
+.card:global(.k2) :global(.num) {
+  background: var(--blue);
+  color: var(--cream2);
+}
+.card:global(.k3) :global(.num) {
+  background: var(--mint);
+}
 
 .card h3 {
   font-family: var(--disp);
@@ -1175,7 +1315,9 @@
   cursor: pointer;
   animation: floaty 5s ease-in-out infinite;
 
-  &:active { transform: scale(0.96); }
+  &:active {
+    transform: scale(0.96);
+  }
 }
 
 .tama :global(.egg) {
@@ -1251,7 +1393,9 @@
 }
 
 @media (max-width: 560px) {
-  .stamp { display: none; }
+  .stamp {
+    display: none;
+  }
 }
 
 /* ── ephemeral FX (appended to body) ── */

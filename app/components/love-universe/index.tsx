@@ -2103,30 +2103,46 @@ export default function LoveUniverse({
             style={{ animationDelay: ".72s" }}
             aria-label="Explore the universe"
           >
-            <Link href="/game" className={`${styles.worldDoor} ${styles.worldGame}`}>
+            <Link
+              href="/game"
+              className={`${styles.worldDoor} ${styles.worldGame}`}
+            >
               <span className={styles.worldIcon}>🎮</span>
               <span>
                 <small>enter the living world</small>
                 <strong>Play the city</strong>
-                <em>Drive, meet model characters, and explore the NCA terrain.</em>
+                <em>
+                  Drive, meet model characters, and explore the NCA terrain.
+                </em>
               </span>
               <b aria-hidden="true">↗</b>
             </Link>
-            <Link href="/nca/player" className={`${styles.worldDoor} ${styles.worldNca}`}>
+            <Link
+              href="/nca/player"
+              className={`${styles.worldDoor} ${styles.worldNca}`}
+            >
               <span className={styles.worldIcon}>🦠</span>
               <span>
                 <small>poke a living system</small>
                 <strong>Grow an automaton</strong>
-                <em>Watch a trained neural organism regenerate in your browser.</em>
+                <em>
+                  Watch a trained neural organism regenerate in your browser.
+                </em>
               </span>
               <b aria-hidden="true">↗</b>
             </Link>
-            <Link href="/courses" className={`${styles.worldDoor} ${styles.worldLearn}`}>
+            <Link
+              href="/courses"
+              className={`${styles.worldDoor} ${styles.worldLearn}`}
+            >
               <span className={styles.worldIcon}>✨</span>
               <span>
                 <small>compare more than one mind</small>
                 <strong>Learn the models</strong>
-                <em>Practical lessons across Groq, Anthropic, SambaNova, and Copilot.</em>
+                <em>
+                  Practical lessons across Groq, Anthropic, SambaNova, and
+                  Copilot.
+                </em>
               </span>
               <b aria-hidden="true">↗</b>
             </Link>

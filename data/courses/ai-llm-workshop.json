@@ -53,12 +53,7 @@
             "questions": [
               {
                 "question": "Welche Architektur liegt den meisten modernen LLMs zugrunde?",
-                "options": [
-                  "RNN",
-                  "CNN",
-                  "Transformer",
-                  "LSTM"
-                ],
+                "options": ["RNN", "CNN", "Transformer", "LSTM"],
                 "correct": 2,
                 "explanation": "Die Transformer-Architektur mit Self-Attention ist die Grundlage für GPT, Claude und andere moderne LLMs."
               },
