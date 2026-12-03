@@ -1,83 +1,66 @@
 {
   "id": "ai-llm-workshop",
-  "title": "KI & LLMs in der Softwareentwicklung",
-  "description": "Praxisnaher Workshop zu LLMs, Coding-Agenten und Modellalternativen: von Grundlagen über Prompting bis zu provider-unabhängiger Integration",
-  "author": "Nika Klassen",
-  "difficulty": "intermediate",
-  "estimatedHours": 8,
+  "title": "The Giant Neural Network: Learn Backprop by Playing",
+  "description": "An interactive lab for seeing data move forward, errors move backward, and weights change in real time.",
+  "author": "Cash Tropic Lab",
+  "difficulty": "beginner",
+  "estimatedHours": 2,
   "tags": [
-    "AI",
-    "LLM",
-    "Prompting",
-    "Coding",
-    "Groq",
-    "Anthropic",
-    "SambaNova",
-    "GitHub Copilot"
+    "Neural Networks",
+    "Backpropagation",
+    "Interactive",
+    "Math",
+    "XOR"
   ],
   "modules": [
     {
-      "id": "intro-basics",
-      "title": "Einführung: Grundlagen & Überblick",
-      "description": "Grundverständnis: Wie funktionieren LLMs im Coding-Kontext?",
+      "id": "from-input-to-prediction",
+      "title": "Forward: from data to prediction",
+      "description": "Build an intuition for nodes, weights, biases, activations and the shape of a network.",
       "lessons": [
         {
-          "id": "llm-architecture",
-          "title": "Architektur-Grundlagen",
+          "id": "network-anatomy",
+          "title": "A network is a pipeline of tiny calculations",
           "type": "text",
           "content": {
-            "text": "## Transformer & Attention-Mechanismen\n\nLarge Language Models (LLMs) basieren überwiegend auf Transformer-Architekturen. Statt nur das nächste Wort aus dem lokalen Satzanfang abzuleiten, gewichten sie Beziehungen über einen längeren Kontext.\n\n### Kernkonzepte\n- **Self-Attention**: Gewichtet relevante Beziehungen zwischen Tokens im Kontext\n- **Positional Encoding**: Bewahrt Informationen zur Reihenfolge der Tokens\n- **Mixture of Experts**: Aktiviert bei vielen Modellen nur einen Teil der Parameter pro Token\n- **Reasoning-Modelle**: Reservieren zusätzliche Rechenschritte für Planung und Prüfung\n\n### Nicht die Marke entscheidet, sondern die Aufgabe\n- **Schnelle Modelle**: Autocomplete, kurze Transformationen und kleine Refactorings\n- **Grosse Modelle**: schwierige Architektur- und Debugging-Aufgaben\n- **Lange Kontexte**: viele Dateien, Logs oder Dokumente auf einmal\n- **Coding-Agenten**: Modelle plus Werkzeuge, Dateizugriff, Tests und Feedbackschleifen\n\nVergleiche Modelle deshalb mit derselben Aufgabe und messbarer Bewertung statt mit einem pauschalen \"besten\" Anbieter. Meist variieren Qualität, Latenz, Datenschutz, Preis und Kontextlänge gemeinsam."
+            "text": "## Not a digital brain\n\nA neural network is a graph of repeated calculations. Each edge has a **weight**, each neuron has a **bias**, and each layer transforms a list of numbers into another list.\n\n### One neuron\n1. Multiply every input by its weight.\n2. Add the products together.\n3. Add a bias.\n4. Pass the result through an activation function.\n\nIn the live lab, select any XOR example and follow the two inputs into four hidden neurons. The numbers inside the nodes are activations, while the colored lines are weights."
           }
         },
         {
-          "id": "use-cases",
-          "title": "Einsatzgebiete von LLMs in der Softwareentwicklung",
+          "id": "activation-shape",
+          "title": "Why activations matter",
           "type": "text",
           "content": {
-            "text": "## Praktische Anwendungen\n\n### Code-Generierung\n- Boilerplate-Code schnell erstellen\n- Algorithmen implementieren\n- API-Integrationen schreiben\n\n### Debugging\n- Fehlermeldungen analysieren\n- Lösungsvorschläge generieren\n- Stack Traces verstehen\n\n### Refactoring\n- Code-Qualität verbessern\n- Design Patterns anwenden\n- Performance optimieren\n\n### Testautomatisierung\n- Unit-Tests generieren\n- Test-Coverage erhöhen\n- Edge-Cases identifizieren\n\n### Dokumentation\n- Code-Kommentare schreiben\n- README-Dateien erstellen\n- API-Dokumentation generieren\n\n### Story-Refinement\n- User Stories in Tasks übersetzen\n- Acceptance Criteria formulieren\n- Technische Anforderungen ableiten"
+            "text": "## Learning needs a bend\n\nStacking only linear operations produces another linear operation. Activation functions such as **tanh**, **ReLU**, and **sigmoid** bend that space.\n\nThe lab uses tanh in its hidden layer because XOR needs a nonlinear boundary. Its final sigmoid turns the output into a probability between 0 and 1.\n\nTry the four facts: a correct trained network predicts nearly 0 for (0,0) and (1,1), but nearly 1 for (0,1) and (1,0)."
           }
         },
         {
-          "id": "tools-overview",
-          "title": "Überblick über aktuelle Tools & Modelle",
-          "type": "text",
-          "content": {
-            "text": "## Das Modell-Ökosystem statt nur eines Assistenten\n\n| Kategorie | Beispiele | Gut für |\n|---|---|---|\n| **Schnelle Inferenz** | Groq, SambaNova | iteratives Coding, niedrige Latenz, Open-Weight-Modelle |\n| **Allround & lange Kontexte** | Anthropic Claude, Google Gemini | komplexe Analyse, grosse Codebasen, Dokumente |\n| **Microsoft-Ökosystem** | GitHub Copilot, Azure AI / Azure OpenAI | IDE-Workflows, Agenten, Enterprise-Governance |\n| **Lokale Modelle** | Ollama, LM Studio | sensible Daten, Experimente ohne Cloud |\n\n### GitHub Copilot ist nicht \"das Modell\"\nCopilot ist eine Coding-Umgebung, die je nach Funktion unterschiedliche Modelle bereitstellen kann. Entscheidend sind der konkrete Modus, die gewählte Modellfamilie, freigegebene Tools und die Unternehmensrichtlinien.\n\n### Auswahlrahmen\n1. **Qualität**: Kann das Modell die Aufgabe im vorhandenen Repo lösen?\n2. **Geschwindigkeit**: Passt die Antwortzeit zum Arbeitsrhythmus?\n3. **Kontext**: Reichen Tokenfenster und Dateiauswahl?\n4. **Werkzeuge**: Darf es suchen, editieren, Tests ausführen und Git nutzen?\n5. **Compliance**: Wo werden Prompts, Code und Logs verarbeitet?\n6. **Fallback**: Welches zweite Modell übernimmt, wenn das erste scheitert?\n\n### Empfohlener Workflow\nStarte mit einem schnellen Modell, wechsle bei komplexen Aufgaben zu einem stärkeren Reasoning-Modell und nutze eine unabhängige Prüfung für wichtige Änderungen. Das reduziert Lock-in und macht Modellverhalten sichtbar."
-          }
-        },
-        {
-          "id": "tools-quiz",
-          "title": "Quiz: Tools & Grundlagen",
+          "id": "forward-quiz",
+          "title": "Checkpoint: the forward pass",
           "type": "quiz",
           "content": {
             "questions": [
               {
-                "question": "Welche Architektur liegt den meisten modernen LLMs zugrunde?",
-                "options": ["RNN", "CNN", "Transformer", "LSTM"],
-                "correct": 2,
-                "explanation": "Die Transformer-Architektur mit Self-Attention ist die Grundlage für GPT, Claude und andere moderne LLMs."
-              },
-              {
-                "question": "Was ist der Hauptvorteil von Reasoning-Modellen gegenüber klassischen LLMs?",
+                "question": "What does a weight control?",
                 "options": [
-                  "Niedrigere Latenz",
-                  "Keine Halluzinationen",
-                  "Mehr Struktur und Prüfung bei komplexen Aufgaben",
-                  "Immer ein grösseres Kontextfenster"
-                ],
-                "correct": 2,
-                "explanation": "Reasoning-Modelle investieren häufig mehr Rechenaufwand in Planung und Verifikation; welches Modell besser ist, hängt trotzdem von Aufgabe, Latenz und Kosten ab."
-              },
-              {
-                "question": "Was ist beim Einsatz von GitHub Copilot besonders wichtig zu unterscheiden?",
-                "options": [
-                  "Copilot ist immer dasselbe Modell",
-                  "Produkt, Agentenmodus, Modellwahl und erlaubte Tools sind getrennte Ebenen",
-                  "Microsoft-Tools benötigen keine Datenschutzprüfung",
-                  "Lokale Modelle funktionieren nur mit Copilot"
+                  "The training speed only",
+                  "How strongly one value affects the next neuron",
+                  "The number of examples",
+                  "The final label directly"
                 ],
                 "correct": 1,
-                "explanation": "GitHub Copilot ist eine Coding-Oberfläche. Modell, Modus, Werkzeuge, Datenfluss und Unternehmensrichtlinien bestimmen gemeinsam das Verhalten."
+                "explanation": "A weight scales the signal traveling over one edge."
+              },
+              {
+                "question": "Why can the XOR task not be solved by one linear decision boundary?",
+                "options": [
+                  "It has four examples",
+                  "Its two positive and two negative points alternate by region",
+                  "Its labels are numbers",
+                  "It uses backpropagation"
+                ],
+                "correct": 1,
+                "explanation": "No single straight line separates (0,1) and (1,0) from the other two points."
               }
             ]
           }
@@ -85,345 +68,85 @@
       ]
     },
     {
-      "id": "prompting-best-practices",
-      "title": "Best Practices: Effektives Prompting",
-      "description": "Was macht einen guten Prompt aus? Techniken und Strategien für optimale Ergebnisse",
+      "id": "error-travels-backward",
+      "title": "Backward: turn an error into a lesson",
+      "description": "See loss, gradients and gradient descent as one continuous feedback loop.",
       "lessons": [
         {
-          "id": "good-prompt-basics",
-          "title": "Was macht einen guten Prompt aus?",
+          "id": "loss",
+          "title": "Loss turns a wrong answer into a signal",
           "type": "text",
           "content": {
-            "text": "## Die drei Säulen eines guten Prompts\n\n### 1. Präzision\n- Sei spezifisch über das gewünschte Ergebnis\n- Vermeide vage Formulierungen\n- Definiere das Format der Antwort\n\n### 2. Kontext\n- Erkläre den Hintergrund der Aufgabe\n- Teile relevante Code-Snippets\n- Beschreibe die Umgebung (Framework, Sprache, Version)\n\n### 3. Zieldefinition\n- Was soll erreicht werden?\n- Welche Constraints gibt es?\n- Wie sieht Erfolg aus?\n\n## Beispiel\n\n❌ **Schlecht**: \"Schreib mir eine Funktion\"\n\n✅ **Gut**: \"Schreibe eine TypeScript-Funktion, die ein Array von Objekten nach einem gegebenen Schlüssel sortiert. Die Funktion soll:\n- Generic sein (funktioniert mit beliebigen Objekttypen)\n- Aufsteigende und absteigende Sortierung unterstützen\n- Null-Werte ans Ende sortieren\n- Unit-Tests mit Jest enthalten\""
+            "text": "## Prediction is not enough\n\nThe output becomes useful when we compare it with a target. This lab uses **binary cross-entropy**: confidently wrong answers receive a large loss, while confident correct answers receive a small one.\n\nThe graph below the network plots the average loss after every full-batch training step. A falling line means the model is becoming less surprised by the examples."
           }
         },
         {
-          "id": "few-shot-prompting",
-          "title": "Few-Shot-Prompting",
+          "id": "chain-rule",
+          "title": "Backpropagation is the chain rule on repeat",
           "type": "text",
           "content": {
-            "text": "## Few-Shot-Prompting: Lernen durch Beispiele\n\nBeim Few-Shot-Prompting gibst du dem LLM Beispiele, die das gewünschte Muster zeigen.\n\n### Struktur\n```\nAufgabe: [Beschreibung]\n\nBeispiel 1:\nInput: [Beispiel-Input]\nOutput: [Gewünschter Output]\n\nBeispiel 2:\nInput: [Beispiel-Input]\nOutput: [Gewünschter Output]\n\nJetzt du:\nInput: [Dein tatsächlicher Input]\nOutput:\n```\n\n### Praxis-Beispiel: Code-Review-Kommentare\n\n```\nSchreibe konstruktive Code-Review-Kommentare.\n\nBeispiel 1:\nCode: `if (x == true)`\nKommentar: \"Vereinfache zu `if (x)` - der Vergleich mit true ist redundant.\"\n\nBeispiel 2:\nCode: `catch (Exception e) {}`\nKommentar: \"Leere catch-Blöcke verschlucken Fehler. Logge mindestens den Fehler oder wirf ihn weiter.\"\n\nJetzt du:\nCode: `for (int i = 0; i < list.size(); i++)`\nKommentar:\n```"
+            "text": "## Work backward from the mistake\n\nBackpropagation asks a local question at every edge: **if I change this weight slightly, how does the final loss change?**\n\nIt starts with the output error, multiplies through the output layer, passes through each activation derivative, and finishes at the first weights. Switch to **show gradients** in the lab to see that backward responsibility on the same graph.\n\nThe gradient is not the update. It is the direction in which loss increases. Gradient descent moves the opposite way."
           }
         },
         {
-          "id": "chain-of-thought",
-          "title": "Chain-of-Thought-Prompting",
-          "type": "text",
-          "content": {
-            "text": "## Chain-of-Thought: Schritt für Schritt zum Ziel\n\nBei komplexen Problemen hilft es, das LLM zum schrittweisen Denken anzuleiten.\n\n### Technik\nFüge Phrasen hinzu wie:\n- \"Denke Schritt für Schritt\"\n- \"Erkläre deinen Denkprozess\"\n- \"Lass uns das Problem aufteilen\"\n\n### Beispiel: Algorithmus-Design\n\n❌ **Ohne CoT**:\n\"Schreibe einen Algorithmus für das Rucksackproblem.\"\n\n✅ **Mit CoT**:\n\"Entwickle einen Algorithmus für das 0/1-Rucksackproblem. Gehe dabei wie folgt vor:\n\n1. Erkläre zuerst, was das Problem ist\n2. Überlege, welche Lösungsansätze möglich sind (Brute-Force, Greedy, DP)\n3. Wähle den besten Ansatz und begründe warum\n4. Implementiere die Lösung schrittweise\n5. Analysiere die Zeitkomplexität\"\n\n### Wann nutzen?\n- Komplexe Algorithmen\n- Debugging schwieriger Fehler\n- Architektur-Entscheidungen\n- Mathematische Probleme"
-          }
-        },
-        {
-          "id": "role-play-prompts",
-          "title": "Role-Play-Prompts",
-          "type": "text",
-          "content": {
-            "text": "## Role-Play-Prompts: Das LLM in Rollen versetzen\n\nDurch Rollenzuweisung erhältst du spezialisiertere und konsistentere Antworten.\n\n### Beliebte Rollen für Entwickler\n\n#### Code-Reviewer\n```\nDu bist ein erfahrener Senior Developer, der Code-Reviews durchführt.\nFokussiere dich auf:\n- Clean Code Prinzipien\n- Performance-Optimierungen\n- Security-Schwachstellen\n- Testbarkeit\n\nReviewe folgenden Code:\n[Code hier]\n```\n\n#### Tech-Lead\n```\nDu bist ein Tech-Lead, der Architektur-Entscheidungen trifft.\nBerücksichtige:\n- Skalierbarkeit\n- Wartbarkeit\n- Team-Expertise\n- Time-to-Market\n\nBewerte folgende Architektur:\n[Beschreibung]\n```\n\n#### Rubber Duck Debugger\n```\nDu bist mein Rubber Duck für Debugging.\nStelle mir Fragen, die mir helfen, den Bug selbst zu finden.\nGib keine direkten Lösungen, sondern führe mich mit Fragen.\n\nMein Problem:\n[Beschreibung]\n```"
-          }
-        },
-        {
-          "id": "iterative-prompting",
-          "title": "Iteratives Prompting & Debugging",
-          "type": "text",
-          "content": {
-            "text": "## Warum der erste Versuch oft nicht reicht\n\nLLMs sind keine Gedankenleser. Iteration ist Teil des Prozesses!\n\n### Der iterative Workflow\n\n```\n1. Erster Prompt → Ergebnis analysieren\n2. Feedback geben → Verfeinerter Prompt\n3. Wiederholen bis zufrieden\n```\n\n### Prompt Debugging: Typische Fehlerbilder\n\n| Problem | Ursache | Lösung |\n|---------|---------|--------|\n| Zu generische Antwort | Zu wenig Kontext | Mehr Details hinzufügen |\n| Falsches Format | Format nicht spezifiziert | Explizit Format vorgeben |\n| Halluzinationen | Fakten nicht verifizierbar | Nach Quellen fragen |\n| Veraltete Info | Wissens-Cutoff | Aktuellen Stand mitgeben |\n| Zu lang/kurz | Länge nicht definiert | Explizite Längenvorgabe |\n\n### Feedback-Phrasen\n\n- \"Das ist gut, aber bitte kürzer\"\n- \"Füge mehr Fehlerbehandlung hinzu\"\n- \"Nutze stattdessen [Library X]\"\n- \"Erkläre den Teil mit [Y] genauer\"\n- \"Das funktioniert nicht weil [Fehler]. Bitte korrigiere.\""
-          }
-        },
-        {
-          "id": "prompting-quiz",
-          "title": "Quiz: Prompting-Techniken",
-          "type": "quiz",
-          "content": {
-            "questions": [
-              {
-                "question": "Welche Technik eignet sich am besten, um ein LLM zur schrittweisen Problemlösung anzuleiten?",
-                "options": [
-                  "Few-Shot-Prompting",
-                  "Chain-of-Thought",
-                  "Role-Play",
-                  "Zero-Shot"
-                ],
-                "correct": 1,
-                "explanation": "Chain-of-Thought-Prompting ermutigt das LLM, seinen Denkprozess zu zeigen und Schritt für Schritt vorzugehen."
-              },
-              {
-                "question": "Was ist der Hauptvorteil von Few-Shot-Prompting?",
-                "options": [
-                  "Schnellere Antworten",
-                  "Das Modell lernt das gewünschte Muster durch Beispiele",
-                  "Weniger Token-Verbrauch",
-                  "Bessere Kreativität"
-                ],
-                "correct": 1,
-                "explanation": "Durch konkrete Beispiele versteht das LLM besser, welches Format und welchen Stil du erwartest."
-              },
-              {
-                "question": "Wann solltest du Role-Play-Prompts verwenden?",
-                "options": [
-                  "Immer",
-                  "Nur bei kreativen Aufgaben",
-                  "Wenn du spezialisierte, konsistente Antworten brauchst",
-                  "Nur für Debugging"
-                ],
-                "correct": 2,
-                "explanation": "Role-Play hilft, wenn du Antworten aus einer bestimmten Perspektive brauchst, z.B. als Code-Reviewer oder Architekt."
-              }
-            ]
-          }
-        },
-        {
-          "id": "prompt-playground",
-          "title": "Prompt Playground: Probiere es aus!",
+          "id": "learning-rate",
+          "title": "Learning rate: how large is each step?",
           "type": "playground",
           "content": {
-            "description": "Experimentiere mit verschiedenen Prompting-Techniken",
+            "description": "Experiment with the live control deck above.",
             "challenges": [
               {
-                "title": "Verbessere diesen Prompt",
-                "badPrompt": "Schreib mir eine Login-Funktion",
+                "title": "Watch stable learning",
+                "task": "Set the learning rate to 0.45 and run training for several hundred epochs.",
                 "hints": [
-                  "Welche Sprache?",
-                  "Welches Framework?",
-                  "Welche Security-Anforderungen?",
-                  "Wie soll mit Fehlern umgegangen werden?"
-                ],
-                "exampleGoodPrompt": "Schreibe eine Login-Funktion in TypeScript für ein Next.js 14 Projekt mit folgenden Anforderungen:\n- Nutze bcrypt für Passwort-Hashing\n- Implementiere Rate-Limiting (max 5 Versuche pro Minute)\n- Gib aussagekräftige Fehlermeldungen zurück (ohne Security-relevante Details)\n- Nutze Zod für Input-Validierung\n- Schreibe Jest-Tests für Success- und Failure-Cases"
-              },
-              {
-                "title": "Few-Shot Übung",
-                "task": "Erstelle einen Few-Shot-Prompt, der das LLM anleitet, TypeScript-Interfaces aus JSON-Beispielen zu generieren",
-                "hint": "Zeige 2-3 Beispiele von JSON → Interface Transformationen"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "hands-on",
-      "title": "Hands-On Übungen: Praktische Anwendung",
-      "description": "Praktische Übungen für Code-Generierung, Debugging, Refactoring und mehr",
-      "lessons": [
-        {
-          "id": "improve-prompts",
-          "title": "Uneffektive Prompts verbessern",
-          "type": "challenge",
-          "content": {
-            "description": "Analysiere diese Prompts und verbessere sie",
-            "challenges": [
-              {
-                "original": "Fix this bug",
-                "context": "Der Entwickler hat einen TypeError in einer React-Komponente",
-                "task": "Formuliere einen besseren Prompt, der alle nötigen Informationen enthält"
-              },
-              {
-                "original": "Make this code better",
-                "context": "500 Zeilen JavaScript-Code ohne Struktur",
-                "task": "Erstelle einen Prompt, der schrittweises Refactoring ermöglicht"
-              },
-              {
-                "original": "Write tests",
-                "context": "Eine API-Route mit mehreren Edge-Cases",
-                "task": "Formuliere einen Prompt für umfassende Testabdeckung"
-              }
-            ]
-          }
-        },
-        {
-          "id": "code-generation",
-          "title": "Code-Generierung für kleine und große Aufgaben",
-          "type": "challenge",
-          "content": {
-            "description": "Übe Code-Generierung mit optimierten Prompts",
-            "exercises": [
-              {
-                "title": "Kleine Aufgabe: Utility-Funktion",
-                "task": "Generiere eine Funktion, die Datums-Strings in verschiedenen Formaten parst und normalisiert",
-                "requirements": [
-                  "TypeScript",
-                  "Fehlerbehandlung",
-                  "Tests",
-                  "JSDoc-Dokumentation"
+                  "The loss should trend down toward zero.",
+                  "Select each XOR sample to inspect a different prediction."
                 ]
               },
               {
-                "title": "Große Aufgabe: REST-API-Endpoint",
-                "task": "Generiere einen kompletten CRUD-Endpoint für eine User-Ressource",
-                "requirements": [
-                  "Next.js App Router",
-                  "Zod-Validierung",
-                  "Error-Handling",
-                  "Rate-Limiting",
-                  "Tests"
+                "title": "Overshoot on purpose",
+                "task": "Reset, raise the learning rate to 1.20, and compare the loss curve.",
+                "hints": [
+                  "Large updates can be noisy even when the gradient direction is correct."
+                ]
+              },
+              {
+                "title": "Follow one update",
+                "task": "Turn on gradient view, pause, and press One backprop step.",
+                "hints": [
+                  "Compare the sign and thickness of gradients before the next epoch."
                 ]
               }
             ]
           }
         },
         {
-          "id": "debugging-exercise",
-          "title": "Debugging: Fehlermeldungen verstehen und lösen",
-          "type": "challenge",
-          "content": {
-            "description": "Nutze LLMs effektiv zum Debugging",
-            "scenarios": [
-              {
-                "error": "TypeError: Cannot read properties of undefined (reading 'map')",
-                "context": "React-Komponente mit API-Call",
-                "task": "Erstelle einen Prompt, der das Problem identifiziert und löst"
-              },
-              {
-                "error": "ECONNREFUSED 127.0.0.1:5432",
-                "context": "PostgreSQL-Verbindung in Docker",
-                "task": "Formuliere einen Prompt für systematische Fehlersuche"
-              }
-            ]
-          }
-        },
-        {
-          "id": "refactoring-exercise",
-          "title": "Refactoring: Code-Qualität verbessern",
-          "type": "challenge",
-          "content": {
-            "description": "Refactore Legacy-Code mit LLM-Unterstützung",
-            "codeToRefactor": "function processData(d) {\n  var result = [];\n  for (var i = 0; i < d.length; i++) {\n    if (d[i].status == 'active') {\n      if (d[i].type == 'premium') {\n        result.push({n: d[i].name, v: d[i].value * 1.2});\n      } else {\n        result.push({n: d[i].name, v: d[i].value});\n      }\n    }\n  }\n  return result;\n}",
-            "goals": [
-              "Modern ES6+ Syntax",
-              "Aussagekräftige Variablennamen",
-              "Funktionale Programmierung",
-              "TypeScript-Typen",
-              "Tests"
-            ]
-          }
-        },
-        {
-          "id": "test-automation",
-          "title": "Testautomatisierung: Unit-Tests mit KI",
-          "type": "challenge",
-          "content": {
-            "description": "Lasse Unit-Tests generieren und verbessere sie",
-            "functionToTest": "async function fetchUserData(userId: string): Promise<User | null> {\n  try {\n    const response = await fetch(`/api/users/${userId}`);\n    if (!response.ok) {\n      if (response.status === 404) return null;\n      throw new Error(`HTTP ${response.status}`);\n    }\n    return response.json();\n  } catch (error) {\n    console.error('Failed to fetch user:', error);\n    throw error;\n  }\n}",
-            "requirements": [
-              "Jest + Testing Library",
-              "Mock fetch",
-              "Test alle Branches",
-              "Edge-Cases",
-              "Error-Scenarios"
-            ]
-          }
-        },
-        {
-          "id": "story-refinement",
-          "title": "Story-Refinements: Anforderungen in Code-Tasks übersetzen",
-          "type": "challenge",
-          "content": {
-            "description": "Übersetze User Stories in technische Tasks",
-            "userStory": "Als Benutzer möchte ich mich mit meiner E-Mail-Adresse registrieren können, damit ich Zugang zu Premium-Features habe.",
-            "task": "Erstelle einen Prompt, der diese Story in detaillierte technische Tasks aufteilt",
-            "expectedOutput": [
-              "API-Endpoints",
-              "Datenbank-Schema",
-              "Frontend-Komponenten",
-              "Validierung",
-              "E-Mail-Verifizierung",
-              "Tests",
-              "Acceptance Criteria"
-            ]
-          }
-        },
-        {
-          "id": "challenge-round",
-          "title": "Challenge-Runde: Wer generiert die beste Lösung?",
-          "type": "challenge",
-          "content": {
-            "description": "Kompetitiver Modus: Optimiere deinen Prompt für die beste Lösung",
-            "challenge": {
-              "title": "Real-Time Search mit Debouncing",
-              "requirements": "Implementiere eine React-Komponente für Echtzeit-Suche mit:\n- Debounced API-Calls (300ms)\n- Loading-State\n- Error-Handling\n- Keyboard-Navigation durch Ergebnisse\n- Accessibility (ARIA)\n- TypeScript\n- Tests",
-              "evaluation": [
-                "Code-Qualität",
-                "Vollständigkeit",
-                "Best Practices",
-                "Performance",
-                "Accessibility"
-              ]
-            },
-            "tips": [
-              "Nutze alle gelernten Prompting-Techniken",
-              "Iteriere über das Ergebnis",
-              "Lass dir den Code erklären"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "limits-risks",
-      "title": "Grenzen, Risiken & Compliance",
-      "description": "Limitierungen verstehen, Datenschutz beachten, Compliance einhalten",
-      "lessons": [
-        {
-          "id": "llm-limitations",
-          "title": "Limitierungen von LLMs verstehen",
-          "type": "text",
-          "content": {
-            "text": "## Technische Einschränkungen\n\n### Kontextfenster\n- LLMs haben begrenzte Kontextlängen (4K - 200K Tokens)\n- Bei langen Gesprächen geht früher Kontext verloren\n- Große Codebasen müssen aufgeteilt werden\n\n### Wissens-Cutoff\n- Training endet zu einem bestimmten Datum\n- Neue Libraries/APIs sind unbekannt\n- Aktuelle Best Practices fehlen möglicherweise\n\n### Halluzinationen\n- LLMs erfinden manchmal plausibel klingende Fakten\n- APIs, Funktionen oder Libraries können nicht existieren\n- **Immer** generierte Informationen verifizieren!\n\n## Fehlinterpretationen\n\n### Typische Probleme\n- Mehrdeutige Anfragen werden falsch interpretiert\n- Implizite Annahmen stimmen nicht\n- Kontext wird ignoriert oder falsch verstanden\n\n### Bias im Code\n- Bevorzugung bestimmter Patterns/Libraries\n- Überkomplexe Lösungen\n- Copy-Paste aus Training-Daten (Lizenz-Probleme!)"
-          }
-        },
-        {
-          "id": "data-privacy",
-          "title": "Datenschutz & Sicherheitsaspekte",
-          "type": "text",
-          "content": {
-            "text": "## Umgang mit sensiblen Daten\n\n### Was NIEMALS an LLMs senden:\n❌ Echte Passwörter, API-Keys, Secrets\n❌ Personenbezogene Daten (DSGVO!)\n❌ Proprietärer Geschäftscode ohne Genehmigung\n❌ Interne Dokumentation\n❌ Kundendaten\n\n### Best Practices\n\n✅ **Anonymisieren**: Ersetze echte Namen, IDs, etc.\n✅ **Abstrahieren**: Beschreibe das Problem ohne Details\n✅ **Lokale Modelle**: Für sensible Projekte on-premise LLMs nutzen\n✅ **Enterprise-Versionen**: Mit Datenverarbeitungsverträgen\n\n## Unternehmensrichtlinien\n\n### Vor der Nutzung prüfen:\n- Hat das Unternehmen AI-Richtlinien?\n- Welche Tools sind genehmigt?\n- Welche Daten dürfen verarbeitet werden?\n- Wer ist verantwortlich bei Problemen?\n\n### Dokumentation\n- AI-Nutzung im Team transparent machen\n- Generierter Code kennzeichnen\n- Review-Prozesse anpassen"
-          }
-        },
-        {
-          "id": "compliance",
-          "title": "Urheberrecht & Compliance",
-          "type": "text",
-          "content": {
-            "text": "## Rechtliche Rahmenbedingungen\n\n### Urheberrecht an KI-generiertem Code\n\n**Die Rechtslage ist komplex und noch nicht abschließend geklärt!**\n\n| Aspekt | Status |\n|--------|--------|\n| Wer ist Urheber? | Unklar - meist der Nutzer oder niemand |\n| Lizenz-Compliance | Training-Daten enthielten GPL-Code |\n| Haftung bei Bugs | Wahrscheinlich beim Entwickler |\n\n### Praktische Empfehlungen\n\n1. **Code-Review**: AI-Code wie externen Code behandeln\n2. **Keine Blindübernahme**: Verstehen was der Code tut\n3. **Lizenz-Check**: Bei Verdacht auf Copy-Paste prüfen\n4. **Dokumentation**: Herkunft des Codes vermerken\n\n### Compliance-Checkliste\n\n- [ ] AI-Policy des Unternehmens gelesen?\n- [ ] Genehmigung für das Tool vorhanden?\n- [ ] Keine sensiblen Daten gesendet?\n- [ ] Generierter Code reviewed?\n- [ ] Tests für generierten Code geschrieben?\n- [ ] Lizenz-Kompatibilität geprüft?"
-          }
-        },
-        {
-          "id": "risks-quiz",
-          "title": "Quiz: Risiken & Compliance",
+          "id": "backprop-quiz",
+          "title": "Checkpoint: gradient descent",
           "type": "quiz",
           "content": {
             "questions": [
               {
-                "question": "Was ist eine 'Halluzination' bei LLMs?",
+                "question": "What direction does gradient descent move a weight?",
                 "options": [
-                  "Ein visueller Fehler",
-                  "Das Erfinden von plausibel klingenden aber falschen Informationen",
-                  "Ein Speicherproblem",
-                  "Langsame Antworten"
+                  "In the direction of the gradient",
+                  "Opposite the gradient",
+                  "Always toward zero",
+                  "Along the training data"
                 ],
                 "correct": 1,
-                "explanation": "LLMs generieren manchmal Fakten, APIs oder Code, die nicht existieren, aber überzeugend klingen."
+                "explanation": "The gradient points toward increasing loss, so subtracting it moves toward lower loss."
               },
               {
-                "question": "Welche Daten solltest du NIEMALS an ein LLM senden?",
+                "question": "What does an epoch mean in this lab?",
                 "options": [
-                  "Öffentlichen Open-Source-Code",
-                  "Abstrakte Problembeschreibungen",
-                  "Echte API-Keys und Passwörter",
-                  "Pseudocode"
+                  "One neuron update",
+                  "One prediction",
+                  "One pass through all four XOR examples",
+                  "One page refresh"
                 ],
                 "correct": 2,
-                "explanation": "Sensible Daten wie Credentials dürfen nie an externe Services gesendet werden."
-              },
-              {
-                "question": "Warum ist Code-Review bei AI-generiertem Code besonders wichtig?",
-                "options": [
-                  "AI-Code ist immer fehlerhaft",
-                  "Um Lizenz-Probleme und Bugs zu erkennen",
-                  "Weil AI-Code nicht kompiliert",
-                  "Um die AI zu trainieren"
-                ],
-                "correct": 1,
-                "explanation": "AI-Code kann Bugs, Security-Issues oder Lizenz-problematischen Code aus Training-Daten enthalten."
+                "explanation": "Each training step computes gradients from all four examples before updating the model once."
               }
             ]
           }
@@ -431,82 +154,24 @@
       ]
     },
     {
-      "id": "api-automation",
-      "title": "Automatisierung mit APIs (Fortgeschritten)",
-      "description": "LLMs programmatisch nutzen: OpenAI API, RAG, Fine-tuning, Function Calling",
+      "id": "giant-network-mindset",
+      "title": "From four examples to an internet-scale network",
+      "description": "Connect this miniature model to the architecture ideas behind modern language models.",
       "lessons": [
         {
-          "id": "openai-api",
-          "title": "LLMs via API nutzen",
+          "id": "scale",
+          "title": "The algorithm survives; the scale changes",
           "type": "text",
           "content": {
-            "text": "## Provider-unabhängige LLM-APIs\n\nViele Anbieter unterstützen ein OpenAI-kompatibles Nachrichtenformat. Das macht den Client austauschbar, aber Modelle unterscheiden sich weiterhin bei Tool-Aufrufen, Reasoning, Kontext und Fehlermodi.\n\n### Gleicher Client, verschiedene Umgebungen\n```typescript\nimport OpenAI from 'openai';\n\nconst client = new OpenAI({\n  baseURL: process.env.LLM_BASE_URL,\n  apiKey: process.env.LLM_API_KEY,\n});\n\nconst completion = await client.chat.completions.create({\n  model: process.env.LLM_MODEL ?? 'choose-a-configured-model',\n  messages: [\n    { role: 'system', content: 'Du bist ein hilfreicher Coding-Assistent.' },\n    { role: 'user', content: 'Erkläre async/await in TypeScript.' }\n  ],\n  temperature: 0.2,\n  max_tokens: 1000\n});\n```\n\n### Praktische Alternativen\n- **Groq**: sehr schnelle Inferenz für iterative Entwicklung\n- **SambaNova**: weitere Open-Weight- und Frontier-Modelle über eine API\n- **Anthropic Claude**: starke Analyse und lange Kontexte über ein eigenes API-Format\n- **Azure AI / Azure OpenAI**: Microsoft-Netzwerk-, Identitäts- und Governance-Integration\n- **Lokale APIs**: Ollama oder LM Studio für private und Offline-Experimente\n\n### Adapter statt Vendor-Lock-in\nHalte Anbieter, Modellname, Limits und Secrets in Konfiguration. Baue einen kleinen Adapter je Provider und teste dieselben Fixtures gegen jedes Modell. Unterstützte Parameter und Tool-Formate müssen pro Provider normalisiert werden."
+            "text": "## A giant network is more of the same, not magic\n\nThis lab has 4 hidden neurons and 4 training facts. A language model has billions or trillions of parameters and enormous token datasets, but its training loop still alternates:\n\n1. forward pass,\n2. loss,\n3. backpropagation,\n4. parameter update.\n\nReal training adds parallel accelerators, attention, batching, regularization, optimizers and distributed systems. The hidden model in the lab is deliberately small so every dependency remains visible."
           }
         },
         {
-          "id": "rag-basics",
-          "title": "RAG: Eigene Daten als Wissensquelle",
+          "id": "inspect-the-internet",
+          "title": "Read a living network",
           "type": "text",
           "content": {
-            "text": "## Retrieval-Augmented Generation (RAG)\n\nRAG erweitert LLMs mit eigenem Wissen, ohne das Modell neu zu trainieren.\n\n### Wie funktioniert RAG?\n\n```\n1. Dokumente → Embeddings → Vektor-Datenbank\n2. User-Query → Embedding → Ähnlichkeitssuche\n3. Relevante Chunks + Query → LLM → Antwort\n```\n\n### Einfaches RAG-Beispiel\n\n```typescript\n// 1. Embeddings erstellen\nconst embedding = await openai.embeddings.create({\n  model: 'text-embedding-3-small',\n  input: documentText\n});\n\n// 2. In Vektor-DB speichern (z.B. Pinecone, Chroma)\nawait vectorDB.upsert({\n  id: docId,\n  values: embedding.data[0].embedding,\n  metadata: { text: documentText }\n});\n\n// 3. Bei Query: Ähnliche Dokumente finden\nconst queryEmbedding = await openai.embeddings.create({\n  model: 'text-embedding-3-small',\n  input: userQuery\n});\n\nconst results = await vectorDB.query({\n  vector: queryEmbedding.data[0].embedding,\n  topK: 5\n});\n\n// 4. Kontext zum Prompt hinzufügen\nconst context = results.matches.map(m => m.metadata.text).join('\\n');\nconst prompt = `Kontext:\\n${context}\\n\\nFrage: ${userQuery}`;\n```\n\n### Use-Cases für RAG\n- Interne Dokumentation durchsuchbar machen\n- Codebase-spezifische Fragen beantworten\n- Knowledge Base für Support"
-          }
-        },
-        {
-          "id": "function-calling",
-          "title": "Function Calling: LLMs mit Tools verbinden",
-          "type": "text",
-          "content": {
-            "text": "## Tools: Vom Textmodell zum Agenten\n\nWerkzeugaufrufe verbinden ein Modell mit Suchsystemen, Dateien, Datenbanken und Tests. Das Modell schlägt Argumente vor; die Anwendung validiert und führt den Aufruf aus.\n\n### Minimale Sicherheitsgrenzen\n1. Beschreibe jedes Tool eng und eindeutig.\n2. Validiere Argumente mit einem Schema und Server-seitigen Regeln.\n3. Führe read-only und write Aktionen mit getrennten Berechtigungen aus.\n4. Verlange Bestätigung bei destruktiven Änderungen.\n5. Beobachte Tool-Ausgaben, Kosten, Zeitlimits und Fehler.\n6. Gib niemals Secrets an das Modell oder an generierte Kommandos weiter.\n\n### Provider-Unterschiede\nGroq, Anthropic und Azure-kompatible APIs verwenden ähnliche Ideen, aber nicht immer dieselben JSON-Felder. Implementiere deshalb einen kleinen Adapter, der Provider-Antworten in einen einheitlichen internen Tool-Call-Typ übersetzt.\n\nEin guter Coding-Agent ist nicht nur ein grosses Modell: Er braucht kontrollierten Repository-Zugriff, Tests, klare Grenzen und überprüfbare Ergebnisse."
-          }
-        },
-        {
-          "id": "finetuning-basics",
-          "title": "Grundlagen des Fine-Tunings",
-          "type": "text",
-          "content": {
-            "text": "## Fine-Tuning: Wann und wie?\n\n### Wann Fine-Tuning sinnvoll ist\n\n✅ Geeignet für:\n- Konsistenten Stil/Format\n- Spezialisiertes Domänenwissen\n- Reduzierung von Prompt-Länge\n- Verbesserung bei spezifischen Tasks\n\n❌ Nicht geeignet für:\n- Einmalige Aufgaben (nutze Prompting)\n- Häufig änderndes Wissen (nutze RAG)\n- Wenn wenige Trainingsdaten (<100)\n\n### Fine-Tuning Workflow\n\n```typescript\n// 1. Trainingsdaten vorbereiten (JSONL)\n// {\"messages\": [{\"role\": \"system\", \"content\": \"...\"}, {\"role\": \"user\", \"content\": \"...\"}, {\"role\": \"assistant\", \"content\": \"...\"}]}\n\n// 2. File hochladen\nconst file = await openai.files.create({\n  file: fs.createReadStream('training.jsonl'),\n  purpose: 'fine-tune'\n});\n\n// 3. Fine-Tuning Job starten\nconst job = await openai.fineTuning.jobs.create({\n  training_file: file.id,\n  model: 'gpt-3.5-turbo'\n});\n\n// 4. Status prüfen\nconst status = await openai.fineTuning.jobs.retrieve(job.id);\n\n// 5. Fertiges Modell nutzen\nconst completion = await openai.chat.completions.create({\n  model: 'ft:gpt-3.5-turbo:my-org::abc123',\n  messages: [...]\n});\n```\n\n### Kosten & Aufwand\n- Training: $0.008/1K tokens (GPT-3.5)\n- Nutzung: 3-5x teurer als Base-Modell\n- Mindestens 10 hochwertige Beispiele, besser 50-100"
-          }
-        },
-        {
-          "id": "api-quiz",
-          "title": "Quiz: APIs & Automatisierung",
-          "type": "quiz",
-          "content": {
-            "questions": [
-              {
-                "question": "Was ist der Hauptvorteil von RAG gegenüber Fine-Tuning?",
-                "options": [
-                  "Schnellere Antworten",
-                  "Wissen kann ohne Neutraining aktualisiert werden",
-                  "Günstigere Kosten",
-                  "Bessere Code-Qualität"
-                ],
-                "correct": 1,
-                "explanation": "RAG erlaubt es, die Wissensbasis zu aktualisieren, ohne das Modell neu trainieren zu müssen."
-              },
-              {
-                "question": "Wofür wird Function Calling verwendet?",
-                "options": [
-                  "Um das LLM schneller zu machen",
-                  "Um dem LLM Zugriff auf externe Tools und APIs zu geben",
-                  "Um Halluzinationen zu vermeiden",
-                  "Um Kosten zu sparen"
-                ],
-                "correct": 1,
-                "explanation": "Function Calling ermöglicht dem LLM, strukturiert externe Funktionen aufzurufen."
-              },
-              {
-                "question": "Welcher Temperature-Wert eignet sich am besten für Code-Generierung?",
-                "options": [
-                  "0.0-0.3 (niedrig)",
-                  "0.5 (mittel)",
-                  "0.7-1.0 (hoch)",
-                  "1.5-2.0 (sehr hoch)"
-                ],
-                "correct": 0,
-                "explanation": "Für Code ist ein niedriger Temperature-Wert besser, da er deterministischere, konsistentere Ergebnisse liefert."
-              }
-            ]
+            "text": "## Explore instead of memorizing\n\nA useful mental model is a living internet of messages. Tokens become signals, attention chooses useful connections, and backpropagation redistributes credit.\n\nKeep asking four questions when you inspect a model:\n- What enters?\n- What transforms it?\n- What counts as error?\n- Which parameters change?\n\nThe miniature course above answers all four live. Change a control, watch the graph, then explain the result before pressing another button."
           }
         }
       ]

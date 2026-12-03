@@ -9,6 +9,7 @@ import {
 } from "@/app/lib/course-types";
 import styles from "@/app/components/chat.module.scss";
 import ChatGptIcon from "@/app/icons/InferiorAI.svg";
+import NeuralNetworkLab from "../neural-network-lab";
 
 // Lesson Type Icons
 const lessonTypeIcons: Record<string, string> = {
@@ -225,6 +226,8 @@ export default async function CourseDetailPage({
             </div>
           </div>
         </div>
+
+        {course.id === "ai-llm-workshop" && <NeuralNetworkLab />}
 
         {/* Course Progress Bar (placeholder) */}
         <div
