@@ -1,0 +1,126 @@
+.studio {
+  margin-bottom: 18px;
+  padding: 18px;
+  border: 1px solid var(--primary);
+  border-radius: 14px;
+  background: var(--white);
+  color: var(--black);
+
+  button {
+    cursor: pointer;
+    font: inherit;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.intro {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+
+  strong {
+    font-size: 1.05rem;
+  }
+  p {
+    margin: 5px 0 12px;
+    font-size: 0.85rem;
+    opacity: 0.75;
+  }
+  button {
+    border: 0;
+    background: transparent;
+    color: var(--black);
+    text-decoration: underline;
+  }
+}
+
+.upload {
+  display: inline-block;
+  padding: 9px 14px;
+  border: var(--border-in-light);
+  border-radius: 9px;
+  font-weight: 600;
+  cursor: pointer;
+
+  input {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    margin-top: 8px;
+    font-size: 0.8rem;
+  }
+}
+
+.preview {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  margin-top: 12px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.note {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  opacity: 0.75;
+}
+
+.primary {
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--primary);
+  color: white;
+  font-weight: 700 !important;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+
+.error {
+  color: #b62032;
+  font-size: 0.85rem;
+}
+
+.result {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+
+  label {
+    display: grid;
+    gap: 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  input,
+  textarea {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 10px;
+    border: var(--border-in-light);
+    border-radius: 9px;
+    background: var(--white);
+    color: var(--black);
+    font: inherit;
+    text-align: left;
+  }
+  textarea {
+    resize: vertical;
+    line-height: 1.5;
+  }
+  button {
+    justify-self: start;
+  }
+}

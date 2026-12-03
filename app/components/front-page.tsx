@@ -36,7 +36,7 @@ const NAV_LINKS: { label: string; href: string }[] = [
   { label: "🎓 Courses", href: "/courses" },
   { label: "🏆 Leaderboard", href: "/leaderboard" },
   { label: "🎭 Masks", href: Path.Masks },
-  { label: "⚙️ Settings", href: Path.Settings },
+  { label: "⚙️ Settings", href: "/chat#/settings" },
 ];
 
 type Tab = "none" | "users" | "network";

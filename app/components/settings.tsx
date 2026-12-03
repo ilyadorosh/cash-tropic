@@ -78,6 +78,7 @@ import { useSyncStore } from "../store/sync";
 import { nanoid } from "nanoid";
 import { useMaskStore } from "../store/mask";
 import { ProviderType } from "../utils/cloud";
+import StylePrompt from "./style-prompt";
 
 function EditPromptModal(props: { id: string; onClose: () => void }) {
   const promptStore = usePromptStore();
@@ -138,6 +139,7 @@ function UserPromptModal(props: { onClose?: () => void }) {
   const prompts = searchInput.length > 0 ? searchPrompts : allPrompts;
 
   const [editingPromptId, setEditingPromptId] = useState<string>();
+  const [showStylePrompt, setShowStylePrompt] = useState(false);
 
   useEffect(() => {
     if (searchInput.length > 0) {
@@ -154,6 +156,12 @@ function UserPromptModal(props: { onClose?: () => void }) {
         title={Locale.Settings.Prompt.Modal.Title}
         onClose={() => props.onClose?.()}
         actions={[
+          <IconButton
+            key="image-style"
+            onClick={() => setShowStylePrompt((show) => !show)}
+            bordered
+            text="Image → prompt"
+          />,
           <IconButton
             key="add"
             onClick={() => {
@@ -172,6 +180,9 @@ function UserPromptModal(props: { onClose?: () => void }) {
         ]}
       >
         <div className={styles["user-prompt-modal"]}>
+          {showStylePrompt && (
+            <StylePrompt onClose={() => setShowStylePrompt(false)} />
+          )}
           <input
             type="text"
             className={styles["user-prompt-search"]}

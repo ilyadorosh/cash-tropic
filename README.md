@@ -108,10 +108,18 @@ GROQ_API_KEY="your_groq_api_key"
 UPSTASH_REDIS_REST_URL="your_upstash_rest_url"
 UPSTASH_REDIS_REST_TOKEN="your_upstash_rest_token"
 
+# Optional: image-to-style prompts
+CEREBRAS_API_KEY="your_cerebras_api_key"
+
 # Optional legacy chat/app settings
 OPENAI_API_KEY="your_openai_api_key"
 CODE="optional-access-password"
 ```
+
+In chat, open Settings → Prompts → Edit → Image → prompt to analyze a photo
+with Cerebras and save an editable prompt in the browser. The image is sent to
+Cerebras but is not saved with the prompt. Set `CODE` to restrict access to
+server-funded analysis; without it, the endpoint is available to all visitors.
 
 ### Database
 
