@@ -7,24 +7,12 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Syne, Hanken_Grotesk } from "next/font/google";
 import {
   createPlayer,
   fetchWeights,
   type Player as NcaPlayer,
 } from "@/app/nca/player/engine";
 import styles from "./love-universe.module.scss";
-
-const syne = Syne({
-  subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  variable: "--font-syne",
-});
-const hanken = Hanken_Grotesk({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "800"],
-  variable: "--font-hanken",
-});
 
 /* ================= types ================= */
 
@@ -1885,7 +1873,7 @@ export default function LoveUniverse({
   return (
     <div
       ref={rootRef}
-      className={`${styles.root} ${syne.variable} ${hanken.variable}`}
+      className={styles.root}
       onPointerMove={onRootPointerMove}
       onClick={onRootClick}
     >
