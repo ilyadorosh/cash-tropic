@@ -1307,6 +1307,42 @@ export default function TensorGame() {
     };
     document.addEventListener("mousemove", handleMouseMove);
 
+    // Touch drag anywhere on the 3D view to rotate the camera (mobile)
+    let lookTouchId: number | null = null;
+    let lastTouchX = 0;
+    let lastTouchY = 0;
+    const handleLookTouchStart = (e: TouchEvent) => {
+      if (lookTouchId !== null) return;
+      const t = e.changedTouches[0];
+      lookTouchId = t.identifier;
+      lastTouchX = t.clientX;
+      lastTouchY = t.clientY;
+    };
+    const handleLookTouchMove = (e: TouchEvent) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === lookTouchId) {
+          lookDeltaRef.current.x += t.clientX - lastTouchX;
+          lookDeltaRef.current.y += t.clientY - lastTouchY;
+          lastTouchX = t.clientX;
+          lastTouchY = t.clientY;
+          e.preventDefault();
+        }
+      }
+    };
+    const handleLookTouchEnd = (e: TouchEvent) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === lookTouchId) lookTouchId = null;
+      }
+    };
+    renderer.domElement.addEventListener("touchstart", handleLookTouchStart, {
+      passive: true,
+    });
+    renderer.domElement.addEventListener("touchmove", handleLookTouchMove, {
+      passive: false,
+    });
+    renderer.domElement.addEventListener("touchend", handleLookTouchEnd);
+    renderer.domElement.addEventListener("touchcancel", handleLookTouchEnd);
+
     // Key controls
     const handleKeyDown = (e: KeyboardEvent) => {
       keys[e.key.toLowerCase()] = true;
@@ -2058,6 +2094,16 @@ export default function TensorGame() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
       document.removeEventListener("mousemove", handleMouseMove);
+      renderer.domElement.removeEventListener(
+        "touchstart",
+        handleLookTouchStart,
+      );
+      renderer.domElement.removeEventListener("touchmove", handleLookTouchMove);
+      renderer.domElement.removeEventListener("touchend", handleLookTouchEnd);
+      renderer.domElement.removeEventListener(
+        "touchcancel",
+        handleLookTouchEnd,
+      );
       renderer.domElement.removeEventListener("click", handleClick);
       document.removeEventListener(
         "pointerlockchange",
@@ -2198,14 +2244,14 @@ export default function TensorGame() {
         )}
       </div>
 
-      {/* 4D 3D MINIMAP - True 3D GTA-style with W as height! */}
+      {/* 4D 3D MINIMAP - True 3D GTA-style with W as height! (smaller on mobile) */}
       <div
         style={{
           position: "absolute",
-          top: 140,
-          left: 20,
-          width: "304px",
-          height: "340px",
+          top: isTouch ? 110 : 140,
+          left: isTouch ? 8 : 20,
+          width: isTouch ? "154px" : "304px",
+          height: isTouch ? "176px" : "340px",
           background: "rgba(0,0,20,0.95)",
           borderRadius: "8px",
           border: "2px solid #00ffff",
@@ -2242,6 +2288,8 @@ export default function TensorGame() {
             top: 14,
             left: 2,
             borderRadius: "4px",
+            width: isTouch ? 150 : 300,
+            height: isTouch ? 150 : 300,
           }}
         />
 
@@ -2290,11 +2338,34 @@ export default function TensorGame() {
         </div>
       </div>
 
+      {/* Home navigation (mobile - no Esc/pointer lock to fall back on) */}
+      {isTouch && (
+        <a
+          href="/"
+          style={{
+            position: "absolute",
+            top: 12,
+            right: 16,
+            zIndex: 1100,
+            color: "#00ffff",
+            fontFamily: "monospace",
+            fontSize: "14px",
+            textDecoration: "none",
+            background: "rgba(0,0,20,0.8)",
+            padding: "6px 12px",
+            borderRadius: "6px",
+            border: "1px solid #00ffff",
+          }}
+        >
+          ← Home
+        </a>
+      )}
+
       {/* Rotation mode indicator */}
       <div
         style={{
           position: "absolute",
-          top: 20,
+          top: isTouch ? 52 : 20,
           right: 20,
           padding: "8px 16px",
           borderRadius: "6px",
@@ -2460,10 +2531,6 @@ export default function TensorGame() {
         onAction4DEnd={(action) => {
           if (action === "steerWIn") mobileKeysRef.current["q"] = false;
           else if (action === "steerWOut") mobileKeysRef.current["e"] = false;
-        }}
-        onLook={(dx, dy) => {
-          lookDeltaRef.current.x += dx;
-          lookDeltaRef.current.y += dy;
         }}
       />
     </div>

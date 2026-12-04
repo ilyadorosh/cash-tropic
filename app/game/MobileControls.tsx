@@ -14,8 +14,6 @@ interface MobileControlsProps {
   show4DButtons?: boolean;
   onAction4D?: (action: Action4D) => void;
   onAction4DEnd?: (action: Exclude<Action4D, "toggle4DLook">) => void;
-  /** Drag-to-look pad; receives pixel deltas since the last move event. */
-  onLook?: (dx: number, dy: number) => void;
 }
 
 export default function MobileControls({
@@ -26,7 +24,6 @@ export default function MobileControls({
   show4DButtons = false,
   onAction4D,
   onAction4DEnd,
-  onLook,
 }: MobileControlsProps) {
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const [joystick, setJoystick] = useState({ active: false, x: 0, y: 0 });
@@ -197,44 +194,7 @@ export default function MobileControls({
           </div>
         )}
       </div>
-
-      {onLook && <LookPad onLook={onLook} />}
     </div>
-  );
-}
-
-function LookPad({ onLook }: { onLook: (dx: number, dy: number) => void }) {
-  const last = useRef<{ id: number; x: number; y: number } | null>(null);
-  return (
-    <div
-      onPointerDown={(e) => {
-        if (last.current !== null) return;
-        last.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerMove={(e) => {
-        if (!last.current || last.current.id !== e.pointerId) return;
-        onLook(e.clientX - last.current.x, e.clientY - last.current.y);
-        last.current.x = e.clientX;
-        last.current.y = e.clientY;
-      }}
-      onPointerUp={(e) => {
-        if (last.current?.id === e.pointerId) last.current = null;
-      }}
-      onPointerCancel={(e) => {
-        if (last.current?.id === e.pointerId) last.current = null;
-      }}
-      style={{
-        position: "absolute",
-        bottom: 260,
-        right: 0,
-        width: "55%",
-        height: 300,
-        pointerEvents: "auto",
-        touchAction: "none",
-        userSelect: "none",
-      }}
-    />
   );
 }
 
