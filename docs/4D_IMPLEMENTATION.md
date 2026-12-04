@@ -171,3 +171,31 @@ const nearbyTraces = traces.filter(t =>
 3. **Add slice HUD** - Show current W, nearby slices
 4. **Add portals** - Controlled W transitions
 5. **Neural CA per slice** - Run NCA on GPU for each W layer
+
+---
+
+## KAIVOS: Seed Worlds, Ring Topology & Teaching Progression
+
+`/kaivos` is the explorable-4D game mode built on these systems:
+
+### Modules
+
+- **`app/game/WorldSeed.ts`** — Seed → world. `generateWorld(seed)` deterministically
+  builds districts on a W ring (Plaza 0, Azure +10, Rose −10, Antipode on the ±16 seam).
+  Player creations persist as a `DiffLayer`: an append-only edit log (`place`/`remove`)
+  folded over the procedural base — the server stores seeds + diffs, never geometry.
+  `MATERIAL_TIERS` gate aesthetics (Scrap → Neon → Crystal → Hyperchrome → Anomaly,
+  where Anomaly blocks derive their hue from their W coordinate).
+- **`app/game/Topology4D.ts`** — W is a ring (S¹), not a line. `wrapW`,
+  `ringWDistance`, `getRingSlice` (seam-aware slicing so objects never pop at the
+  seam), and `PortalSystem` with arbitrary 4D endpoints + teleport cooldown.
+- **`app/game/Progression4D.ts`** — Portal-style staircase. Each level unlocks one
+  mechanic and requires it for its goal: Wake Up (drive) → The Fourth Direction
+  (Q/E W-steering) → Shortcuts (portals) → The Loop (W wrap) → The Garden (build)
+  → Free Play. Progress persists per seed in localStorage.
+
+### Persistence model
+
+- World: `?seed=...` URL param (shareable link)
+- Creations: `kaivos-diffs:{seed}` in localStorage (serialized `DiffLayer`)
+- Progress: `kaivos-progress:{seed}` in localStorage
