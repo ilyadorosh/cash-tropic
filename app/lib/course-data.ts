@@ -7,8 +7,11 @@ import {
   LeaderboardEntry,
 } from "./course-types";
 import { Redis } from "@upstash/redis";
+import { buildKaivosCourse } from "../game/KaivosCourse";
 
 // Course Data Access
+// Kaivos is built from code (its level list) rather than a JSON file, so the
+// game and the course can't drift apart.
 export async function getAllCourses(): Promise<Course[]> {
   const coursesDir = path.join(process.cwd(), "data", "courses");
 
@@ -23,10 +26,10 @@ export async function getAllCourses(): Promise<Course[]> {
       }),
     );
 
-    return courses;
+    return [...courses, buildKaivosCourse()];
   } catch (error) {
     console.error("Error loading courses:", error);
-    return [];
+    return [buildKaivosCourse()];
   }
 }
 

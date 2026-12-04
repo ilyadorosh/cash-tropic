@@ -66,12 +66,16 @@ export interface PortalEndpoint {
   w: number;
 }
 
+/** Max ring distance in W at which a portal still catches the car. */
+export const PORTAL_W_TOLERANCE = 4;
+
 export interface PortalInstance {
   id: string;
   from: PortalEndpoint;
   to: PortalEndpoint;
   radius: number;
   active: boolean;
+  wTolerance?: number;
 }
 
 /**
@@ -104,7 +108,7 @@ export class PortalSystem {
       const dz = pos.z - p.from.z;
       const dist3 = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const wDist = ringWDistance(pos.w, p.from.w, period);
-      if (dist3 <= p.radius && wDist <= 3) {
+      if (dist3 <= p.radius && wDist <= (p.wTolerance ?? PORTAL_W_TOLERANCE)) {
         this.cooldownUntil = now + 1.2;
         return p;
       }

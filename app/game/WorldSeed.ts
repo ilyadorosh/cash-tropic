@@ -88,6 +88,9 @@ export interface PlatformSpec {
   depth: number;
   wExtent: number;
   color: number;
+  /** Index into DISTRICTS / StyleDef.districts, so styles can recolor it. */
+  district: number;
+  shade: number;
   isRamp?: boolean;
   rampDir?: 0 | 1 | 2 | 3; // 0:+X 1:-X 2:+Z 3:-Z
 }
@@ -101,9 +104,13 @@ export interface BuildingSpec {
   depth: number;
   wExtent: number;
   color: number;
+  district: number;
+  shade: number;
+  /** The vault: a closed building whose ring is only reachable by phasing. */
+  gate?: boolean;
 }
 
-export type RingTier = "tutorial" | "w" | "bonus";
+export type RingTier = "tutorial" | "w" | "bonus" | "vault";
 
 export interface RingSpec {
   x: number;
@@ -121,6 +128,8 @@ export interface HypercubeSpec {
   size: number;
   wExtent: number;
   color: number;
+  district: number;
+  shade: number;
 }
 
 export interface HypersphereSpec {
@@ -131,6 +140,8 @@ export interface HypersphereSpec {
   radius: number;
   wExtent: number;
   color: number;
+  district: number;
+  shade: number;
 }
 
 export interface PortalSpec {
@@ -207,12 +218,53 @@ const DISTRICTS: District[] = [
     w: 16, // == -16 on the ring; the far side that is also the near side
     cx: 0,
     cz: -52,
-    spread: 16,
+    spread: 20,
     palette: [0xaa8800, 0xccaa00, 0xffcc33, 0x8844ff],
   },
 ];
 
-// ========== WORLD GENERATOR ==========
+// ========== WORLD GENERATOR (v2) ==========
+// v2 places every objective first (rings, portals, the vault) and then
+// rejection-samples scenery away from them, so no seed can wall in the
+// spawn, swallow a ring or block a portal. Worlds from v1 seeds differ.
+
+/** Scenery must stay out of these discs so it never hides an objective. */
+interface KeepOut {
+  x: number;
+  z: number;
+  /** Radius for solid scenery (buildings, platforms, ramps). */
+  r: number;
+  /** Smaller radius for see-through scenery (tesseracts, spheres). */
+  rs: number;
+}
+
+function boxHitsDisc(
+  x: number,
+  z: number,
+  hw: number,
+  hd: number,
+  cx: number,
+  cz: number,
+  r: number,
+): boolean {
+  const qx = Math.max(x - hw, Math.min(cx, x + hw));
+  const qz = Math.max(z - hd, Math.min(cz, z + hd));
+  const dx = cx - qx;
+  const dz = cz - qz;
+  return dx * dx + dz * dz < r * r;
+}
+
+function tryPlace<T>(
+  attempts: number,
+  make: () => T,
+  ok: (candidate: T) => boolean,
+): T | null {
+  for (let i = 0; i < attempts; i++) {
+    const candidate = make();
+    if (ok(candidate)) return candidate;
+  }
+  return null;
+}
 
 export function generateWorld(seed: string): WorldSpec {
   const rng = new Rng(seed);
@@ -223,6 +275,32 @@ export function generateWorld(seed: string): WorldSpec {
   const hypercubes: HypercubeSpec[] = [];
   const hyperspheres: HypersphereSpec[] = [];
   const portals: PortalSpec[] = [];
+  const keepOuts: KeepOut[] = [];
+
+  const keep = (x: number, z: number, r: number, rs = r * 0.55) =>
+    keepOuts.push({ x, z, r, rs });
+  // Keeps the straight line from the plaza to an objective free of scenery.
+  const corridor = (x: number, z: number) => {
+    const steps = Math.max(1, Math.round(Math.hypot(x, z) / 8));
+    for (let i = 1; i < steps; i++) {
+      keep((x * i) / steps, (z * i) / steps, 5, 3);
+    }
+  };
+  const solidBlocked = (x: number, z: number, hw: number, hd: number) =>
+    keepOuts.some((k) => boxHitsDisc(x, z, hw, hd, k.x, k.z, k.r));
+  const softBlocked = (x: number, z: number, half: number) =>
+    keepOuts.some((k) => boxHitsDisc(x, z, half, half, k.x, k.z, k.rs));
+  const addRing = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    tier: RingTier,
+  ) => {
+    rings.push({ x, y, z, w, tier });
+    keep(x, z, tier === "tutorial" ? 7 : 8);
+    corridor(x, z);
+  };
 
   // --- Spawn plaza (fixed anchor: every seed starts somewhere sane) ---
   platforms.push({
@@ -235,162 +313,81 @@ export function generateWorld(seed: string): WorldSpec {
     depth: 26,
     wExtent: 4,
     color: 0x00aa44,
+    district: 0,
+    shade: 2,
   });
+  keep(0, 0, 16, 12);
 
-  // --- District clusters ---
-  for (const d of DISTRICTS) {
-    const isPlaza = d.name === "Plaza";
-    const isAntipode = d.name === "Antipode";
-
-    // Platforms: stepping stones around the district center
-    const platCount = isPlaza ? 5 : isAntipode ? 4 : 5;
-    for (let i = 0; i < platCount; i++) {
-      if (isPlaza && i === 0) continue; // spawn plaza already placed
-      const px = d.cx + rng.float(-d.spread, d.spread);
-      const pz = d.cz + rng.float(-d.spread, d.spread);
-      const py = isPlaza ? rng.pick([0, 0, 3]) : rng.pick([0, 0, 3, 6]);
-      const size = rng.float(9, 15);
-      platforms.push({
-        x: Math.round(px),
-        y: py,
-        z: Math.round(pz),
-        w: d.w,
-        width: size,
-        height: 1,
-        depth: size,
-        wExtent: 3.5,
-        color: rng.pick(d.palette),
-      });
-    }
-
-    // One ramp per district for air time
-    platforms.push({
-      x: d.cx + rng.float(-12, 12),
-      y: 0,
-      z: d.cz + rng.float(-12, 12),
-      w: d.w,
-      width: 10,
-      height: 6,
-      depth: 16,
-      wExtent: 3.5,
-      color: rng.pick(d.palette),
-      isRamp: true,
-      rampDir: rng.pick([0, 1, 2, 3] as const),
-    });
-
-    // Buildings (they span W slices, so districts feel thick)
-    const bCount = isPlaza ? 3 : isAntipode ? 2 : 3;
-    for (let i = 0; i < bCount; i++) {
-      let bx = d.cx + rng.float(-d.spread, d.spread);
-      let bz = d.cz + rng.float(-d.spread, d.spread);
-      if (isPlaza && Math.abs(bx) < 14 && Math.abs(bz) < 14) {
-        // Never trap the spawn plaza
-        bx = Math.sign(bx || 1) * 16;
-        bz = Math.sign(bz || 1) * 16;
-      }
-      buildings.push({
-        x: bx,
-        z: bz,
-        w: d.w + rng.float(-2, 2),
-        width: rng.float(10, 16),
-        height: rng.float(12, 26),
-        depth: rng.float(10, 16),
-        wExtent: rng.float(5, 8),
-        color: rng.pick(d.palette),
-      });
-    }
-
-    // A tesseract and a hypersphere per district
-    hypercubes.push({
-      x: d.cx + rng.float(-10, 10),
-      y: rng.float(2, 8),
-      z: d.cz + rng.float(-10, 10),
-      w: d.w,
-      size: rng.float(7, 11),
-      wExtent: rng.float(5, 8),
-      color: rng.pick(d.palette),
-    });
-    hyperspheres.push({
-      x: d.cx + rng.float(-14, 14),
-      y: rng.float(0, 4),
-      z: d.cz + rng.float(-14, 14),
-      w: d.w + rng.sign() * rng.float(0, 3),
-      radius: rng.float(4, 6),
-      wExtent: rng.float(6, 10),
-      color: rng.pick(d.palette),
-    });
-  }
-
-  // --- Rings ---
-  // Tutorial rings: all at W=0, reachable with pure driving.
+  // --- Rings (anchors) ---
+  // Tutorial rings: all at W=0, reachable by driving alone. The first one is
+  // dead ahead of the spawn (the car starts facing -Z).
   const tutorialSpots: Array<[number, number, number]> = [
+    [0, 3, -18],
+    [18, 3, -2],
+    [-18, 3, -2],
     [0, 3, 20],
-    [18, 3, 0],
-    [-18, 3, 0],
-    [0, 3, -20],
-    [12, 5, 14],
+    [12, 3, 14],
   ];
   for (const [x, y, z] of tutorialSpots) {
-    rings.push({
-      x: x + rng.float(-2, 2),
-      y,
-      z: z + rng.float(-2, 2),
-      w: 0,
-      tier: "tutorial",
-    });
+    addRing(x + rng.float(-2, 2), y, z + rng.float(-2, 2), 0, "tutorial");
   }
-  // W rings: parked deep in Azure/Rose W so you MUST steer into W.
-  rings.push(
-    { x: 45 + rng.float(-6, 6), y: 4, z: rng.float(-8, 8), w: 10, tier: "w" },
-    { x: 40 + rng.float(-4, 4), y: 8, z: 18, w: 10, tier: "w" },
-    { x: -45 + rng.float(-6, 6), y: 4, z: rng.float(-8, 8), w: -10, tier: "w" },
-    { x: -40 + rng.float(-4, 4), y: 8, z: -18, w: -10, tier: "w" },
-  );
-  // Bonus rings on the Antipode seam — the reward for wrapping around.
-  rings.push(
-    {
-      x: rng.float(-8, 8),
-      y: 5,
-      z: -52 + rng.float(-6, 6),
-      w: 16,
-      tier: "bonus",
-    },
-    {
-      x: rng.float(-8, 8),
-      y: 9,
-      z: -46 + rng.float(-4, 4),
-      w: 16,
-      tier: "bonus",
-    },
-  );
+  // W rings: parked deep in Azure/Rose W so you MUST steer into W. Low enough
+  // to collect from the ground.
+  addRing(46 + rng.float(-4, 4), 3, -6 + rng.float(-4, 4), 10, "w");
+  addRing(40 + rng.float(-4, 4), 3, 14 + rng.float(-3, 3), 10, "w");
+  addRing(-46 + rng.float(-4, 4), 3, 6 + rng.float(-4, 4), -10, "w");
+  addRing(-40 + rng.float(-4, 4), 3, -14 + rng.float(-3, 3), -10, "w");
+  // Bonus rings on the Antipode seam: the reward for wrapping around.
+  addRing(rng.float(-8, 8), 4, -52 + rng.float(-6, 6), 16, "bonus");
+  addRing(rng.float(-8, 8), 5, -46 + rng.float(-4, 4), 16, "bonus");
+
+  // --- The vault: "walls are local" ---
+  // A closed gold building at W=0 whose ring sits at W=6.5. The walls are
+  // solid near W=0 and dissolve once you slide far enough along W.
+  buildings.push({
+    x: 26,
+    z: -26,
+    w: 0,
+    width: 14,
+    height: 12,
+    depth: 14,
+    wExtent: 4.5,
+    color: 0xffcc33,
+    district: 3,
+    shade: 2,
+    gate: true,
+  });
+  rings.push({ x: 26, y: 3, z: -26, w: 6.5, tier: "vault" });
+  keep(26, -26, 12);
+  corridor(26, -26);
 
   // --- Portals: shortcuts across the ring ---
-  // Beating the ring on wheels is possible; portals are the elegant way.
+  // The first is straight ahead of the spawn so it is hard to miss.
   portals.push(
     {
       id: "plaza-azure",
       x: 0,
       y: 0.5,
-      z: 30,
+      z: -28,
       w: 0,
       tx: 45,
       ty: 2,
       tz: 12,
       tw: 10,
-      radius: 4,
+      radius: 5,
       color: 0x00aaff,
     },
     {
       id: "plaza-rose",
       x: 0,
       y: 0.5,
-      z: -30,
+      z: 28,
       w: 0,
       tx: -45,
       ty: 2,
       tz: -12,
       tw: -10,
-      radius: 4,
+      radius: 5,
       color: 0xff44aa,
     },
     {
@@ -403,10 +400,164 @@ export function generateWorld(seed: string): WorldSpec {
       ty: 2,
       tz: -44,
       tw: 16,
-      radius: 4,
+      radius: 5,
       color: 0xffcc33,
     },
   );
+  for (const p of portals) {
+    keep(p.x, p.z, 9);
+    keep(p.tx, p.tz, 9);
+    corridor(p.x, p.z);
+  }
+
+  // --- District scenery, kept clear of every anchor above ---
+  for (let di = 0; di < DISTRICTS.length; di++) {
+    const d = DISTRICTS[di];
+    const isPlaza = di === 0;
+    const isAntipode = di === 3;
+    const shadeOf = () => rng.int(0, 3);
+
+    // Stepping stones around the district center (the plaza's own is placed)
+    const platCount = isPlaza || isAntipode ? 4 : 5;
+    for (let i = 0; i < platCount; i++) {
+      const px = Math.round(d.cx + rng.float(-d.spread, d.spread));
+      const pz = Math.round(d.cz + rng.float(-d.spread, d.spread));
+      const py = isPlaza ? rng.pick([0, 0, 3]) : rng.pick([0, 0, 3, 6]);
+      const size = rng.float(9, 15);
+      const shade = shadeOf();
+      if (solidBlocked(px, pz, size / 2, size / 2)) continue;
+      platforms.push({
+        x: px,
+        y: py,
+        z: pz,
+        w: d.w,
+        width: size,
+        height: 1,
+        depth: size,
+        wExtent: 3.5,
+        color: d.palette[shade],
+        district: di,
+        shade,
+      });
+    }
+
+    // One ramp per district for air time. The plaza's sits outside the spawn.
+    const ramp = tryPlace(
+      24,
+      () => {
+        let x: number;
+        let z: number;
+        if (isPlaza) {
+          const side = rng.sign();
+          const along = rng.float(-30, 30);
+          const out = side * rng.float(26, 34);
+          const flip = rng.chance(0.5);
+          x = flip ? out : along;
+          z = flip ? along : out;
+        } else {
+          x = d.cx + rng.float(-d.spread, d.spread);
+          z = d.cz + rng.float(-d.spread, d.spread);
+        }
+        return {
+          x,
+          z,
+          dir: rng.pick([0, 1, 2, 3] as const),
+          shade: shadeOf(),
+        };
+      },
+      (c) => !solidBlocked(c.x, c.z, 5, 8),
+    );
+    if (ramp) {
+      platforms.push({
+        x: ramp.x,
+        y: 0,
+        z: ramp.z,
+        w: d.w,
+        width: 10,
+        height: 6,
+        depth: 16,
+        wExtent: 3.5,
+        color: d.palette[ramp.shade],
+        district: di,
+        shade: ramp.shade,
+        isRamp: true,
+        rampDir: ramp.dir,
+      });
+    }
+
+    // Buildings (they span W slices, so districts feel thick)
+    const bCount = isPlaza ? 3 : isAntipode ? 2 : 3;
+    for (let i = 0; i < bCount; i++) {
+      const b = tryPlace(
+        24,
+        (): BuildingSpec => {
+          const shade = shadeOf();
+          return {
+            x: d.cx + rng.float(-d.spread, d.spread),
+            z: d.cz + rng.float(-d.spread, d.spread),
+            w: d.w + rng.float(-2, 2),
+            width: rng.float(10, 16),
+            height: rng.float(12, 26),
+            depth: rng.float(10, 16),
+            wExtent: rng.float(5, 8),
+            color: d.palette[shade],
+            district: di,
+            shade,
+          };
+        },
+        (c) =>
+          !solidBlocked(c.x, c.z, c.width / 2, c.depth / 2) &&
+          // Leave a lane between neighbours wide enough to drive through
+          !buildings.some(
+            (o) =>
+              Math.abs(c.x - o.x) < (c.width + o.width) / 2 + 6 &&
+              Math.abs(c.z - o.z) < (c.depth + o.depth) / 2 + 6,
+          ),
+      );
+      if (b) buildings.push(b);
+    }
+
+    // A tesseract and a hypersphere per district
+    const cube = tryPlace(
+      10,
+      (): HypercubeSpec => {
+        const shade = shadeOf();
+        return {
+          x: d.cx + rng.float(-d.spread * 0.8, d.spread * 0.8),
+          y: rng.float(2, 8),
+          z: d.cz + rng.float(-d.spread * 0.8, d.spread * 0.8),
+          w: d.w,
+          size: rng.float(7, 11),
+          wExtent: rng.float(5, 8),
+          color: d.palette[shade],
+          district: di,
+          shade,
+        };
+      },
+      (c) => !softBlocked(c.x, c.z, c.size / 2),
+    );
+    if (cube) hypercubes.push(cube);
+
+    const sphere = tryPlace(
+      10,
+      (): HypersphereSpec => {
+        const shade = shadeOf();
+        return {
+          x: d.cx + rng.float(-d.spread * 0.8, d.spread * 0.8),
+          y: rng.float(0, 4),
+          z: d.cz + rng.float(-d.spread * 0.8, d.spread * 0.8),
+          w: d.w + rng.sign() * rng.float(0, 3),
+          radius: rng.float(4, 6),
+          wExtent: rng.float(6, 10),
+          color: d.palette[shade],
+          district: di,
+          shade,
+        };
+      },
+      (c) => !softBlocked(c.x, c.z, c.radius),
+    );
+    if (sphere) hyperspheres.push(sphere);
+  }
 
   return {
     seed,

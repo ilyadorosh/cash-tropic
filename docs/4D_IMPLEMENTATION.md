@@ -3,6 +3,7 @@
 ## Architecture Overview
 
 We've implemented a **hybrid approach** combining:
+
 1. **True 4D projection** (mathematical 4D→3D transformation)
 2. **Slicing** (discrete W layers for gameplay and performance)
 3. **Cross-section visualization** (objects grow/shrink as you move through W)
@@ -10,6 +11,7 @@ We've implemented a **hybrid approach** combining:
 ## Files Created
 
 ### Core Math: `app/game/HyperMath.ts`
+
 - `Vec4` type and operations (add, sub, scale, normalize, dot, lerp)
 - `project4Dto3D()` - True 4D perspective projection with rotation support
 - `getHypershapeSlice()` - Calculate 3D cross-section at a W slice
@@ -18,12 +20,14 @@ We've implemented a **hybrid approach** combining:
 - 4D collision helpers
 
 ### Controls: `app/game/Controls4D.tsx`
+
 - `useControls4D()` hook - Keyboard WASD + Q/E for W axis
 - `Controls4DOverlay` - Mobile W+/W- buttons
 - `SliceSelector` - Quick-jump between W slices
 - `TouchJoystick4D` - Mobile touch controls
 
 ### Engine Integration: `app/game/Engine4DIntegration.ts`
+
 - `Entity4D` interface with 4D position/velocity
 - `updateEntityMeshFrom4D()` - Position + opacity based on W distance
 - `updateEntityMeshWithSlicing()` - True cross-section scaling
@@ -32,6 +36,7 @@ We've implemented a **hybrid approach** combining:
 - Ghost trace system for multiplayer
 
 ### MiniMap: `app/game/MiniMap4D.tsx`
+
 - `MiniMap4D` - X-W side view (W as vertical axis)
 - `MiniMapTopDown4D` - Top-down with W as opacity
 - `WLayerBar` - W position indicator
@@ -65,7 +70,7 @@ function getHypercubeSlice(objW, objWExtent, playerW) {
 // In Engine.tsx, change position types:
 interface Entity {
   id: string;
-  pos: Vec4;  // was { x, y, z }
+  pos: Vec4; // was { x, y, z }
   // ...
 }
 
@@ -73,7 +78,7 @@ interface Entity {
 interface Entity3D {
   position: THREE.Vector3;
   w: number;
-  wExtent: number;  // How thick in W dimension
+  wExtent: number; // How thick in W dimension
 }
 ```
 
@@ -81,7 +86,7 @@ interface Entity3D {
 
 ```typescript
 // In your render loop:
-entities.forEach(entity => {
+entities.forEach((entity) => {
   const slice = getHypershapeSlice(entity.w, entity.wExtent, playerW);
   if (!slice.visible) {
     entity.mesh.visible = false;
@@ -97,22 +102,22 @@ entities.forEach(entity => {
 
 ```typescript
 // Q/E controls
-if (keys['q']) playerW -= 0.1;
-if (keys['e']) playerW += 0.1;
+if (keys["q"]) playerW -= 0.1;
+if (keys["e"]) playerW += 0.1;
 
 // Or discrete slice jumping
-if (keys['q'] && !wasPressed) playerW = Math.round(playerW - 10);
-if (keys['e'] && !wasPressed) playerW = Math.round(playerW + 10);
+if (keys["q"] && !wasPressed) playerW = Math.round(playerW - 10);
+if (keys["e"] && !wasPressed) playerW = Math.round(playerW + 10);
 ```
 
 ### Phase 4: W-Aware Collisions
 
 ```typescript
-function checkCollision(player: Vec4, object: { pos: Vec4, size: Vec4 }) {
+function checkCollision(player: Vec4, object: { pos: Vec4; size: Vec4 }) {
   // Check W first for early exit
   const wDist = Math.abs(player.w - object.pos.w);
   if (wDist > object.size.w) return false;
-  
+
   // Then check XYZ (scaled by W slice)
   const slice = getHypershapeSlice(object.pos.w, object.size.w, player.w);
   const scaledSizeX = object.size.x * slice.scale;
@@ -123,17 +128,20 @@ function checkCollision(player: Vec4, object: { pos: Vec4, size: Vec4 }) {
 ## Gameplay Design
 
 ### Slice-Based Design (Recommended Start)
+
 - W=0: Main city (always loaded)
 - W=10: "Blue district" - special missions
 - W=-10: "Pink district" - alternate reality
 - Portals/ramps to transition between
 
 ### Continuous W Design (More Complex)
+
 - Objects exist with W extent (e.g., building from W=-5 to W=5)
 - Player can smoothly drive through W
 - See cross-sections of everything
 
 ### Hybrid (What we have in /4d)
+
 - Continuous movement + discrete significant slices
 - Objects grow/shrink smoothly
 - Still playable and performant
@@ -159,9 +167,7 @@ interface PlayerTrace {
 }
 
 // Show ghosts from same/nearby W slices
-const nearbyTraces = traces.filter(t => 
-  Math.abs(t.w - playerW) < 5
-);
+const nearbyTraces = traces.filter((t) => Math.abs(t.w - playerW) < 5);
 ```
 
 ## Next Steps
@@ -176,26 +182,56 @@ const nearbyTraces = traces.filter(t =>
 
 ## KAIVOS: Seed Worlds, Ring Topology & Teaching Progression
 
-`/kaivos` is the explorable-4D game mode built on these systems:
+`/kaivos` is the explorable 4D game mode. It separates simulation from rendering:
+`KaivosEngine.ts` owns fixed-step physics and input while `KaivosView.ts` owns the
+Three.js scene. This keeps camera, collision, level and topology behaviour
+independent of the selected visual style.
 
 ### Modules
 
-- **`app/game/WorldSeed.ts`** — Seed → world. `generateWorld(seed)` deterministically
-  builds districts on a W ring (Plaza 0, Azure +10, Rose −10, Antipode on the ±16 seam).
-  Player creations persist as a `DiffLayer`: an append-only edit log (`place`/`remove`)
-  folded over the procedural base — the server stores seeds + diffs, never geometry.
-  `MATERIAL_TIERS` gate aesthetics (Scrap → Neon → Crystal → Hyperchrome → Anomaly,
-  where Anomaly blocks derive their hue from their W coordinate).
-- **`app/game/Topology4D.ts`** — W is a ring (S¹), not a line. `wrapW`,
-  `ringWDistance`, `getRingSlice` (seam-aware slicing so objects never pop at the
-  seam), and `PortalSystem` with arbitrary 4D endpoints + teleport cooldown.
-- **`app/game/Progression4D.ts`** — Portal-style staircase. Each level unlocks one
-  mechanic and requires it for its goal: Wake Up (drive) → The Fourth Direction
-  (Q/E W-steering) → Shortcuts (portals) → The Loop (W wrap) → The Garden (build)
-  → Free Play. Progress persists per seed in localStorage.
+- **`WorldSeed.ts`** — `generateWorld(seed)` builds four districts on a W ring
+  (Plaza 0, Azure +10, Rose −10, Antipode on the ±16 seam). Generator v2 places
+  objectives and portal corridors before rejecting scenery, so old seed strings
+  intentionally produce different worlds. Player creations are a `DiffLayer` of
+  `place`/`remove` edits folded over the procedural base.
+- **`Topology4D.ts`** — W is a circle (S¹), not a line. `wrapW`,
+  `ringWDistance`, seam-aware slicing and `PortalSystem` make local walls
+  phaseable and connect arbitrary 4D locations.
+- **`Collision4D.ts`** — Slice-aware walls, shared footprint scaling, grazing
+  collision response and wedge/ramp heights. The car keeps momentum while
+  sliding along a wall instead of repeatedly bouncing from it.
+- **`Progression4D.ts`** — Seven freely selectable levels teach one idea at a
+  time: drive, W steering, local walls, portals, W wrap, building and free play.
+- **`Guidance.ts`** — Reduces an active goal to a nearest ring, portal or seam,
+  including an on-screen direction, driving distance and the required Q/E W
+  movement. Beacons mirror the same targets in the world.
+- **`Styles.ts` / `KaivosView.ts`** — Kaivos Night, Voxel Day, Neon Sunset,
+  Blueprint and Ink & Paper recolor the live world without resetting progress.
+- **`KaivosCourse.ts` / `CourseSync.ts`** — Derive the built-in
+  `/courses/kaivos-4d` course from the same chapters and levels, then optionally
+  mirror local completions into the existing course progress API.
 
-### Persistence model
+### Controls and camera
 
-- World: `?seed=...` URL param (shareable link)
-- Creations: `kaivos-diffs:{seed}` in localStorage (serialized `DiffLayer`)
-- Progress: `kaivos-progress:{seed}` in localStorage
+- WASD drive and steer; A/D still turn at low speed.
+- Space jumps, R recalls to the plaza and B toggles building.
+- Q/E move in opposite directions along W; after The Loop, W wraps at the seam.
+- Arrow keys orbit/elevate the camera; pointer drag orbits, wheel zooms and the
+  chase camera follows steering automatically. No pointer lock is required.
+- In build mode, click/Enter places, X removes and 1–5 selects an unlocked
+  material. Mobile controls call the same engine input methods.
+
+Physics runs at 60 fixed steps per second. Slabs and ramps provide one-way
+landing surfaces, `STEP_UP`/`SNAP_DOWN` margins prevent repetitive collisions and
+stuck-contact guidance offers recall/W-slide recovery.
+
+### Course and persistence
+
+- World: `?seed=...`; style and level are also shareable URL parameters.
+- Creations: `kaivos-diffs:{seed}` stores the compressed edit log.
+- Local completion: `kaivos-completed`; active level: `kaivos-level`.
+- Style: `kaivos-style`; optional course identity: `course-username`.
+- `GET /api/courses/[courseId]/progress?username=...` returns the user's course
+  progress. POST supports the existing enrollment and lesson-completion actions.
+- The game remains playable with storage/network failures. Course sync is
+  best-effort and merges server progress with local completion.

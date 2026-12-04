@@ -1,5 +1,34 @@
 import { NextResponse } from "next/server";
-import { updateLessonProgress, enrollInCourse } from "@/app/lib/course-data";
+import {
+  updateLessonProgress,
+  enrollInCourse,
+  getUserCourseData,
+} from "@/app/lib/course-data";
+
+const MAX_USERNAME_LENGTH = 64;
+
+// Per-user data: never cache.
+export const dynamic = "force-dynamic";
+
+export async function GET(
+  request: Request,
+  { params }: { params: { courseId: string } },
+) {
+  const username = new URL(request.url).searchParams.get("username")?.trim();
+
+  if (!username || username.length > MAX_USERNAME_LENGTH) {
+    return NextResponse.json(
+      { error: "Valid username required" },
+      { status: 400 },
+    );
+  }
+
+  const data = await getUserCourseData(username);
+  return NextResponse.json({
+    progress: data?.courses[params.courseId] ?? null,
+    totalPoints: data?.totalPoints ?? 0,
+  });
+}
 
 export async function POST(
   request: Request,

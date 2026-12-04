@@ -1,14 +1,9 @@
 import Link from "next/link";
 import { getCourseById } from "@/app/lib/course-data";
-import {
-  Course,
-  Module,
-  Lesson,
-  TextContent,
-  QuizContent,
-} from "@/app/lib/course-types";
+import { GameContent, TextContent, QuizContent } from "@/app/lib/course-types";
 import styles from "@/app/components/chat.module.scss";
 import ChatGptIcon from "@/app/icons/InferiorAI.svg";
+import CourseProgressBar from "../CourseProgressBar";
 
 // Lesson Type Icons
 const lessonTypeIcons: Record<string, string> = {
@@ -17,6 +12,7 @@ const lessonTypeIcons: Record<string, string> = {
   quiz: "❓",
   challenge: "🎯",
   playground: "🎮",
+  game: "🕹️",
 };
 
 const lessonTypeLabels: Record<string, string> = {
@@ -25,6 +21,7 @@ const lessonTypeLabels: Record<string, string> = {
   quiz: "Quiz",
   challenge: "Challenge",
   playground: "Playground",
+  game: "Level",
 };
 
 function TextLessonContent({ content }: { content: TextContent }) {
@@ -136,6 +133,42 @@ function QuizLessonContent({
   );
 }
 
+function GameLessonContent({ content }: { content: GameContent }) {
+  return (
+    <div>
+      <p style={{ margin: "0 0 14px", lineHeight: 1.7 }}>
+        {content.description}
+      </p>
+      {content.objective && (
+        <p style={{ margin: "0 0 8px" }}>
+          <strong>Mission:</strong> {content.objective}
+        </p>
+      )}
+      {content.unlocks && (
+        <p style={{ margin: "0 0 18px", opacity: 0.72 }}>
+          <strong>Neu:</strong> {content.unlocks}
+        </p>
+      )}
+      <Link
+        href={content.href}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 8,
+          borderRadius: 8,
+          padding: "10px 16px",
+          background: "var(--primary)",
+          color: "white",
+          textDecoration: "none",
+          fontWeight: 600,
+        }}
+      >
+        🕹️ Level spielen →
+      </Link>
+    </div>
+  );
+}
+
 export default async function CourseDetailPage({
   params,
 }: {
@@ -226,41 +259,7 @@ export default async function CourseDetailPage({
           </div>
         </div>
 
-        {/* Course Progress Bar (placeholder) */}
-        <div
-          style={{
-            background: "var(--gray)",
-            borderRadius: "8px",
-            padding: "16px 20px",
-            marginBottom: "30px",
-            display: "flex",
-            alignItems: "center",
-            gap: "16px",
-          }}
-        >
-          <div style={{ flex: 1 }}>
-            <div
-              style={{
-                height: "8px",
-                background: "var(--white)",
-                borderRadius: "4px",
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  width: "0%",
-                  height: "100%",
-                  background: "var(--primary)",
-                  transition: "width 0.3s",
-                }}
-              />
-            </div>
-          </div>
-          <span style={{ fontSize: "0.9rem", fontWeight: "600" }}>
-            0% abgeschlossen
-          </span>
-        </div>
+        <CourseProgressBar courseId={course.id} totalLessons={totalLessons} />
 
         {/* Modules */}
         {course.modules.map((module, moduleIdx) => (
@@ -366,6 +365,11 @@ export default async function CourseDetailPage({
                         <QuizLessonContent
                           content={lesson.content as QuizContent}
                           lessonId={lesson.id}
+                        />
+                      )}
+                      {lesson.type === "game" && (
+                        <GameLessonContent
+                          content={lesson.content as GameContent}
                         />
                       )}
                       {(lesson.type === "challenge" ||

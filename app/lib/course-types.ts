@@ -54,16 +54,29 @@ export interface ChallengeContent {
   tips?: string[];
 }
 
+export interface GameContent {
+  /** What this level teaches, in plain words. */
+  description: string;
+  game: "kaivos";
+  levelId: string;
+  /** Deep link that starts the level. */
+  href: string;
+  objective?: string;
+  /** What is new in this level (mechanic or control). */
+  unlocks?: string;
+}
+
 export type LessonContent =
   | TextContent
   | QuizContent
   | PlaygroundContent
-  | ChallengeContent;
+  | ChallengeContent
+  | GameContent;
 
 export interface Lesson {
   id: string;
   title: string;
-  type: "video" | "text" | "quiz" | "challenge" | "playground";
+  type: "video" | "text" | "quiz" | "challenge" | "playground" | "game";
   content: LessonContent;
 }
 
