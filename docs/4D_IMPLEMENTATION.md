@@ -182,10 +182,11 @@ const nearbyTraces = traces.filter((t) => Math.abs(t.w - playerW) < 5);
 
 ## KAIVOS: Seed Worlds, Ring Topology & Teaching Progression
 
-`/kaivos` is the explorable 4D game mode. It separates simulation from rendering:
-`KaivosEngine.ts` owns fixed-step physics and input while `KaivosView.ts` owns the
-Three.js scene. This keeps camera, collision, level and topology behaviour
-independent of the selected visual style.
+Kaivos is available directly at `/kaivos` and as the 4D mode inside `/game`
+(`?mode=kaivos`). `KaivosGame.tsx` owns the React shell, `KaivosHud.tsx` and
+`KaivosMenu.tsx` own the interface, `KaivosEngine.ts` owns fixed-step physics and
+input, and `KaivosView.ts` owns the Three.js scene. This keeps camera, collision,
+level and topology behaviour independent of the selected visual style.
 
 ### Modules
 
@@ -210,6 +211,11 @@ independent of the selected visual style.
 - **`KaivosCourse.ts` / `CourseSync.ts`** — Derive the built-in
   `/courses/kaivos-4d` course from the same chapters and levels, then optionally
   mirror local completions into the existing course progress API.
+- **`GameClient.tsx` / `GameModeSwitcher.tsx`** — Keep the existing 2D and city
+  engines available alongside Kaivos in the main game. Course lessons and new
+  seed-share links open `/game?mode=kaivos`.
+- `/kaivos` and `/game?mode=kaivos` have Kaivos-specific Open Graph metadata and
+  a generated share image; `/game` has its own game-world preview.
 
 ### Controls and camera
 

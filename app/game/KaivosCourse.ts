@@ -24,7 +24,7 @@ export function buildKaivosCourse(): Course {
         description: level.concept,
         game: "kaivos",
         levelId: level.id,
-        href: `/kaivos?level=${level.id}`,
+        href: `/game?mode=kaivos&level=${level.id}`,
         objective: level.objective,
         unlocks: level.unlocks,
       },
