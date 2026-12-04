@@ -1,16 +1,32 @@
 "use client";
 import React, { useCallback, useRef, useState, useEffect } from "react";
 
+type Action = "interact" | "brake" | "mission" | "attack";
+type Action4D = "steerWIn" | "steerWOut" | "toggle4DLook";
+
 interface MobileControlsProps {
   onMove: (direction: { x: number; y: number }) => void;
-  onAction: (action: "interact" | "brake" | "mission" | "attack") => void;
+  onAction: (action: Action) => void;
   showMissionButton?: boolean;
+  /** Fired when an action button is released (for hold-to-press actions). */
+  onActionEnd?: (action: Action) => void;
+  /** Show 4D steering buttons (Q/E hypersphere wheels + 3D/4D look toggle). */
+  show4DButtons?: boolean;
+  onAction4D?: (action: Action4D) => void;
+  onAction4DEnd?: (action: Exclude<Action4D, "toggle4DLook">) => void;
+  /** Drag-to-look pad; receives pixel deltas since the last move event. */
+  onLook?: (dx: number, dy: number) => void;
 }
 
 export default function MobileControls({
   onMove,
   onAction,
   showMissionButton = true,
+  onActionEnd,
+  show4DButtons = false,
+  onAction4D,
+  onAction4DEnd,
+  onLook,
 }: MobileControlsProps) {
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const [joystick, setJoystick] = useState({ active: false, x: 0, y: 0 });
@@ -132,19 +148,93 @@ export default function MobileControls({
         }}
       >
         <div style={{ display: "flex", gap: 10 }}>
-          <ActionButton label="E" action="interact" onAction={onAction} />
-          <ActionButton label="F" action="attack" onAction={onAction} />
+          <ActionButton
+            label="E"
+            action="interact"
+            onAction={onAction}
+            onRelease={onActionEnd}
+          />
+          <ActionButton
+            label="F"
+            action="attack"
+            onAction={onAction}
+            onRelease={onActionEnd}
+          />
         </div>
         <div style={{ display: "flex", gap: 10 }}>
-          <ActionButton label="SPACE" action="brake" onAction={onAction} wide />
+          <ActionButton
+            label="SPACE"
+            action="brake"
+            onAction={onAction}
+            onRelease={onActionEnd}
+            wide
+          />
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           {showMissionButton && (
             <ActionButton label="M" action="mission" onAction={onAction} />
           )}
         </div>
+        {show4DButtons && onAction4D && (
+          <div style={{ display: "flex", gap: 10 }}>
+            <ActionButton
+              label="Q +W"
+              action="steerWIn"
+              onAction={onAction4D}
+              onRelease={onAction4DEnd}
+            />
+            <ActionButton
+              label="E -W"
+              action="steerWOut"
+              onAction={onAction4D}
+              onRelease={onAction4DEnd}
+            />
+            <ActionButton
+              label="3D/4D"
+              action="toggle4DLook"
+              onAction={onAction4D}
+            />
+          </div>
+        )}
       </div>
+
+      {onLook && <LookPad onLook={onLook} />}
     </div>
+  );
+}
+
+function LookPad({ onLook }: { onLook: (dx: number, dy: number) => void }) {
+  const last = useRef<{ id: number; x: number; y: number } | null>(null);
+  return (
+    <div
+      onPointerDown={(e) => {
+        if (last.current !== null) return;
+        last.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (!last.current || last.current.id !== e.pointerId) return;
+        onLook(e.clientX - last.current.x, e.clientY - last.current.y);
+        last.current.x = e.clientX;
+        last.current.y = e.clientY;
+      }}
+      onPointerUp={(e) => {
+        if (last.current?.id === e.pointerId) last.current = null;
+      }}
+      onPointerCancel={(e) => {
+        if (last.current?.id === e.pointerId) last.current = null;
+      }}
+      style={{
+        position: "absolute",
+        bottom: 260,
+        right: 0,
+        width: "55%",
+        height: 300,
+        pointerEvents: "auto",
+        touchAction: "none",
+        userSelect: "none",
+      }}
+    />
   );
 }
 
@@ -152,14 +242,20 @@ function ActionButton({
   label,
   action,
   onAction,
+  onRelease,
   wide,
 }: {
   label: string;
-  action: "interact" | "brake" | "mission" | "attack";
+  action: Action | Action4D;
   onAction: (a: any) => void;
+  onRelease?: (a: any) => void;
   wide?: boolean;
 }) {
   const [pressed, setPressed] = useState(false);
+  const release = () => {
+    setPressed(false);
+    onRelease?.(action);
+  };
   return (
     <button
       onPointerDown={(e) => {
@@ -167,9 +263,9 @@ function ActionButton({
         setPressed(true);
         onAction(action);
       }}
-      onPointerUp={() => setPressed(false)}
-      onPointerLeave={() => setPressed(false)}
-      onPointerCancel={() => setPressed(false)}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onPointerCancel={release}
       onContextMenu={(e) => e.preventDefault()}
       style={{
         width: wide ? 130 : 60,
