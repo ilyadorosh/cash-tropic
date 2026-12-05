@@ -115,6 +115,17 @@ type ModelZoneDefinition = {
   subtitle: string;
 };
 
+type HudNotificationType =
+  "location" | "business" | "zone" | "money" | "mission";
+
+type HudNotification = {
+  id: string;
+  type: HudNotificationType;
+  title: string;
+  subtitle?: string;
+  opacity: number;
+};
+
 const MODEL_ZONES: ModelZoneDefinition[] = [
   {
     id: "scout",
@@ -551,15 +562,19 @@ export default function GTAEngine3D() {
   // Add ref
   const interiorRef = useRef<InteriorSystem | null>(null);
 
-  const [notifications, setNotifications] = useState<
+  const [notifications, setNotifications] = useState<HudNotification[]>([]);
+  const notificationQueueRef = useRef<
     Array<{
       id: string;
-      type: "location" | "business" | "zone" | "money" | "mission";
+      type: HudNotificationType;
       title: string;
       subtitle?: string;
-      opacity: number;
+      duration: number;
     }>
   >([]);
+  const notificationFadeTimerRef = useRef<number | null>(null);
+  const notificationRemoveTimerRef = useRef<number | null>(null);
+  const notificationPlayingRef = useRef(false);
 
   // Systems refs (persist across renders)
   const aiSystemRef = useRef<AIAgentSystem | null>(null);
@@ -571,6 +586,13 @@ export default function GTAEngine3D() {
   // Add state for mobile and mission overview
   const [isMobile, setIsMobile] = useState(false);
   const [showMissions, setShowMissions] = useState(false);
+  const [radioBanner, setRadioBanner] = useState<{
+    title: string;
+    subtitle: string;
+    visible: boolean;
+  }>({ title: "", subtitle: "", visible: false });
+  const radioBannerTimerRef = useRef<number | null>(null);
+  const lastRadioStationRef = useRef<string>("");
 
   // === ADD THESE REFS AT THE TOP OF THE COMPONENT (outside useEffect) ===
   const keysRef = useRef<Record<string, boolean>>({});
@@ -600,6 +622,84 @@ export default function GTAEngine3D() {
   useEffect(() => {
     radioRef.current?.setDucked(Boolean(dialogue || activeConversation));
   }, [activeConversation, dialogue]);
+
+  const clearNotificationTimers = useCallback(() => {
+    if (notificationFadeTimerRef.current !== null) {
+      window.clearTimeout(notificationFadeTimerRef.current);
+      notificationFadeTimerRef.current = null;
+    }
+    if (notificationRemoveTimerRef.current !== null) {
+      window.clearTimeout(notificationRemoveTimerRef.current);
+      notificationRemoveTimerRef.current = null;
+    }
+  }, []);
+
+  const playNextNotification = useCallback(() => {
+    if (notificationPlayingRef.current) return;
+    const next = notificationQueueRef.current.shift();
+    if (!next) return;
+
+    notificationPlayingRef.current = true;
+    setNotifications([{ ...next, opacity: 1 }]);
+
+    const duration = Math.max(1300, next.duration);
+    notificationFadeTimerRef.current = window.setTimeout(() => {
+      setNotifications((prev) =>
+        prev.length ? [{ ...prev[0], opacity: 0 }] : prev,
+      );
+    }, duration - 500);
+
+    notificationRemoveTimerRef.current = window.setTimeout(() => {
+      setNotifications([]);
+      notificationPlayingRef.current = false;
+      playNextNotification();
+    }, duration);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearNotificationTimers();
+      notificationQueueRef.current = [];
+    };
+  }, [clearNotificationTimers]);
+
+  useEffect(() => {
+    if (!radioHud.inVehicle) {
+      if (radioBannerTimerRef.current !== null) {
+        window.clearTimeout(radioBannerTimerRef.current);
+        radioBannerTimerRef.current = null;
+      }
+      setRadioBanner((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+
+    const token = radioHud.station ? radioHud.station.id : "radio-off";
+    if (token === lastRadioStationRef.current) return;
+    lastRadioStationRef.current = token;
+
+    if (radioBannerTimerRef.current !== null) {
+      window.clearTimeout(radioBannerTimerRef.current);
+    }
+    setRadioBanner({
+      visible: true,
+      title: radioHud.station?.name || "RADIO OFF",
+      subtitle: radioHud.station
+        ? `${radioHud.station.frequency} FM`
+        : "No signal",
+    });
+    radioBannerTimerRef.current = window.setTimeout(() => {
+      setRadioBanner((prev) => ({ ...prev, visible: false }));
+      radioBannerTimerRef.current = null;
+    }, 2800);
+  }, [radioHud.inVehicle, radioHud.station]);
+
+  useEffect(() => {
+    return () => {
+      if (radioBannerTimerRef.current !== null) {
+        window.clearTimeout(radioBannerTimerRef.current);
+      }
+    };
+  }, []);
 
   // Dialogue handler with options support
   const handleDialogue = useCallback((d: Dialogue) => {
@@ -682,30 +782,21 @@ export default function GTAEngine3D() {
   // Add this helper function inside the component (before useEffect):
   const showNotification = useCallback(
     (
-      type: "location" | "business" | "zone" | "money" | "mission",
+      type: HudNotificationType,
       title: string,
       subtitle?: string,
       duration: number = 6000,
     ) => {
-      const id = `notif_${Date.now()}`;
-
-      setNotifications((prev) => [
-        ...prev,
-        { id, type, title, subtitle, opacity: 1 },
-      ]);
-
-      // Fade out and remove
-      setTimeout(() => {
-        setNotifications((prev) =>
-          prev.map((n) => (n.id === id ? { ...n, opacity: 0 } : n)),
-        );
-      }, duration - 500);
-
-      setTimeout(() => {
-        setNotifications((prev) => prev.filter((n) => n.id !== id));
-      }, duration);
+      notificationQueueRef.current.push({
+        id: `notif_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`,
+        type,
+        title,
+        subtitle,
+        duration,
+      });
+      playNextNotification();
     },
-    [],
+    [playNextNotification],
   );
 
   // === MOBILE HANDLERS - OUTSIDE useEffect, use refs ===
@@ -5324,56 +5415,25 @@ export default function GTAEngine3D() {
           </div>
 
           {!onFoot && (
-            <button
-              type="button"
-              onClick={() => void radioRef.current?.cycle()}
-              title="Radiosender wechseln (R)"
-              aria-label="Radiosender wechseln"
+            <div
               style={{
                 width: "250px",
-                minHeight: 34,
                 marginTop: 6,
                 boxSizing: "border-box",
-                display: "flex",
-                alignItems: "center",
-                gap: 9,
-                border: "1px solid rgba(255, 211, 105, 0.42)",
+                border: "1px solid rgba(255, 211, 105, 0.35)",
                 borderRadius: 6,
-                padding: "6px 9px",
-                background: "rgba(16, 12, 6, 0.76)",
+                padding: "5px 8px",
+                background: "rgba(16, 12, 6, 0.58)",
                 color: radioHud.station ? "#ffe5a3" : "#8d8d8d",
                 font: "600 12px monospace",
                 textAlign: "left",
-                cursor: "pointer",
-                pointerEvents: "auto",
                 textShadow: "none",
               }}
             >
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 18,
-                  fontSize: 17,
-                  color: radioHud.playing ? "#77e68d" : "currentColor",
-                }}
-              >
-                {radioHud.playing ? "♫" : "♪"}
-              </span>
-              <span
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {radioHud.station
-                  ? `${radioHud.station.name} · ${radioHud.station.frequency}`
-                  : "RADIO OFF"}
-              </span>
-              <span style={{ opacity: 0.55 }}>R</span>
-            </button>
+              {radioHud.station
+                ? `RADIO · ${radioHud.station.name} ${radioHud.station.frequency}`
+                : "RADIO OFF"}
+            </div>
           )}
 
           {/* Relationship indicator */}
@@ -5397,7 +5457,7 @@ export default function GTAEngine3D() {
             }}
           >
             [E] {onFoot ? "ENTER CAR / INTERACT" : "EXIT CAR"} | [F] SHOOT |
-            [WASD] MOVE | [M] MAP
+            [WASD] MOVE | [M] MAP | [R] RADIO
           </div>
 
           {/* Minimap — click it for the full region map */}
@@ -5456,8 +5516,8 @@ export default function GTAEngine3D() {
               textShadow: "1px 1px 0 #000",
             }}
           >
-            tap = waypoint beacon · M / ESC / ✕ = close · Map data © OpenStreetMap
-            contributors
+            tap = waypoint beacon · M / ESC / ✕ = close · Map data ©
+            OpenStreetMap contributors
           </div>
           <button
             onClick={() => setShowMap(false)}
@@ -5723,15 +5783,80 @@ export default function GTAEngine3D() {
           }}
         />
       )}
+      {!onFoot && radioBanner.visible && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: isMobile ? 138 : 58,
+            left: "50%",
+            transform: "translateX(-50%)",
+            pointerEvents: "none",
+            zIndex: 8,
+            textAlign: "center",
+            textShadow: "2px 2px 0 #000, 0 0 10px rgba(0,0,0,0.8)",
+          }}
+        >
+          <div
+            style={{
+              fontFamily: '"Pricedown", "Impact", "Arial Black", sans-serif',
+              fontSize: isMobile ? 26 : 34,
+              letterSpacing: "1.5px",
+              textTransform: "uppercase",
+              color: "#f8f2d1",
+              lineHeight: 1.05,
+              WebkitTextStroke: "1px rgba(0,0,0,0.72)",
+            }}
+          >
+            {radioBanner.title}
+          </div>
+          <div
+            style={{
+              fontFamily: "monospace",
+              fontSize: isMobile ? 11 : 13,
+              color: "#e7d49a",
+              opacity: 0.9,
+            }}
+          >
+            {radioBanner.subtitle}
+          </div>
+        </div>
+      )}
+      {!onFoot && (
+        <button
+          type="button"
+          onClick={() => void radioRef.current?.cycle()}
+          title="Switch radio station"
+          aria-label="Switch radio station"
+          style={{
+            position: "absolute",
+            bottom: isMobile ? 98 : 24,
+            right: 24,
+            zIndex: 8,
+            pointerEvents: "auto",
+            border: "1px solid rgba(255, 224, 138, 0.55)",
+            borderRadius: 5,
+            background: "rgba(15, 11, 6, 0.72)",
+            color: "#ffe6b0",
+            fontFamily: "monospace",
+            fontSize: 11,
+            fontWeight: 700,
+            letterSpacing: "0.5px",
+            padding: "6px 10px",
+            cursor: "pointer",
+          }}
+        >
+          {isMobile ? "TAP RADIO" : "R · SWITCH RADIO"}
+        </button>
+      )}
       {/* GTA Vice City Style Notifications - Non-intrusive */}
       <div
         style={{
           position: "absolute",
           bottom: "25%",
-          right: "30px",
+          left: "30px",
           display: "flex",
           flexDirection: "column",
-          alignItems: "flex-end",
+          alignItems: "flex-start",
           gap: "10px",
           pointerEvents: "none",
           zIndex: 5,
@@ -5743,7 +5868,7 @@ export default function GTAEngine3D() {
             style={{
               opacity: notif.opacity,
               transition: "opacity 0.5s ease-out",
-              textAlign: "right",
+              textAlign: "left",
               textShadow:
                 "2px 2px 4px rgba(0,0,0,0.8), 0 0 10px rgba(0,0,0,0.5)",
             }}
@@ -5873,7 +5998,7 @@ export default function GTAEngine3D() {
           }}
         >
           [WASD] Bewegen | [E] Interaktion | [F] Schießen | [SPACE]
-          Bremsen/Aufgeben | [M] Missionen
+          Bremsen/Aufgeben | [M] Missionen | [R] Radio
         </div>
       )}
     </div>
