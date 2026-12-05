@@ -28,6 +28,13 @@ const KaivosLauncher = dynamic(() => import("@/app/kaivos/KaivosGame"), {
 
 export type TrendingPage = { from: string; to: string; score: number };
 export type TrendingProfile = { username: string; score: number };
+type ConversationPreview = {
+  id: string;
+  fromUsername: string;
+  toUsername: string;
+  latestResponse: string;
+  lastResponseDate: string;
+};
 
 type Props = {
   trendingPages: TrendingPage[];
@@ -54,8 +61,32 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
   const [organOpen, setOrganOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [kaivosOpen, setKaivosOpen] = useState(false);
+  const [conversations, setConversations] = useState<ConversationPreview[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(true);
 
   const toggle = (next: Tab) => setTab((cur) => (cur === next ? "none" : next));
+
+  const loadConversations = useCallback(async () => {
+    try {
+      setMessagesLoading(true);
+      const response = await fetch("/api/get-all-responses");
+      const data = await response.json();
+      if (data?.success && Array.isArray(data.conversations)) {
+        setConversations(data.conversations.slice(0, 6));
+      } else {
+        setConversations([]);
+      }
+    } catch (error) {
+      console.error("Could not load front-page messages", error);
+      setConversations([]);
+    } finally {
+      setMessagesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadConversations();
+  }, [loadConversations]);
 
   return (
     <div className={styles.container}>
@@ -149,6 +180,54 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
                 <div className={styles.kaivosFrame}>
                   <KaivosLauncher embedded />
                 </div>
+              </div>
+            )}
+          </div>
+
+          <div className={styles.experimentsStrip}>
+            <p className={styles.experimentsTitle}>Main game experiments</p>
+            <div className={styles.experimentLinks}>
+              <Link href="/game" className={styles.experimentLink}>
+                Open main game (3D)
+              </Link>
+              <Link href="/game?mode=2d" className={styles.experimentLink}>
+                2D mode
+              </Link>
+              <Link href="/game?mode=kaivos" className={styles.experimentLink}>
+                Kaivos in main game
+              </Link>
+              <Link href="/nca" className={styles.experimentLink}>
+                Cellular automata lab
+              </Link>
+            </div>
+          </div>
+
+          <div className={styles.messagesBlock}>
+            <div className={styles.messagesHeader}>
+              <h3>Her messages</h3>
+              <Link href="/conversations">See all</Link>
+            </div>
+            {messagesLoading ? (
+              <p className={styles.messagesState}>Loading messages…</p>
+            ) : conversations.length === 0 ? (
+              <p className={styles.messagesState}>No messages yet.</p>
+            ) : (
+              <div className={styles.messagesList}>
+                {conversations.map((conversation) => (
+                  <Link
+                    key={conversation.id}
+                    href={`/from/${conversation.fromUsername}/to/${conversation.toUsername}`}
+                    className={styles.messageCard}
+                  >
+                    <div className={styles.messageMeta}>
+                      {conversation.fromUsername} → {conversation.toUsername}
+                    </div>
+                    <p>{conversation.latestResponse}</p>
+                    <div className={styles.messageTime}>
+                      {new Date(conversation.lastResponseDate).toLocaleString()}
+                    </div>
+                  </Link>
+                ))}
               </div>
             )}
           </div>

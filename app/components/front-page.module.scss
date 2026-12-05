@@ -225,6 +225,114 @@
   padding: 18px;
 }
 
+.experimentsStrip {
+  margin: 0 18px 16px;
+  padding: 14px;
+  border: 1px solid rgba(255, 246, 230, 0.3);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.experimentsTitle {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffe9bf;
+}
+
+.experimentLinks {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.experimentLink {
+  padding: 8px 11px;
+  border: 1px solid rgba(255, 246, 230, 0.45);
+  border-radius: 999px;
+  color: #fff6e6;
+  text-decoration: none;
+  font-size: 0.85rem;
+  background: rgba(255, 255, 255, 0.04);
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.13);
+  }
+}
+
+.messagesBlock {
+  margin: 0 18px 18px;
+  padding: 16px;
+  border: 1px solid rgba(255, 246, 230, 0.25);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.messagesHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+
+  h3 {
+    margin: 0;
+    color: #fff6e6;
+    font-size: 1.1rem;
+  }
+
+  a {
+    color: #ffd86c;
+    font-weight: 700;
+    text-decoration: none;
+  }
+}
+
+.messagesState {
+  margin: 0;
+  color: rgba(255, 246, 230, 0.75);
+}
+
+.messagesList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.messageCard {
+  display: block;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 246, 230, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+  text-decoration: none;
+  color: #fff6e6;
+
+  p {
+    margin: 8px 0;
+    line-height: 1.4;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.messageMeta {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffc687;
+}
+
+.messageTime {
+  font-size: 0.72rem;
+  color: rgba(255, 246, 230, 0.66);
+}
+
 .launcherPanel {
   position: relative;
   min-width: 0;
