@@ -161,6 +161,69 @@
   padding: 42px 24px 56px;
 }
 
+.gameCard {
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 22px;
+  background: #191122;
+  color: #fff6e6;
+  box-shadow: var(--hard-shadow);
+}
+
+.gameHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px;
+  background: radial-gradient(circle at 85% 20%, #713c54, transparent 40%),
+    linear-gradient(130deg, #26162d, #40202d);
+
+  h2 {
+    margin: 4px 0;
+    color: #fff6e6;
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    letter-spacing: -0.05em;
+  }
+
+  p { margin: 6px 0; line-height: 1.5; }
+
+  button {
+    padding: 11px 16px;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    background: #ffcb2e;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 3px 3px 0 var(--ink);
+
+    &:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 3px;
+    }
+  }
+}
+
+.gameEyebrow {
+  color: #ffc687;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.gameFrame {
+  display: block;
+  width: 100%;
+  height: min(720px, 85vh);
+  min-height: 480px;
+  border: 0;
+  background: #0a0812;
+}
+
 .organInvitation {
   display: flex;
   flex-wrap: wrap;

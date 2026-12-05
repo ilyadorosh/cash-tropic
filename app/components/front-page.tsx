@@ -48,6 +48,7 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
   const [tab, setTab] = useState<Tab>("none");
   const [temp, setTemp] = useState(LANDAUER_REFERENCE_TEMP_K);
   const [organOpen, setOrganOpen] = useState(false);
+  const [gameOpen, setGameOpen] = useState(false);
 
   const toggle = (next: Tab) => setTab((cur) => (cur === next ? "none" : next));
 
@@ -97,6 +98,30 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
           />
         </section>
       )}
+
+      <section className={styles.section} aria-labelledby="go-to-hell-title">
+        <div className={styles.gameCard}>
+          <div className={styles.gameHeading}>
+            <div>
+              <p className={styles.gameEyebrow}>A falling-sand adventure</p>
+              <h2 id="go-to-hell-title">Go to hell</h2>
+              <p>Get through three gates. Reach heaven.</p>
+            </div>
+            <button type="button" onClick={() => setGameOpen((open) => !open)}>
+              {gameOpen ? "Close game" : "Play now →"}
+            </button>
+          </div>
+          {gameOpen && (
+            <iframe
+              className={styles.gameFrame}
+              src="/go-to-hell/index.html"
+              title="Go to hell — reach heaven"
+              sandbox="allow-scripts"
+              allow="autoplay"
+            />
+          )}
+        </div>
+      </section>
 
       <section className={styles.section}>
         {!organOpen ? (
