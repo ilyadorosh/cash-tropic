@@ -114,16 +114,32 @@ function swap(i,j){let a=type[i];type[i]=type[j];type[j]=a;a=life[i];life[i]=lif
 function canDisp(t,u){const k=KIND[u];return (k===0||k>=3)&&DENS[u]<DENS[t];}
 
 /* ---------- cellular automaton rules ---------- */
+function canPowderEnter(t,i){
+  if(!canDisp(t,type[i]))return false;
+  if(t!==SAND||(state!=='play'&&state!=='title'))return true;
+  const x=i%W,y=Math.floor(i/W);
+  return x<Math.floor(hero.x)||x>Math.floor(hero.x+hero.w-.001)||y<Math.floor(hero.y)||y>Math.floor(hero.y+hero.h-.001);
+}
+// Move one cell at a time so fast-falling material cannot pass through a floor.
+function fall(i,t,limit){
+  let moved=0;
+  while(moved<limit&&Math.floor(i/W)<H-2){
+    const b=i+W,u=type[b];
+    if(!(t===WATER?canDisp(t,u):canPowderEnter(t,b))||(KIND[u]===3&&t!==WATER&&rnd()<.55))break;
+    swap(i,b);i=b;moved++;
+  }
+  return moved;
+}
 function upPowder(i,t){
-  const b=i+W,u=type[b];
-  if(canDisp(t,u)){if(KIND[u]===3&&rnd()<.55)return;swap(i,b);return;}
+  const b=i+W;
+  if(canPowderEnter(t,b)){fall(i,t,t===SAND?4:1);return;}
   const d=rnd()<.5?-1:1;
-  if(canDisp(t,type[b+d])&&canDisp(t,type[i+d])){swap(i,b+d);return;}
-  if(canDisp(t,type[b-d])&&canDisp(t,type[i-d]))swap(i,b-d);
+  if(canPowderEnter(t,b+d)&&canDisp(t,type[i+d])){swap(i,b+d);return;}
+  if(canPowderEnter(t,b-d)&&canDisp(t,type[i-d]))swap(i,b-d);
 }
 function upLiquid(i,t,spread){
   const b=i+W;
-  if(canDisp(t,type[b])){swap(i,b);return;}
+  if(canDisp(t,type[b])){if(t===WATER)fall(i,t,4);else swap(i,b);return;}
   let d=rnd()<.5?-1:1;
   if(canDisp(t,type[b+d])){swap(i,b+d);return;}
   if(canDisp(t,type[b-d])){swap(i,b-d);return;}
@@ -175,7 +191,7 @@ function upAcid(i){
   upLiquid(i,ACID,3);
 }
 function step(x0,x1,y0,y1){
-  clock=clock>=255?1:clock+1;
+  if(clock>=255){stamp.fill(0);clock=1;}else clock++;
   const flip=clock&1;
   for(let y=y1;y>=y0;y--){
     const row=y*W;
@@ -256,12 +272,41 @@ function unstick(b){
     if(KIND[u]===1||KIND[u]===2){if(u===GOLD&&b===hero)hero.gold++;type[i]=E;}
   }
 }
+// Shift only the newly entered column, and only when there is room for it.
+function pushHeroSideways(b,nx,dir){
+  const oldEdge=dir>0?Math.floor(b.x+b.w-.001):Math.floor(b.x);
+  const edge=dir>0?Math.floor(nx+b.w-.001):Math.floor(nx);
+  if(edge===oldEdge)return true;
+  if(edge<1||edge>=W-1)return false;
+  const y0=Math.floor(b.y),y1=Math.floor(b.y+b.h-.001);
+  const shifts=[];
+  for(let y=y0;y<=y1;y++){
+    if(y<1||y>=H-1)return false;
+    const i=y*W+edge,t=type[i];
+    if(t!==SAND&&t!==WATER){if(solidT(t))return false;continue;}
+    let dest=edge+dir;
+    while(dest>0&&dest<W-1&&Math.abs(dest-edge)<=10&&(type[y*W+dest]===SAND||type[y*W+dest]===WATER))dest+=dir;
+    if(dest<=0||dest>=W-1||Math.abs(dest-edge)>10||!(type[y*W+dest]===E||KIND[type[y*W+dest]]===4)){
+      if(t===SAND)return false;
+      const rear=dir>0?Math.floor(b.x):Math.floor(b.x+b.w-.001);
+      const newRear=dir>0?Math.floor(nx):Math.floor(nx+b.w-.001);
+      if(rear!==newRear&&rear>0&&rear<W-1&&(type[y*W+rear]===E||KIND[type[y*W+rear]]===4))shifts.push([y,edge,rear,true]);
+      continue;
+    }
+    shifts.push([y,edge,dest]);
+  }
+  for(const [y,start,end,behind] of shifts){
+    if(behind){swap(y*W+start,y*W+end);continue;}
+    for(let x=end;x!==start;x-=dir)swap(y*W+x,y*W+x-dir);
+  }
+  return true;
+}
 function moveBody(b){
   const steps=Math.max(1,Math.ceil(Math.max(Math.abs(b.vx),Math.abs(b.vy))*1.5));
   const sx=b.vx/steps,sy=b.vy/steps;let hx=sx!==0,hy=sy!==0;b.ground=false;
   for(let s=0;s<steps;s++){
     if(hx){const nx=b.x+sx;
-      if(!collides(nx,b.y,b.w,b.h))b.x=nx;
+      if((b!==hero||pushHeroSideways(b,nx,Math.sign(sx)))&&!collides(nx,b.y,b.w,b.h))b.x=nx;
       else{let ok=false;for(let u=1;u<=2;u++)if(!collides(nx,b.y-u,b.w,b.h)){b.x=nx;b.y-=u;ok=true;break;}if(!ok){b.vx=0;hx=false;}}}
     if(hy){const ny=b.y+sy;
       if(!collides(b.x,ny,b.w,b.h))b.y=ny;
