@@ -14,6 +14,7 @@ interface MobileControlsProps {
   show4DButtons?: boolean;
   onAction4D?: (action: Action4D) => void;
   onAction4DEnd?: (action: Exclude<Action4D, "toggle4DLook">) => void;
+  onRadio?: () => void;
 }
 
 export default function MobileControls({
@@ -24,6 +25,7 @@ export default function MobileControls({
   show4DButtons = false,
   onAction4D,
   onAction4DEnd,
+  onRadio,
 }: MobileControlsProps) {
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const [joystick, setJoystick] = useState({ active: false, x: 0, y: 0 });
@@ -170,6 +172,29 @@ export default function MobileControls({
         <div style={{ display: "flex", gap: 10 }}>
           {showMissionButton && (
             <ActionButton label="M" action="mission" onAction={onAction} />
+          )}
+          {onRadio && (
+            <button
+              type="button"
+              onPointerDown={(event) => {
+                event.preventDefault();
+                onRadio();
+              }}
+              onContextMenu={(event) => event.preventDefault()}
+              style={{
+                width: 60,
+                height: 60,
+                touchAction: "none",
+                userSelect: "none",
+                borderRadius: 10,
+                backgroundColor: "rgba(100,100,100,0.6)",
+                border: "2px solid rgba(255,255,255,0.4)",
+                color: "white",
+                fontWeight: "bold",
+              }}
+            >
+              R
+            </button>
           )}
         </div>
         {show4DButtons && onAction4D && (

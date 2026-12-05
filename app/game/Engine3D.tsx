@@ -116,7 +116,7 @@ type ModelZoneDefinition = {
 };
 
 type HudNotificationType =
-  "location" | "business" | "zone" | "money" | "mission";
+  "location" | "business" | "zone" | "money" | "mission" | "hint";
 
 type HudNotification = {
   id: string;
@@ -684,8 +684,10 @@ export default function GTAEngine3D() {
       visible: true,
       title: radioHud.station?.name || "RADIO OFF",
       subtitle: radioHud.station
-        ? `${radioHud.station.frequency} FM`
-        : "No signal",
+        ? radioHud.station.type === "talk"
+          ? `${radioHud.station.frequency}  ·  TALK`
+          : radioHud.station.frequency
+        : "OFF",
     });
     radioBannerTimerRef.current = window.setTimeout(() => {
       setRadioBanner((prev) => ({ ...prev, visible: false }));
@@ -703,6 +705,7 @@ export default function GTAEngine3D() {
 
   // Dialogue handler with options support
   const handleDialogue = useCallback((d: Dialogue) => {
+    radioRef.current?.setDucked(true);
     dialogueOpenRef.current = d;
     setDialogue(d);
     if (d.text) {
@@ -798,6 +801,21 @@ export default function GTAEngine3D() {
     },
     [playNextNotification],
   );
+
+  const hintedRef = useRef(false);
+  useEffect(() => {
+    if (hintedRef.current) return;
+    hintedRef.current = true;
+    const hints: Array<[string, string]> = [
+      ["WASD", "Drive"],
+      ["E", "Enter, exit, interact"],
+      ["R", "Change the radio"],
+      ["M", "Open the map"],
+    ];
+    hints.forEach(([title, subtitle]) =>
+      showNotification("hint", title, subtitle, 2200),
+    );
+  }, [showNotification]);
 
   // === MOBILE HANDLERS - OUTSIDE useEffect, use refs ===
   const handleMobileMove = useCallback(({ x, y }: { x: number; y: number }) => {
@@ -5414,28 +5432,6 @@ export default function GTAEngine3D() {
             </div>
           </div>
 
-          {!onFoot && (
-            <div
-              style={{
-                width: "250px",
-                marginTop: 6,
-                boxSizing: "border-box",
-                border: "1px solid rgba(255, 211, 105, 0.35)",
-                borderRadius: 6,
-                padding: "5px 8px",
-                background: "rgba(16, 12, 6, 0.58)",
-                color: radioHud.station ? "#ffe5a3" : "#8d8d8d",
-                font: "600 12px monospace",
-                textAlign: "left",
-                textShadow: "none",
-              }}
-            >
-              {radioHud.station
-                ? `RADIO · ${radioHud.station.name} ${radioHud.station.frequency}`
-                : "RADIO OFF"}
-            </div>
-          )}
-
           {/* Relationship indicator */}
           {stats.relationship !== 50 && (
             <div
@@ -5444,21 +5440,6 @@ export default function GTAEngine3D() {
               ❤️ Maria: {stats.relationship}%
             </div>
           )}
-
-          {/* Controls */}
-          <div
-            style={{
-              marginTop: "10px",
-              fontSize: "14px",
-              color: "#ccc",
-              fontFamily: "monospace",
-              background: "rgba(0,0,0,0.5)",
-              padding: "5px",
-            }}
-          >
-            [E] {onFoot ? "ENTER CAR / INTERACT" : "EXIT CAR"} | [F] SHOOT |
-            [WASD] MOVE | [M] MAP | [R] RADIO
-          </div>
 
           {/* Minimap — click it for the full region map */}
           <div
@@ -5787,34 +5768,47 @@ export default function GTAEngine3D() {
         <div
           style={{
             position: "absolute",
-            bottom: isMobile ? 138 : 58,
+            bottom: isMobile ? 150 : 36,
             left: "50%",
             transform: "translateX(-50%)",
             pointerEvents: "none",
             zIndex: 8,
             textAlign: "center",
-            textShadow: "2px 2px 0 #000, 0 0 10px rgba(0,0,0,0.8)",
+            minWidth: 280,
           }}
         >
           <div
             style={{
               fontFamily: '"Pricedown", "Impact", "Arial Black", sans-serif',
-              fontSize: isMobile ? 26 : 34,
-              letterSpacing: "1.5px",
+              fontSize: isMobile ? 34 : 52,
+              letterSpacing: "2px",
               textTransform: "uppercase",
-              color: "#f8f2d1",
-              lineHeight: 1.05,
-              WebkitTextStroke: "1px rgba(0,0,0,0.72)",
+              color: "#fff6d8",
+              lineHeight: 0.95,
+              textShadow:
+                "3px 3px 0 #000, -1px -1px 0 #000, 0 0 12px rgba(0,0,0,0.85)",
+              WebkitTextStroke: "1px rgba(0,0,0,0.8)",
             }}
           >
             {radioBanner.title}
           </div>
           <div
             style={{
-              fontFamily: "monospace",
-              fontSize: isMobile ? 11 : 13,
-              color: "#e7d49a",
-              opacity: 0.9,
+              margin: "6px auto 0",
+              width: "72%",
+              height: 3,
+              background:
+                "linear-gradient(90deg, transparent, #ff4fd8, #7cf6ff, transparent)",
+            }}
+          />
+          <div
+            style={{
+              marginTop: 4,
+              fontFamily: '"Arial Narrow", Arial, sans-serif',
+              fontSize: isMobile ? 13 : 16,
+              letterSpacing: "2px",
+              color: "#ffe08a",
+              textShadow: "1px 1px 0 #000",
             }}
           >
             {radioBanner.subtitle}
@@ -5961,6 +5955,33 @@ export default function GTAEngine3D() {
                 {notif.title}
               </div>
             )}
+            {notif.type === "hint" && (
+              <div style={{ maxWidth: 360 }}>
+                <div
+                  style={{
+                    fontFamily: '"Pricedown", "Impact", sans-serif',
+                    fontSize: "28px",
+                    color: "#fff",
+                    letterSpacing: "1px",
+                    textTransform: "uppercase",
+                    WebkitTextStroke: "1px #000",
+                  }}
+                >
+                  {notif.title}
+                </div>
+                {notif.subtitle && (
+                  <div
+                    style={{
+                      fontFamily: '"Arial Narrow", Arial, sans-serif',
+                      fontSize: "18px",
+                      color: "#ffcc00",
+                    }}
+                  >
+                    {notif.subtitle}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -5970,6 +5991,7 @@ export default function GTAEngine3D() {
           onMove={handleMobileMove}
           onAction={handleMobileAction}
           showMissionButton={true}
+          onRadio={() => void radioRef.current?.cycle()}
         />
       )}
 
@@ -5980,27 +6002,6 @@ export default function GTAEngine3D() {
           //   onClose={() => setShowMissions(false)}
           // />
         )} */}
-
-      {/* Update the controls hint for desktop */}
-      {!isMobile && (
-        <div
-          style={{
-            position: "absolute",
-            bottom: 10,
-            left: "50%",
-            transform: "translateX(-50%)",
-            fontSize: "14px",
-            color: "#ccc",
-            fontFamily: "monospace",
-            background: "rgba(0,0,0,0.5)",
-            padding: "5px 10px",
-            borderRadius: 4,
-          }}
-        >
-          [WASD] Bewegen | [E] Interaktion | [F] Schießen | [SPACE]
-          Bremsen/Aufgeben | [M] Missionen | [R] Radio
-        </div>
-      )}
     </div>
   );
 }
