@@ -99,12 +99,12 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
         </section>
       )}
 
-      <section className={styles.section} aria-labelledby="go-to-hell-title">
+      <section className={styles.section} aria-labelledby="heaven-title">
         <div className={styles.gameCard}>
           <div className={styles.gameHeading}>
             <div>
               <p className={styles.gameEyebrow}>A falling-sand adventure</p>
-              <h2 id="go-to-hell-title">Go to hell</h2>
+              <h2 id="heaven-title">Heaven</h2>
               <p>Get through three gates. Reach heaven.</p>
             </div>
             <button type="button" onClick={() => setGameOpen((open) => !open)}>
@@ -114,8 +114,8 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
           {gameOpen && (
             <iframe
               className={styles.gameFrame}
-              src="/go-to-hell/index.html"
-              title="Go to hell — reach heaven"
+              src="/heaven/index.html"
+              title="Heaven — reach heaven"
               sandbox="allow-scripts"
               allow="autoplay"
             />

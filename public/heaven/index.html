@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Go to hell</title>
+<title>Heaven</title>
 <style>
 /* Layout: full-bleed pixel canvas, HUD floats in the safe-area corners, runes along the bottom edge. Single dark look by design. */
 :root{
@@ -69,7 +69,7 @@ h1{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(46px,15vw
   <div class="panel stats">
     <div class="gold"><span id="goldNum">0</span> <small>GOLD</small></div>
     <div>Gate <span id="depthNum">1</span> / 3</div>
-    <div class="zone" id="zoneName">Hell</div>
+    <div class="zone" id="zoneName">The depths</div>
     <div class="portal" id="portalHint"></div>
   </div>
 </div>
@@ -79,7 +79,7 @@ h1{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(46px,15vw
 <div id="overlay">
   <div class="card">
     <p class="eyebrow" id="ovEyebrow">A falling-sand adventure</p>
-    <h1 id="ovTitle">GO TO HELL</h1>
+    <h1 id="ovTitle">HEAVEN</h1>
     <p class="lede" id="ovLede">Get through three gates and reach heaven. Dig, blast and burn your way to each portal. Survive the sand, lava and creatures along the way.</p>
     <dl class="controls" id="controls"></dl>
     <button id="go" type="button">Begin</button>
@@ -673,7 +673,7 @@ addEventListener('wheel',e=>{if(state==='play')selectSpell((cur+(e.deltaY>0?1:4)
 const $=id=>document.getElementById(id);
 const hpBar=$('hpBar'),mpBar=$('mpBar'),lvBar=$('lvBar'),hpNum=$('hpNum'),mpNum=$('mpNum'),goldNum=$('goldNum'),depthNum=$('depthNum'),zoneName=$('zoneName'),portalHint=$('portalHint'),hurtEl=$('hurt');
 const overlay=$('overlay');
-const ZONES=['Hell','The crossing','Heaven’s gate'];
+const ZONES=['The depths','The crossing','Heaven’s gate'];
 const zoneOf=d=>ZONES[d-1];
 const spellsEl=$('spells'),spBtns=[];
 SPELLS.forEach((sp,i)=>{
@@ -737,7 +737,7 @@ function nextDepth(){
     state='won';mouseDown=false;aimTouch=null;
     $('ovEyebrow').textContent='The journey is complete';
     $('ovTitle').textContent='HEAVEN';
-    $('ovLede').textContent=`You made it through hell and reached heaven with ${hero.gold} gold.`;
+    $('ovLede').textContent=`You reached heaven with ${hero.gold} gold.`;
     $('go').textContent='Play again';
     $('best').textContent='';
     overlay.hidden=false;
