@@ -21,6 +21,10 @@ const NetworkPanel = dynamic(() => import("./front-page-network"), {
 const LoveOrgan = dynamic(() => import("./love-organ"), {
   loading: () => <p className={styles.muted}>Loading instrument…</p>,
 });
+const KaivosLauncher = dynamic(() => import("@/app/kaivos/KaivosGame"), {
+  ssr: false,
+  loading: () => <p className={styles.muted}>Loading Kaivos 4D…</p>,
+});
 
 export type TrendingPage = { from: string; to: string; score: number };
 export type TrendingProfile = { username: string; score: number };
@@ -49,6 +53,7 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
   const [temp, setTemp] = useState(LANDAUER_REFERENCE_TEMP_K);
   const [organOpen, setOrganOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
+  const [kaivosOpen, setKaivosOpen] = useState(false);
 
   const toggle = (next: Tab) => setTab((cur) => (cur === next ? "none" : next));
 
@@ -99,27 +104,54 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
         </section>
       )}
 
-      <section className={styles.section} aria-labelledby="heaven-title">
-        <div className={styles.gameCard}>
-          <div className={styles.gameHeading}>
+      <section className={styles.section} aria-labelledby="toybox-title">
+        <div className={styles.launcherCard}>
+          <div className={styles.launcherHeader}>
             <div>
-              <p className={styles.gameEyebrow}>A falling-sand adventure</p>
-              <h2 id="heaven-title">Heaven</h2>
-              <p>Get through three gates. Reach heaven.</p>
+              <p className={styles.gameEyebrow}>Toy-box front page</p>
+              <h2 id="toybox-title">Go to hell, then climb to heaven</h2>
+              <p>
+                Two fast-play worlds in one launcher: a falling-sand descent and
+                a warped 4D builder.
+              </p>
             </div>
-            <button type="button" onClick={() => setGameOpen((open) => !open)}>
-              {gameOpen ? "Close game" : "Play now →"}
-            </button>
+            <div className={styles.launcherActions}>
+              <button type="button" onClick={() => setGameOpen((open) => !open)}>
+                {gameOpen ? "Hide Heaven" : "Play Heaven"}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => setKaivosOpen((open) => !open)}
+              >
+                {kaivosOpen ? "Hide Kaivos" : "Open Kaivos"}
+              </button>
+            </div>
           </div>
-          {gameOpen && (
-            <iframe
-              className={styles.gameFrame}
-              src="/heaven/index.html"
-              title="Heaven — reach heaven"
-              sandbox="allow-scripts"
-              allow="autoplay"
-            />
-          )}
+
+          <div className={styles.launcherGrid}>
+            {gameOpen && (
+              <div className={styles.launcherPanel}>
+                <div className={styles.panelLabel}>Heaven</div>
+                <iframe
+                  className={styles.gameFrame}
+                  src="/heaven/index.html"
+                  title="Heaven — reach heaven"
+                  sandbox="allow-scripts"
+                  allow="autoplay"
+                />
+              </div>
+            )}
+
+            {kaivosOpen && (
+              <div className={styles.launcherPanel}>
+                <div className={styles.panelLabel}>Kaivos 4D</div>
+                <div className={styles.kaivosFrame}>
+                  <KaivosLauncher embedded />
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
