@@ -16,10 +16,14 @@ import {
 } from "./Collision4D";
 import {
   anomalyColorForW,
+  BlueprintStore,
+  captureBlueprint,
   DiffLayer,
   generateWorld,
   MATERIAL_TIERS,
+  placeBlueprint,
   type BlockSpec,
+  type BlueprintSpec,
   type PlatformSpec,
 } from "./WorldSeed";
 import { PortalSystem, getRingSlice, ringWDistance, wrapW } from "./Topology4D";
@@ -66,6 +70,7 @@ export interface KaivosStats {
   buildMode: boolean;
   tier: number;
   blocks: number;
+  blueprintBlocks: number;
   guide: GuideInfo | null;
   paused: boolean;
 }
@@ -91,6 +96,8 @@ export interface KaivosEngine {
   toggleBuild(): void;
   place(): boolean;
   removeNearest(): boolean;
+  copyBlueprint(): boolean;
+  pasteBlueprint(): boolean;
   setPaused(paused: boolean): void;
   setWCanvas(canvas: HTMLCanvasElement | null): void;
   getDebug(): KaivosDebugState;
@@ -242,6 +249,7 @@ export function createKaivosEngine(options: KaivosEngineOptions): KaivosEngine {
   let selectedTier = 0;
   let money = 0;
   let blockSequence = 0;
+  let blueprint: BlueprintSpec | null = BlueprintStore.load();
   let simTime = 0;
   let lastWGravityGrace = -Infinity;
   let stuckFor = 0;
@@ -504,6 +512,98 @@ export function createKaivosEngine(options: KaivosEngineOptions): KaivosEngine {
     diffs.saveToStorage(seed);
     blocks = blocks.filter((block) => block.id !== nearest?.id);
     view.removeBlock(nearest.id);
+    emitStats();
+    return true;
+  }
+
+  function copyStructure(): boolean {
+    if (!progression.mechanics.build || !buildMode || paused) return false;
+    const target = buildTarget();
+    const next = captureBlueprint(
+      blocks,
+      { x: target.x, y: target.y, z: target.z, w: target.w },
+      angle,
+      period,
+    );
+    if (!next) {
+      toast("No connected build nearby. Drive closer, then press C.");
+      return false;
+    }
+    blueprint = next;
+    const persisted = BlueprintStore.save(next);
+    toast(
+      persisted
+        ? `Copied ${next.blocks.length} blocks. Press V to clone it anywhere.`
+        : `Copied ${next.blocks.length} blocks for this session. Browser storage is blocked.`,
+    );
+    emitStats();
+    return true;
+  }
+
+  function pasteStructure(): boolean {
+    if (!progression.mechanics.build || !buildMode || paused || !blueprint)
+      return false;
+    const target = buildTarget();
+    const anchor = { x: target.x, y: target.y, z: target.z, w: target.w };
+    const additions = placeBlueprint(blueprint, anchor, angle, period);
+    const cloneCells = new Set<string>();
+    const duplicate = additions.some((addition) => {
+      const key = `${Math.round(addition.x / 0.5)}:${Math.round(
+        addition.y / 0.5,
+      )}:${Math.round(addition.z / 0.5)}:${Math.round(addition.w / 0.5)}`;
+      if (cloneCells.has(key)) return true;
+      cloneCells.add(key);
+      return false;
+    });
+    const blocked = additions.some(
+      (addition) =>
+        Math.abs(addition.x) > WORLD_LIMIT ||
+        Math.abs(addition.z) > WORLD_LIMIT ||
+        addition.y < 0 ||
+        addition.y > 90 ||
+        blocks.some(
+          (block) =>
+            Math.abs(block.x - addition.x) < 0.5 &&
+            Math.abs(block.y - addition.y) < 0.5 &&
+            Math.abs(block.z - addition.z) < 0.5 &&
+            ringWDistance(block.w, addition.w, period) < 0.5,
+        ) ||
+        staticSolids.some(
+          (solid) =>
+            ringWDistance(solid.w, addition.w, period) <
+              solid.wExtent + BLOCK_W_EXTENT &&
+            Math.abs(solid.x - addition.x) <
+              solid.hw + addition.size / 2 &&
+            Math.abs(solid.z - addition.z) <
+              solid.hd + addition.size / 2 &&
+            Math.max(addition.y - addition.size / 2, solid.y0) <
+              Math.min(addition.y + addition.size / 2, solid.y1),
+        ),
+    );
+    if (duplicate || blocked) {
+      toast("Blueprint blocked here. Move the clone into open space.");
+      return false;
+    }
+
+    const crossedSeam = blueprint.blocks.some((block) => {
+      const rawW = anchor.w + block.w;
+      return Math.abs(rawW - wrapW(rawW, period)) > period / 2;
+    });
+    for (const addition of additions) {
+      const id = `b-${Date.now().toString(36)}-${blockSequence++}`;
+      const block: BlockSpec = { id, ...addition };
+      diffs.apply({ id: `e-${id}`, kind: "place", block, t: Date.now() });
+      blocks.push(block);
+      view.addBlock(block);
+    }
+    diffs.saveToStorage(seed);
+    const result = progression.onEvent("build");
+    if (result.completed) completeLevel(result.level, result.next);
+    toast(
+      crossedSeam
+        ? `Pasted ${additions.length} blocks through the Klein seam — the clone is mirrored.`
+        : `Pasted ${additions.length} blocks. Press V again to repeat.`,
+    );
     emitStats();
     return true;
   }
@@ -785,6 +885,7 @@ export function createKaivosEngine(options: KaivosEngineOptions): KaivosEngine {
       buildMode,
       tier: selectedTier,
       blocks: blocks.length,
+      blueprintBlocks: blueprint?.blocks.length ?? 0,
       guide: lastGuide,
       paused,
     };
@@ -965,6 +1066,8 @@ export function createKaivosEngine(options: KaivosEngineOptions): KaivosEngine {
     if (key === "r" && !event.repeat) recall();
     else if (key === "b" && !event.repeat) toggleBuild();
     else if (key === "x" && !event.repeat) removeNearest();
+    else if (key === "c" && !event.repeat) copyStructure();
+    else if (key === "v" && !event.repeat) pasteStructure();
     else if (key === "enter" && buildMode && !event.repeat) place();
     else setKey(key, true);
   }
@@ -1095,6 +1198,8 @@ export function createKaivosEngine(options: KaivosEngineOptions): KaivosEngine {
     toggleBuild,
     place,
     removeNearest,
+    copyBlueprint: copyStructure,
+    pasteBlueprint: pasteStructure,
     setPaused(nextPaused) {
       paused = nextPaused;
       if (paused) {

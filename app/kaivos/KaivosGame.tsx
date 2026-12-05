@@ -50,6 +50,7 @@ const initialStats = (): KaivosStats => ({
   buildMode: false,
   tier: 0,
   blocks: 0,
+  blueprintBlocks: 0,
   guide: null,
   paused: false,
 });
@@ -325,6 +326,8 @@ export default function KaivosGame({
         onOpenMenu={() => setMenuOpen(true)}
         onRecall={() => engineRef.current?.recall()}
         onSelectTier={selectTier}
+        onCopyBlueprint={() => engineRef.current?.copyBlueprint()}
+        onPasteBlueprint={() => engineRef.current?.pasteBlueprint()}
       />
 
       <MobileControls

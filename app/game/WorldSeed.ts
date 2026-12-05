@@ -660,6 +660,213 @@ export interface BlockSpec {
   author?: string;
 }
 
+export interface BlueprintBlock {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  size: number;
+  color: number;
+  tier: number;
+}
+
+export interface BlueprintSpec {
+  v: 1;
+  heading: number;
+  createdAt: number;
+  blocks: BlueprintBlock[];
+}
+
+export interface BlueprintAnchor {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+}
+
+const shortestW = (from: number, to: number, period: number) => {
+  const half = period / 2;
+  const wrapped = wrapPeriodic(to - from, period);
+  return wrapped === -half ? half : wrapped;
+};
+
+const wrapPeriodic = (value: number, period: number) => {
+  const half = period / 2;
+  return (((value + half) % period) + period) % period - half;
+};
+
+const blueprintConnected = (
+  a: BlockSpec,
+  b: BlockSpec,
+  period: number,
+): boolean => {
+  const maxSize = Math.max(a.size, b.size);
+  return (
+    Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= maxSize + 0.75 &&
+    Math.abs(shortestW(a.w, b.w, period)) <= 3
+  );
+};
+
+export function captureBlueprint(
+  blocks: readonly BlockSpec[],
+  target: BlueprintAnchor,
+  heading: number,
+  period: number,
+  maxBlocks = 96,
+): BlueprintSpec | null {
+  if (!blocks.length) return null;
+  const nearest = blocks.reduce<BlockSpec | null>((best, block) => {
+    if (!best) return block;
+    const score = (candidate: BlockSpec) =>
+      Math.hypot(
+        candidate.x - target.x,
+        candidate.y - target.y,
+        candidate.z - target.z,
+        shortestW(target.w, candidate.w, period) * 2,
+      );
+    return score(block) < score(best) ? block : best;
+  }, null);
+  if (!nearest) return null;
+  if (
+    Math.hypot(
+      nearest.x - target.x,
+      nearest.y - target.y,
+      nearest.z - target.z,
+    ) > 24 ||
+    Math.abs(shortestW(target.w, nearest.w, period)) > 4
+  ) {
+    return null;
+  }
+
+  const connected = new Map([[nearest.id, nearest]]);
+  const queue = [nearest];
+  while (queue.length && connected.size < maxBlocks) {
+    const current = queue.shift()!;
+    for (const block of blocks) {
+      if (connected.has(block.id) || !blueprintConnected(current, block, period))
+        continue;
+      connected.set(block.id, block);
+      queue.push(block);
+      if (connected.size >= maxBlocks) break;
+    }
+  }
+
+  return {
+    v: 1,
+    heading,
+    createdAt: Date.now(),
+    blocks: Array.from(connected.values()).map((block) => ({
+      x: block.x - nearest.x,
+      y: block.y - nearest.y,
+      z: block.z - nearest.z,
+      w: shortestW(nearest.w, block.w, period),
+      size: block.size,
+      color: block.color,
+      tier: block.tier,
+    })),
+  };
+}
+
+export function placeBlueprint(
+  blueprint: BlueprintSpec,
+  anchor: BlueprintAnchor,
+  heading: number,
+  period: number,
+): Omit<BlockSpec, "id">[] {
+  const rotation = heading - blueprint.heading;
+  const cosine = Math.cos(rotation);
+  const sine = Math.sin(rotation);
+  const turn = (block: BlueprintBlock) => {
+    const rawW = anchor.w + block.w;
+    const half = period / 2;
+    const candidate = wrapPeriodic(rawW, period);
+    const wrappedW = candidate === -half ? half : candidate;
+    const seamTwist = Math.abs(rawW - wrappedW) > half;
+    const localX = seamTwist ? -block.x : block.x;
+    return {
+      x: anchor.x + localX * cosine + block.z * sine,
+      y: anchor.y + block.y,
+      z: anchor.z - localX * sine + block.z * cosine,
+      w: wrappedW,
+      size: block.size,
+      color: block.color,
+      tier: block.tier,
+    };
+  };
+  return blueprint.blocks.map(turn);
+}
+
+export class BlueprintStore {
+  static readonly storageKey = "kaivos-blueprint:v1";
+
+  static deserialize(json: string): BlueprintSpec | null {
+    try {
+      const blueprint = JSON.parse(json) as Partial<BlueprintSpec>;
+      if (
+        blueprint.v === 1 &&
+        typeof blueprint.heading === "number" &&
+        Number.isFinite(blueprint.heading) &&
+        typeof blueprint.createdAt === "number" &&
+        Array.isArray(blueprint.blocks) &&
+        blueprint.blocks.length <= 96 &&
+        blueprint.blocks.every(
+          (block) =>
+            block &&
+            typeof block.x === "number" &&
+            Number.isFinite(block.x) &&
+            Math.abs(block.x) <= 256 &&
+            typeof block.y === "number" &&
+            Number.isFinite(block.y) &&
+            Math.abs(block.y) <= 128 &&
+            typeof block.z === "number" &&
+            Number.isFinite(block.z) &&
+            Math.abs(block.z) <= 256 &&
+            typeof block.w === "number" &&
+            Number.isFinite(block.w) &&
+            Math.abs(block.w) <= 64 &&
+            typeof block.size === "number" &&
+            Number.isFinite(block.size) &&
+            block.size > 0 &&
+            block.size <= 12 &&
+            typeof block.color === "number" &&
+            Number.isFinite(block.color) &&
+            typeof block.tier === "number" &&
+            Number.isInteger(block.tier) &&
+            block.tier >= 0 &&
+            block.tier <= 4,
+        )
+      ) {
+        return blueprint as BlueprintSpec;
+      }
+    } catch (error) {
+      console.warn("Could not decode Kaivos blueprint", error);
+    }
+    return null;
+  }
+
+  static load(): BlueprintSpec | null {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.localStorage.getItem(this.storageKey);
+      return raw ? this.deserialize(raw) : null;
+    } catch (error) {
+      console.warn("Could not read Kaivos blueprint", error);
+      return null;
+    }
+  }
+
+  static save(blueprint: BlueprintSpec): boolean {
+    if (typeof window === "undefined") return false;
+    try {
+      window.localStorage.setItem(this.storageKey, JSON.stringify(blueprint));
+      return true;
+    } catch (error) {
+      console.warn("Could not save Kaivos blueprint", error);
+      return false;
+    }
+  }
+}
+
 export type WorldEdit =
   | { id: string; kind: "place"; block: BlockSpec; t: number }
   | { id: string; kind: "remove"; targetId: string; t: number };

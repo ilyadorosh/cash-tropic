@@ -23,6 +23,8 @@ interface KaivosHudProps {
   onOpenMenu(): void;
   onRecall(): void;
   onSelectTier(tier: number): void;
+  onCopyBlueprint(): void;
+  onPasteBlueprint(): void;
 }
 
 export default function KaivosHud({
@@ -37,6 +39,8 @@ export default function KaivosHud({
   onOpenMenu,
   onRecall,
   onSelectTier,
+  onCopyBlueprint,
+  onPasteBlueprint,
 }: KaivosHudProps) {
   return (
     <>
@@ -265,6 +269,11 @@ export default function KaivosHud({
               B build · click place · X remove · 1–5 material
             </div>
           )}
+          {stats.mechanics.build && (
+            <div style={{ color: "#ffcaef" }}>
+              C copy connected · V Klein-clone
+            </div>
+          )}
         </div>
       )}
 
@@ -308,6 +317,41 @@ export default function KaivosHud({
               </button>
             ),
           )}
+          <button
+            type="button"
+            title="Copy the connected structure nearest the build ghost"
+            onClick={onCopyBlueprint}
+            style={{
+              minWidth: 58,
+              padding: "7px 8px",
+              borderRadius: 6,
+              border: "1px solid #d56fc1",
+              background: "rgba(42,14,52,.9)",
+              color: "#ffcaef",
+              font: "10px ui-monospace, monospace",
+              cursor: "pointer",
+            }}
+          >
+            C COPY
+          </button>
+          <button
+            type="button"
+            title="Paste the saved blueprint; parts crossing W reflect at the seam"
+            disabled={!stats.blueprintBlocks}
+            onClick={onPasteBlueprint}
+            style={{
+              minWidth: 58,
+              padding: "7px 8px",
+              borderRadius: 6,
+              border: "1px solid #7ce7ff",
+              background: "rgba(8,40,52,.9)",
+              color: stats.blueprintBlocks ? "#b8f5ff" : "#486069",
+              font: "10px ui-monospace, monospace",
+              cursor: stats.blueprintBlocks ? "pointer" : "not-allowed",
+            }}
+          >
+            V PASTE {stats.blueprintBlocks || ""}
+          </button>
         </div>
       )}
 
