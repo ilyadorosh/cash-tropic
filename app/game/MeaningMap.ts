@@ -22,6 +22,29 @@ export interface Vec2 {
 
 export type ZoneKind = "safe" | "fairuse" | "hazard" | "matrix" | "limbo";
 
+export type PlaceActivity =
+  | "learn"
+  | "golf"
+  | "airport"
+  | "transit"
+  | "people"
+  | "music"
+  | "model-access"
+  | "code";
+
+export interface MeaningPlace {
+  id: string;
+  name: string;
+  city: string;
+  icon: string;
+  center: Vec2;
+  radius: number;
+  activity: PlaceActivity;
+  color: string;
+  linkTo?: string;
+  blurb: string;
+}
+
 export interface MeaningZone {
   id: string;
   name: string;
@@ -46,6 +69,13 @@ export interface Pickup {
   pos: Vec2;
 }
 
+export interface Totem {
+  id: number;
+  pos: Vec2;
+  hp: number;
+  bornAt: number;
+}
+
 export interface EngineStatsSnapshot {
   health: number;
   wanted: number;
@@ -67,12 +97,22 @@ export interface MeaningState {
   stuntCount: number;
   lawyers: Lawyer[];
   pickups: Pickup[];
+  totems: Totem[];
+  trail: Vec2[]; // recent positions for the comet trail
+  buildCooldown: number;
   time: number;
   servedFlash: number; // seconds remaining of "SERVED!" flash
   message: string;
   messageT: number; // seconds remaining for the toast
   visitedZones: string[];
   pendingLoreZone: string | null; // zone that just triggered an LLM lore fetch
+  completedPlaces: string[];
+  entryCooldown: number;
+  accessRequestReady: boolean;
+  iterationSpeed: number;
+  codeNodesVisited: string[];
+  codeFocus: string | null;
+  lastEnteredPlace: string | null;
 }
 
 export const MAX_SUIT = 5;
@@ -84,6 +124,109 @@ export const TORUS_EXTENT = 1;
 export const PICKUP_RADIUS = 0.05;
 export const SERVED_HEALTH_DAMAGE = 8;
 export const SERVED_REP_DAMAGE = 3;
+// Buildable/destroyable: Totems of Meaning are safe-islands with a
+// heat-decaying aura — and decoys. Lawyers that reach one are "bought
+// off" but the totem takes damage until it crumbles.
+export const TOTEM_COST = 100;
+export const TOTEM_MAX = 5;
+export const TOTEM_HP = 2;
+export const TOTEM_AURA_RADIUS = 0.28;
+export const TOTEM_HEAT_DECAY = 0.1;
+export const BUILD_COOLDOWN_SEC = 2;
+
+export const MEANING_PLACES: MeaningPlace[] = [
+  {
+    id: "fau-erlangen",
+    name: "University Quarter",
+    city: "Erlangen",
+    icon: "🎓",
+    center: { x: -0.2, y: -0.68 },
+    radius: 0.09,
+    activity: "learn",
+    color: "#64d2ff",
+    blurb: "Enter for a quick seminar: knowledge cools legal heat.",
+  },
+  {
+    id: "st-andrews-green",
+    name: "Old Course",
+    city: "St Andrews",
+    icon: "⛳",
+    center: { x: -0.74, y: 0.46 },
+    radius: 0.1,
+    activity: "golf",
+    color: "#8aff80",
+    blurb: "Entry is a putt: clean shots become movement and money.",
+  },
+  {
+    id: "berlin-airport",
+    name: "Sky Gate",
+    city: "Berlin",
+    icon: "✈️",
+    center: { x: 0.82, y: -0.72 },
+    radius: 0.09,
+    activity: "airport",
+    linkTo: "amsterdam-station",
+    color: "#8bbdff",
+    blurb: "Airports fold distance: arrive at Amsterdam's rail portal.",
+  },
+  {
+    id: "amsterdam-station",
+    name: "Centraal Night Line",
+    city: "Amsterdam",
+    icon: "🚆",
+    center: { x: -0.83, y: -0.78 },
+    radius: 0.09,
+    activity: "transit",
+    linkTo: "berlin-airport",
+    color: "#ff9f0a",
+    blurb: "Rail folds distance back to Berlin. Last train, infinite line.",
+  },
+  {
+    id: "plarer-people",
+    name: "People Crossing",
+    city: "Plärrer, Nürnberg",
+    icon: "🧑‍🤝‍🧑",
+    center: { x: -0.42, y: 0.08 },
+    radius: 0.08,
+    activity: "people",
+    color: "#ffb3ca",
+    blurb: "A remembered place. Enter to meet people and restore health.",
+  },
+  {
+    id: "vienna-music",
+    name: "Live Hall",
+    city: "Vienna",
+    icon: "🎵",
+    center: { x: 0.2, y: 0.74 },
+    radius: 0.09,
+    activity: "music",
+    color: "#ff69b4",
+    blurb: "Music turns pursuit into rhythm; one lawyer gets lost in the mix.",
+  },
+  {
+    id: "ai-access-port",
+    name: "Model Access Beacon",
+    city: "Europe",
+    icon: "🤖",
+    center: { x: 0.72, y: 0.1 },
+    radius: 0.1,
+    activity: "model-access",
+    color: "#bf5af2",
+    blurb: "Enter to draft one shared request for broader model access.",
+  },
+  {
+    id: "code-archaeology",
+    name: "Code Archaeology",
+    city: "The Repository",
+    icon: "⌘",
+    center: { x: 0.06, y: 0.28 },
+    radius: 0.11,
+    activity: "code",
+    color: "#00ff9d",
+    blurb:
+      "Enter the running game itself. Follow files downstream like Matrix rain.",
+  },
+];
 
 export const MEANING_ZONES: MeaningZone[] = [
   {
@@ -169,12 +312,22 @@ export function createMeaningState(): MeaningState {
     stuntCount: 0,
     lawyers: [],
     pickups: PICKUP_SPOTS.map((pos, id) => ({ id, pos: { ...pos } })),
+    totems: [],
+    trail: [],
+    buildCooldown: 0,
     time: 0,
     servedFlash: 0,
     message: "",
     messageT: 0,
     visitedZones: [],
     pendingLoreZone: null,
+    completedPlaces: [],
+    entryCooldown: 0,
+    accessRequestReady: false,
+    iterationSpeed: 1,
+    codeNodesVisited: [],
+    codeFocus: null,
+    lastEnteredPlace: null,
   };
 }
 
@@ -186,6 +339,22 @@ export function zoneAt(pos: Vec2): MeaningZone | null {
     if (d < zone.radius && d < bestDist) {
       best = zone;
       bestDist = d;
+    }
+  }
+  return best;
+}
+
+export function placeAt(pos: Vec2): MeaningPlace | null {
+  let best: MeaningPlace | null = null;
+  let bestDistance = Infinity;
+  for (const place of MEANING_PLACES) {
+    const distance = Math.hypot(
+      torusDelta(place.center.x, pos.x),
+      torusDelta(place.center.y, pos.y),
+    );
+    if (distance < place.radius && distance < bestDistance) {
+      best = place;
+      bestDistance = distance;
     }
   }
   return best;
@@ -209,11 +378,13 @@ export interface TickInput {
   dx: number; // -1..1 (arrow keys / WASD)
   dy: number; // -1..1
   stunt: boolean;
+  build: boolean;
+  enter: boolean;
 }
 
-const PLAYER_ACCEL = 1.6;
+const PLAYER_ACCEL = 2.2;
 const PLAYER_FRICTION = 3.2;
-const PLAYER_MAX_SPEED = 0.9;
+const PLAYER_MAX_SPEED = 1.1;
 const LAWYER_BASE_SPEED = 0.32;
 const HEAT_PER_STAR = 1;
 const SAFE_HEAT_DECAY = 0.12;
@@ -239,11 +410,17 @@ export function tickMeaning(
   input: TickInput,
   dt: number,
 ): void {
-  dt = Math.min(dt, 0.1);
+  dt = Math.min(dt, 0.1) * clamp(state.iterationSpeed, 0.25, 4);
   state.time += dt;
   state.stuntCooldown = Math.max(0, state.stuntCooldown - dt);
+  state.buildCooldown = Math.max(0, state.buildCooldown - dt);
+  state.entryCooldown = Math.max(0, state.entryCooldown - dt);
   state.servedFlash = Math.max(0, state.servedFlash - dt);
   state.messageT = Math.max(0, state.messageT - dt);
+
+  // comet trail for the renderer
+  state.trail.push({ ...state.player });
+  if (state.trail.length > 48) state.trail.shift();
 
   // --- movement on the torus: cross a rim, re-enter on the far side ---
   state.vel.x += input.dx * PLAYER_ACCEL * dt;
@@ -290,6 +467,47 @@ export function tickMeaning(
   if (inSafe) {
     state.heat = Math.max(0, state.heat - SAFE_HEAT_DECAY * dt);
     state.health = clamp(state.health + HEALTH_REGEN_SAFE * dt, 0, 100);
+  }
+
+  const place = placeAt(state.player);
+  if (input.enter && state.entryCooldown <= 0) {
+    enterPlace(state, place);
+  }
+  // Totem auras: islands of calm you built yourself (works anywhere)
+  for (const totem of state.totems) {
+    const td = Math.hypot(
+      torusDelta(totem.pos.x, state.player.x),
+      torusDelta(totem.pos.y, state.player.y),
+    );
+    if (td < TOTEM_AURA_RADIUS) {
+      state.heat = Math.max(0, state.heat - TOTEM_HEAT_DECAY * dt);
+      break;
+    }
+  }
+
+  // --- build a Totem of Meaning (B) ---
+  if (input.build && state.buildCooldown <= 0) {
+    if (state.totems.length >= TOTEM_MAX) {
+      state.buildCooldown = 0.5;
+      setMessage(state, `Only ${TOTEM_MAX} totems stand at once.`, 2);
+    } else if (state.money < TOTEM_COST) {
+      state.buildCooldown = 0.5;
+      setMessage(state, `A totem costs $${TOTEM_COST}.`, 2);
+    } else {
+      state.money -= TOTEM_COST;
+      state.totems.push({
+        id: Math.floor(state.time * 1000),
+        pos: { ...state.player },
+        hp: TOTEM_HP,
+        bornAt: state.time,
+      });
+      state.buildCooldown = BUILD_COOLDOWN_SEC;
+      setMessage(
+        state,
+        "🔺 Totem raised. Its aura calms the law — and lawyers who touch it are bought off.",
+        3.5,
+      );
+    }
   }
 
   // --- heat crystallizes into lawsuit stars ---
@@ -340,6 +558,31 @@ export function tickMeaning(
     const speed = lawyer.speed * (0.7 + 0.3 * tempMul);
     lawyer.pos.x = wrapTorus(lawyer.pos.x + (dx / d) * speed * dt);
     lawyer.pos.y = wrapTorus(lawyer.pos.y + (dy / d) * speed * dt);
+
+    // totem decoy: a lawyer that reaches a totem is bought off, but the
+    // totem takes the hit — buildable, destroyable
+    let absorbed = false;
+    for (let t = state.totems.length - 1; t >= 0; t--) {
+      const totem = state.totems[t];
+      const dd = Math.hypot(
+        torusDelta(lawyer.pos.x, totem.pos.x),
+        torusDelta(lawyer.pos.y, totem.pos.y),
+      );
+      if (dd < 0.05) {
+        totem.hp -= 1;
+        state.lawyers.splice(i, 1);
+        absorbed = true;
+        if (totem.hp <= 0) {
+          state.totems.splice(t, 1);
+          setMessage(state, "🔺💥 A totem crumbled under legal pressure.", 3);
+        } else {
+          setMessage(state, "🔺 A lawyer was bought off at your totem.", 2.5);
+        }
+        break;
+      }
+    }
+    if (absorbed) continue;
+
     if (d < LAWYER_CATCH_RADIUS) {
       state.lawyers.splice(i, 1);
       state.health = clamp(state.health - SERVED_HEALTH_DAMAGE, 0, 100);
@@ -383,6 +626,147 @@ function spawnLawyer(state: MeaningState): void {
   });
 }
 
+function enterPlace(state: MeaningState, place: MeaningPlace | null): void {
+  state.entryCooldown = 0.8;
+  if (!place) {
+    setMessage(state, "Move inside a landmark to enter it.", 2);
+    return;
+  }
+
+  const firstVisit = !state.completedPlaces.includes(place.id);
+  state.lastEnteredPlace = place.id;
+  if (firstVisit) {
+    state.completedPlaces.push(place.id);
+    state.reputation = clamp(state.reputation + 3, 0, 100);
+  }
+
+  switch (place.activity) {
+    case "learn":
+      state.reputation = clamp(state.reputation + 4, 0, 100);
+      state.heat = Math.max(0, state.heat - 0.2);
+      setMessage(state, "🎓 Seminar complete: +4 rep, legal heat cooled.", 3);
+      break;
+    case "golf":
+      state.money += 60;
+      state.vel.x += 0.22;
+      state.vel.y += 0.08;
+      setMessage(state, "⛳ Clean putt! +$60 and forward momentum.", 3);
+      break;
+    case "airport":
+    case "transit":
+      if (place.linkTo) {
+        const destination = MEANING_PLACES.find(
+          (candidate) => candidate.id === place.linkTo,
+        );
+        if (destination) {
+          state.player = { ...destination.center };
+          state.vel.x = 0;
+          state.vel.y = 0;
+          state.lastEnteredPlace = destination.id;
+          setMessage(
+            state,
+            `${place.icon} ${place.city} → ${destination.city}. The route is the shortcut.`,
+            4,
+          );
+        }
+      }
+      break;
+    case "people":
+      state.health = clamp(state.health + 14, 0, 100);
+      state.reputation = clamp(state.reputation + 2, 0, 100);
+      setMessage(state, "🧑‍🤝‍🧑 A familiar crossing: +14 health, +2 rep.", 3);
+      break;
+    case "music":
+      state.reputation = clamp(state.reputation + 3, 0, 100);
+      if (state.lawyers.length) state.lawyers.pop();
+      setMessage(
+        state,
+        "🎵 Vienna session: +3 rep, one lawyer lost the rhythm.",
+        3,
+      );
+      break;
+    case "model-access":
+      state.accessRequestReady = true;
+      setMessage(
+        state,
+        "🤖 Access request prepared. Copy it from the AI Models panel; nothing is sent automatically.",
+        4,
+      );
+      break;
+    case "code":
+      state.codeFocus = "MeaningMap.ts";
+      setMessage(
+        state,
+        "⌘ Code stream online. Tap a module, follow its edges, and speed up the iterations.",
+        4,
+      );
+      break;
+  }
+}
+
+export const CODE_NODES = [
+  {
+    id: "MeaningMap.ts",
+    label: "MeaningMap",
+    x: 0.1,
+    y: 0.28,
+    summary: "World rules · torus motion · landmark topology · persistence",
+    links: ["MeaningMapOverlay.tsx", "Engine3D.tsx", "WorldAttractions.ts"],
+  },
+  {
+    id: "MeaningMapOverlay.tsx",
+    label: "Overlay",
+    x: -0.18,
+    y: 0.5,
+    summary: "Input · canvas · touch steering · Apple interface",
+    links: ["MeaningMap.ts"],
+  },
+  {
+    id: "Engine3D.tsx",
+    label: "World Engine",
+    x: 0.4,
+    y: 0.48,
+    summary: "Cars · Plärrer · collision · model temperature bridge",
+    links: ["MeaningMap.ts", "WorldAttractions.ts", "RealDistricts.ts"],
+  },
+  {
+    id: "WorldAttractions.ts",
+    label: "Energiewald",
+    x: 0.38,
+    y: 0.08,
+    summary: "Golf · turbines · Siemens · S-Bahn",
+    links: ["Engine3D.tsx"],
+  },
+  {
+    id: "RealDistricts.ts",
+    label: "Europe Data",
+    x: -0.18,
+    y: 0.06,
+    summary: "OpenStreetMap districts · compressed topology · landmarks",
+    links: ["Engine3D.tsx"],
+  },
+] as const;
+
+export function visitCodeNode(state: MeaningState, id: string): boolean {
+  const exists = CODE_NODES.some((node) => node.id === id);
+  if (!exists) return false;
+  state.codeFocus = id;
+  if (!state.codeNodesVisited.includes(id)) {
+    state.codeNodesVisited.push(id);
+    state.reputation = clamp(state.reputation + 1, 0, 100);
+  }
+  return true;
+}
+
+export const AI_ACCESS_REQUEST =
+  "Subject: Broader model access for an interactive European learning game\n\n" +
+  "Hello,\n\nI am building Cash Tropic, an experimental educational game whose " +
+  "Map of Meaning connects universities, transit, people, music, golf, and " +
+  "energy landmarks. I would like access to current model endpoints and a " +
+  "development credit allowance so players can generate local, cultural game " +
+  "narration responsibly. Please let me know what educational, startup, or " +
+  "research program fits this project.\n\nThank you.";
+
 /** Mirror live stats coming from the driving engine (Engine3D broadcast). */
 export function syncFromEngine(
   state: MeaningState,
@@ -418,6 +802,11 @@ export function saveMeaningProgress(
     reputation: state.reputation,
     stuntCount: state.stuntCount,
     visitedZones: state.visitedZones,
+    totems: state.totems.map((t) => ({ pos: t.pos, hp: t.hp })),
+    completedPlaces: state.completedPlaces,
+    accessRequestReady: state.accessRequestReady,
+    iterationSpeed: state.iterationSpeed,
+    codeNodesVisited: state.codeNodesVisited,
   };
   try {
     storage?.setItem(SAVE_KEY, JSON.stringify(payload));
@@ -441,6 +830,29 @@ export function loadMeaningProgress(
     if (Array.isArray(payload.visitedZones))
       state.visitedZones = payload.visitedZones.filter(
         (z: unknown) => typeof z === "string",
+      );
+    if (Array.isArray(payload.totems))
+      state.totems = payload.totems
+        .filter(
+          (t: any) =>
+            t && typeof t.pos?.x === "number" && typeof t.pos?.y === "number",
+        )
+        .slice(0, TOTEM_MAX)
+        .map((t: any, i: number) => ({
+          id: i,
+          pos: { x: wrapTorus(t.pos.x), y: wrapTorus(t.pos.y) },
+          hp: Math.min(Math.max(1, t.hp | 0), TOTEM_HP),
+          bornAt: 0,
+        }));
+    if (Array.isArray(payload.completedPlaces))
+      state.completedPlaces = payload.completedPlaces.filter(
+        (id: unknown) => typeof id === "string",
+      );
+    state.accessRequestReady = payload.accessRequestReady === true;
+    state.iterationSpeed = clamp(Number(payload.iterationSpeed) || 1, 0.25, 4);
+    if (Array.isArray(payload.codeNodesVisited))
+      state.codeNodesVisited = payload.codeNodesVisited.filter(
+        (id: unknown) => typeof id === "string",
       );
   } catch {
     /* corrupted save — start fresh */

@@ -35,9 +35,10 @@ export interface Zone {
 
 // PLAYER SPAWN - Clear area, guaranteed no buildings
 export const PLAYER_SPAWN = {
-  // Nymphenbrunnen / Aufseßplatz in the mounted real-map district
+  // Plärrer — the square between the Altstadt wall and Aufseßplatz
   // (compressed world coordinates — see WORLD_COMPRESSION in RealDistricts).
-  position: { x: 219, z: 133 },
+  // For the laptop that was stolen here, and the commits that died with it.
+  position: { x: 204, z: 92 },
   rotation: 0, // Facing north (negative Z)
   zone: "Südstadt",
 };

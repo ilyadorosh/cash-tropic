@@ -3,19 +3,41 @@ import test from "node:test";
 import {
   createMeaningState,
   zoneAt,
+  placeAt,
+  visitCodeNode,
   tickMeaning,
   syncFromEngine,
   temperatureHeatMultiplier,
   saveMeaningProgress,
   loadMeaningProgress,
   MEANING_ZONES,
+  MEANING_PLACES,
   SERVED_HEALTH_DAMAGE,
   SERVED_REP_DAMAGE,
   type TickInput,
 } from "../app/game/MeaningMap";
 
-const idle: TickInput = { dx: 0, dy: 0, stunt: false };
-const stunt: TickInput = { dx: 0, dy: 0, stunt: true };
+const idle: TickInput = {
+  dx: 0,
+  dy: 0,
+  stunt: false,
+  build: false,
+  enter: false,
+};
+const stunt: TickInput = {
+  dx: 0,
+  dy: 0,
+  stunt: true,
+  build: false,
+  enter: false,
+};
+const build: TickInput = {
+  dx: 0,
+  dy: 0,
+  stunt: false,
+  build: true,
+  enter: false,
+};
 
 function tickSeconds(
   state: ReturnType<typeof createMeaningState>,
@@ -89,7 +111,10 @@ test("stunt folds spacetime: antipode jump, star burned, cooldown", () => {
 test("a caught lawyer serves papers: health and reputation damage", () => {
   const state = createMeaningState();
   state.player = { x: -0.8, y: 0.55 }; // the void — no zone effects, inside the disc
-  state.lawyers.push({ pos: { x: state.player.x + 0.02, y: state.player.y }, speed: 0.3 });
+  state.lawyers.push({
+    pos: { x: state.player.x + 0.02, y: state.player.y },
+    speed: 0.3,
+  });
   const repBefore = state.reputation;
   tickMeaning(state, idle, 1 / 60);
   assert.equal(state.health, 100 - SERVED_HEALTH_DAMAGE);
@@ -113,12 +138,69 @@ test("engine sync mirrors damage and speed but never heals", () => {
 test("meaning-space is a torus: crossing the rim wraps to the far side", () => {
   const state = createMeaningState();
   state.player = { x: 0.98, y: 0 };
-  tickSeconds(state, 1.5, { dx: 1, dy: 0, stunt: false });
+  tickSeconds(state, 1.5, {
+    dx: 1,
+    dy: 0,
+    stunt: false,
+    build: false,
+    enter: false,
+  });
   assert.ok(
     state.player.x < 0,
     `expected wrap-around to negative x, got ${state.player.x}`,
   );
   assert.ok(Math.abs(state.player.x) <= 1 && Math.abs(state.player.y) <= 1);
+});
+
+test("building a totem costs money and caps at the max", () => {
+  const state = createMeaningState();
+  state.player = { x: -0.8, y: 0.55 };
+  const moneyBefore = state.money;
+  tickMeaning(state, build, 1 / 60);
+  assert.equal(state.totems.length, 1);
+  assert.equal(state.money, moneyBefore - 100);
+  assert.ok(state.buildCooldown > 0);
+  // cooldown blocks an immediate second build
+  tickMeaning(state, build, 1 / 60);
+  assert.equal(state.totems.length, 1);
+  // cap enforcement
+  state.money = 10000;
+  state.totems = Array.from({ length: 5 }, (_, i) => ({
+    id: i,
+    pos: { x: 0, y: 0 },
+    hp: 2,
+    bornAt: 0,
+  }));
+  state.buildCooldown = 0;
+  tickMeaning(state, build, 1 / 60);
+  assert.equal(state.totems.length, 5);
+});
+
+test("totem aura decays heat; lawyers are bought off and destroy it", () => {
+  const state = createMeaningState();
+  state.player = { x: -0.8, y: 0.55 };
+  tickMeaning(state, build, 1 / 60);
+  const totem = state.totems[0];
+  // aura decays heat for a player standing in it
+  state.heat = 0.5;
+  tickMeaning(state, idle, 1);
+  assert.ok(state.heat < 0.5);
+  // a lawyer reaching the totem is absorbed and damages it
+  state.heat = 0;
+  state.lawyers.push({
+    pos: { x: totem.pos.x + 0.01, y: totem.pos.y },
+    speed: 0.3,
+  });
+  tickMeaning(state, idle, 1 / 60);
+  assert.equal(state.lawyers.length, 0);
+  assert.equal(state.totems[0].hp, 1);
+  // second hit crumbles it
+  state.lawyers.push({
+    pos: { x: totem.pos.x + 0.01, y: totem.pos.y },
+    speed: 0.3,
+  });
+  tickMeaning(state, idle, 1 / 60);
+  assert.equal(state.totems.length, 0);
 });
 
 test("progress round-trips through storage", () => {
@@ -136,4 +218,57 @@ test("progress round-trips through storage", () => {
   assert.equal(restored.reputation, 42);
   assert.equal(restored.stuntCount, 7);
   assert.deepEqual(restored.visitedZones, ["matrix-district"]);
+});
+
+test("European landmarks are discoverable by torus distance", () => {
+  const airport = MEANING_PLACES.find(
+    (place) => place.id === "berlin-airport",
+  )!;
+  assert.equal(placeAt(airport.center)?.id, airport.id);
+  assert.equal(placeAt({ x: 0.45, y: 0.4 }), null);
+});
+
+test("airport entry folds topology into its linked station", () => {
+  const state = createMeaningState();
+  const airport = MEANING_PLACES.find(
+    (place) => place.id === "berlin-airport",
+  )!;
+  const station = MEANING_PLACES.find(
+    (place) => place.id === "amsterdam-station",
+  )!;
+  state.player = { ...airport.center };
+  tickMeaning(state, { ...idle, enter: true }, 1 / 60);
+  assert.ok(
+    Math.abs(state.player.x - station.center.x) < 1e-9 &&
+      Math.abs(state.player.y - station.center.y) < 1e-9,
+  );
+  assert.ok(state.completedPlaces.includes(airport.id));
+});
+
+test("AI port prepares but never sends an access request", () => {
+  const state = createMeaningState();
+  const port = MEANING_PLACES.find((place) => place.id === "ai-access-port")!;
+  state.player = { ...port.center };
+  tickMeaning(state, { ...idle, enter: true }, 1 / 60);
+  assert.equal(state.accessRequestReady, true);
+  assert.match(state.message, /nothing is sent automatically/);
+});
+
+test("code archaeology visits modules once and supports faster iterations", () => {
+  const state = createMeaningState();
+  state.iterationSpeed = 2;
+  state.player = { x: 0.98, y: 0 };
+  tickSeconds(state, 0.4, {
+    dx: 1,
+    dy: 0,
+    stunt: false,
+    build: false,
+    enter: false,
+  });
+  assert.ok(state.time >= 0.79);
+  assert.equal(visitCodeNode(state, "Engine3D.tsx"), true);
+  assert.equal(state.codeNodesVisited.length, 1);
+  visitCodeNode(state, "Engine3D.tsx");
+  assert.equal(state.codeNodesVisited.length, 1);
+  assert.equal(visitCodeNode(state, "secret.md"), false);
 });

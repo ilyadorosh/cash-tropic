@@ -46,6 +46,7 @@ import {
 import { GameRadio, RADIO_STATIONS, type RadioSnapshot } from "./GameRadio";
 // Add import
 import { InteriorSystem } from "./InteriorSystem";
+import { createEnergiewald, ENERGIEWALD_CENTER } from "./WorldAttractions";
 // Add to Engine.tsx imports:
 import { GameManager } from "./GameManager";
 import { getAllLessons, getNextLesson, Lesson } from "./LearningJourney";
@@ -60,6 +61,7 @@ import { useChatStore } from "@/app/store/chat";
 // real cities from OpenStreetMap + the physics exhibits that live in them
 import {
   DISTRICTS,
+  DISTRICT_FOOTPRINT_SCALE,
   loadDistrict,
   buildConnectors,
   connectorRoads,
@@ -427,8 +429,8 @@ export default function GTAEngine3D() {
         for (const st of d.json.streets) {
           ctx.beginPath();
           st.pts.forEach(([x, z], i) => {
-            const wx = d.def.offset.x + x;
-            const wz = d.def.offset.z + z;
+            const wx = d.def.offset.x + x * DISTRICT_FOOTPRINT_SCALE;
+            const wz = d.def.offset.z + z * DISTRICT_FOOTPRINT_SCALE;
             i === 0 ? ctx.moveTo(X(wx), Z(wz)) : ctx.lineTo(X(wx), Z(wz));
           });
           ctx.stroke();
@@ -454,9 +456,26 @@ export default function GTAEngine3D() {
         ctx.fillText(
           d.def.name.toUpperCase(),
           X(d.def.offset.x),
-          Z(d.def.offset.z - d.json.sizeMeters / 2 - 40),
+          Z(
+            d.def.offset.z -
+              (d.json.sizeMeters / 2) * DISTRICT_FOOTPRINT_SCALE -
+              24,
+          ),
         );
       }
+
+      const ewX = X(ENERGIEWALD_CENTER.x);
+      const ewZ = Z(ENERGIEWALD_CENTER.z);
+      ctx.fillStyle = "rgba(36, 181, 93, 0.32)";
+      ctx.strokeStyle = "rgba(77, 255, 143, 0.78)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(ewX, ewZ, 42, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#a9ffd0";
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.fillText("⛳ ENERGIEWALD · GOLF · ENERGY · S-BAHN", ewX, ewZ - 36);
 
       // entangled portals: violet pair joined by a dashed thread
       const portals = regionDataRef.current.portals;
@@ -1222,6 +1241,41 @@ export default function GTAEngine3D() {
     const interactables: any[] = [];
     initWorld(scene, colliders, interactables);
 
+    // Plärrer arrival plaza: a clean visual landmark and, importantly, a
+    // deliberately collision-free breathing space after years of spawning
+    // inside overlapping district geometry.
+    const plaerrerPlaza = new THREE.Group();
+    plaerrerPlaza.position.set(
+      PLAYER_SPAWN.position.x,
+      0.04,
+      PLAYER_SPAWN.position.z,
+    );
+    const plazaFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(24, 64),
+      new THREE.MeshStandardMaterial({
+        color: 0x182736,
+        roughness: 0.72,
+        metalness: 0.2,
+      }),
+    );
+    plazaFloor.rotation.x = -Math.PI / 2;
+    plazaFloor.receiveShadow = true;
+    plaerrerPlaza.add(plazaFloor);
+    const plazaRing = new THREE.Mesh(
+      new THREE.RingGeometry(20.5, 21, 64),
+      new THREE.MeshBasicMaterial({
+        color: 0x67d9ff,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+      }),
+    );
+    plazaRing.rotation.x = -Math.PI / 2;
+    plazaRing.position.y = 0.02;
+    plaerrerPlaza.add(plazaRing);
+    scene.add(plaerrerPlaza);
+    const energiewald = createEnergiewald(scene);
+
     const colliderPush = new THREE.Vector3();
     const colliderCenter = new THREE.Vector3();
     const colliderLocalPoint = new THREE.Vector3();
@@ -1837,6 +1891,21 @@ export default function GTAEngine3D() {
     // Initialize buildings from plots (not random positions)
     cityBlocksRef.current.forEach((block) => {
       block.plots.forEach((plot) => {
+        // Real OSM districts, saved procedural buildings, and random plots
+        // must all respect the same spawn clearing. Ignoring this on saved
+        // plots was the source of the giant building directly in Plärrer.
+        const plotRadius = Math.hypot(plot.size.w, plot.size.d) / 2;
+        const spawnDistance = Math.hypot(
+          plot.position.x - PLAYER_SPAWN.position.x,
+          plot.position.z - PLAYER_SPAWN.position.z,
+        );
+        if (
+          isInNoBuildZone(plot.position.x, plot.position.z) ||
+          spawnDistance < 60 + plotRadius
+        ) {
+          plot.occupied = false;
+          return;
+        }
         // Check if we have a saved building for this plot
         const savedBuilding = cityDbRef.current?.getBuildingForPlot(plot.id);
 
@@ -3632,6 +3701,19 @@ export default function GTAEngine3D() {
           lastVehicleExit = performance.now();
           void radio.setInVehicle(false);
         } else {
+          if (energiewald.kickerPrompt(playerGroup.position)) {
+            const strikeDirection = new THREE.Vector3(0, 0, -1).applyQuaternion(
+              playerGroup.quaternion,
+            );
+            energiewald.kick(strikeDirection);
+            showNotification(
+              "hint",
+              "FORE! ⛳",
+              "Golf ball struck toward the Energiewald green",
+              2200,
+            );
+            return;
+          }
           const ncaStation = ncaStations.find(
             (station) =>
               playerGroup.position.distanceTo(station.mesh.position) < 6,
@@ -5214,6 +5296,7 @@ export default function GTAEngine3D() {
         }
       }
       if (physicsWorld.doubleSlit) physicsWorld.doubleSlit.update(now * 0.001);
+      energiewald.update(deltaTime, now * 0.001);
 
       // region map bookkeeping: live player marker + waypoint arrival
       {
@@ -5300,6 +5383,7 @@ export default function GTAEngine3D() {
       ncaLifeRef.current = null;
       neuralCityRef.current?.dispose();
       neuralCityRef.current = null;
+      energiewald.dispose();
       void radio.dispose();
       if (radioRef.current === radio) radioRef.current = null;
       window.removeEventListener("resize", handleResize);
@@ -5340,7 +5424,7 @@ export default function GTAEngine3D() {
         <div
           style={{
             position: "absolute",
-            top: 20,
+            top: 66,
             left: 20,
             fontFamily:
               '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
@@ -5505,8 +5589,8 @@ export default function GTAEngine3D() {
               boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
               borderRadius: "50%",
               overflow: "hidden",
-              width: "200px",
-              height: "200px",
+              width: "min(200px, 40vw)",
+              height: "min(200px, 40vw)",
               cursor: "pointer",
               pointerEvents: "auto",
             }}

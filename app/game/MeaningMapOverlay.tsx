@@ -20,8 +20,13 @@ import {
   syncFromEngine,
   tickMeaning,
   zoneAt,
+  placeAt,
   MEANING_ZONES,
+  MEANING_PLACES,
   MAX_SUIT,
+  AI_ACCESS_REQUEST,
+  CODE_NODES,
+  visitCodeNode,
   LLM_LORE_SYSTEM_PROMPT,
   buildLoreContext,
   type MeaningState,
@@ -57,8 +62,10 @@ async function fetchZoneLore(
 }
 
 export default function MeaningMapOverlay() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
+  const [mobile, setMobile] = useState(false);
   const [lore, setLore] = useState<{ zone: string; text: string } | null>(null);
+  const [codeStream, setCodeStream] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<MeaningState | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
@@ -68,6 +75,8 @@ export default function MeaningMapOverlay() {
     active: false,
   });
   const stuntQueuedRef = useRef(false);
+  const buildQueuedRef = useRef(false);
+  const enterQueuedRef = useRef(false);
   const loreInFlightRef = useRef<string | null>(null);
   const [, forceHud] = useState(0);
 
@@ -112,6 +121,13 @@ export default function MeaningMapOverlay() {
 
   // Global toggle (N) — active even while the overlay is closed.
   useEffect(() => {
+    const checkMobile = () =>
+      setMobile(
+        window.matchMedia("(pointer: coarse)").matches ||
+          window.innerWidth < 900,
+      );
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === "n" && !isTypingTarget(e.target)) {
         setOpen((v) => !v);
@@ -119,7 +135,10 @@ export default function MeaningMapOverlay() {
       if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", checkMobile);
+    };
   }, []);
 
   // Game loop: input (keyboard + pointer steering), physics, canvas, HUD.
@@ -141,6 +160,8 @@ export default function MeaningMapOverlay() {
       "s",
       "d",
       " ",
+      "b",
+      "enter",
     ]);
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
@@ -149,6 +170,8 @@ export default function MeaningMapOverlay() {
       e.stopPropagation();
       e.preventDefault();
       if (k === " ") stuntQueuedRef.current = true;
+      if (k === "b") buildQueuedRef.current = true;
+      if (k === "enter") enterQueuedRef.current = true;
       keysRef.current.add(k);
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -215,8 +238,16 @@ export default function MeaningMapOverlay() {
           dy += ty / d;
         }
       }
-      const input: TickInput = { dx, dy, stunt: stuntQueuedRef.current };
+      const input: TickInput = {
+        dx,
+        dy,
+        stunt: stuntQueuedRef.current,
+        build: buildQueuedRef.current,
+        enter: enterQueuedRef.current,
+      };
       stuntQueuedRef.current = false;
+      buildQueuedRef.current = false;
+      enterQueuedRef.current = false;
       tickMeaning(state, input, dt);
 
       if (state.pendingLoreZone) {
@@ -234,6 +265,7 @@ export default function MeaningMapOverlay() {
       }
 
       draw(canvas, state);
+      if (codeStream) drawCodeRain(ctxFor(canvas), state.time);
       if (++hudFrame % 12 === 0) forceHud((n) => n + 1);
       if (now - lastSave > 5000) {
         lastSave = now;
@@ -254,7 +286,7 @@ export default function MeaningMapOverlay() {
       pointerRef.current.active = false;
       saveMeaningProgress(state, window.localStorage);
     };
-  }, [open]);
+  }, [open, codeStream]);
 
   const onTemperatureSlider = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -270,6 +302,20 @@ export default function MeaningMapOverlay() {
 
   const state = stateRef.current;
   const currentZone = state ? zoneAt(state.player) : null;
+  const currentPlace = state ? placeAt(state.player) : null;
+  const copyAccessRequest = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(AI_ACCESS_REQUEST);
+      if (stateRef.current)
+        stateRef.current.message =
+          "🤖 Access request copied. Review it, then send it yourself.";
+    } catch {
+      if (stateRef.current)
+        stateRef.current.message =
+          "Clipboard unavailable — select the request text from the AI panel.";
+    }
+    forceHud((n) => n + 1);
+  }, []);
 
   return (
     <>
@@ -279,9 +325,11 @@ export default function MeaningMapOverlay() {
         title="Map of Meaning (N)"
         style={{
           position: "absolute",
-          bottom: "max(16px, env(safe-area-inset-bottom))",
+          bottom: mobile
+            ? "max(286px, env(safe-area-inset-bottom))"
+            : "max(16px, env(safe-area-inset-bottom))",
           right: 16,
-          zIndex: 40,
+          zIndex: open ? 5001 : 40,
           display: "flex",
           alignItems: "center",
           gap: 8,
@@ -309,7 +357,7 @@ export default function MeaningMapOverlay() {
           style={{
             position: "absolute",
             inset: 0,
-            zIndex: 35,
+            zIndex: 5000,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -489,11 +537,96 @@ export default function MeaningMapOverlay() {
                 </div>
               </div>
 
+              {/* Action buttons — thumb-reachable on mobile */}
+              {currentPlace && (
+                <button
+                  onClick={() => {
+                    enterQueuedRef.current = true;
+                  }}
+                  disabled={state.entryCooldown > 0}
+                  style={{
+                    width: "100%",
+                    marginTop: 12,
+                    padding: "11px 14px",
+                    borderRadius: 14,
+                    border: `0.5px solid ${currentPlace.color}`,
+                    background: `${currentPlace.color}1f`,
+                    color: currentPlace.color,
+                    fontFamily: FONT,
+                    fontSize: 13,
+                    fontWeight: 650,
+                    cursor: state.entryCooldown > 0 ? "default" : "pointer",
+                    touchAction: "manipulation",
+                  }}
+                >
+                  {currentPlace.icon} Enter {currentPlace.name}
+                </button>
+              )}
+              <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+                <button
+                  onClick={() => {
+                    stuntQueuedRef.current = true;
+                  }}
+                  disabled={state.stuntCooldown > 0}
+                  style={{
+                    flex: 1,
+                    padding: "12px 0",
+                    borderRadius: 14,
+                    border: "0.5px solid rgba(255,214,10,0.4)",
+                    background:
+                      state.stuntCooldown > 0
+                        ? "rgba(255,255,255,0.05)"
+                        : "rgba(255,214,10,0.15)",
+                    color:
+                      state.stuntCooldown > 0
+                        ? "rgba(245,245,247,0.35)"
+                        : "#ffd60a",
+                    fontFamily: FONT,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    cursor: state.stuntCooldown > 0 ? "default" : "pointer",
+                    touchAction: "manipulation",
+                  }}
+                >
+                  🛹{" "}
+                  {state.stuntCooldown > 0
+                    ? `${state.stuntCooldown.toFixed(0)}s`
+                    : "Stunt"}
+                </button>
+                <button
+                  onClick={() => {
+                    buildQueuedRef.current = true;
+                  }}
+                  disabled={state.buildCooldown > 0}
+                  style={{
+                    flex: 1,
+                    padding: "12px 0",
+                    borderRadius: 14,
+                    border: "0.5px solid rgba(10,132,255,0.4)",
+                    background:
+                      state.buildCooldown > 0
+                        ? "rgba(255,255,255,0.05)"
+                        : "rgba(10,132,255,0.15)",
+                    color:
+                      state.buildCooldown > 0
+                        ? "rgba(245,245,247,0.35)"
+                        : "#64d2ff",
+                    fontFamily: FONT,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    cursor: state.buildCooldown > 0 ? "default" : "pointer",
+                    touchAction: "manipulation",
+                  }}
+                >
+                  🔺 Totem $100
+                </button>
+              </div>
+
               <div
                 style={{
                   display: "flex",
                   gap: 8,
-                  marginTop: 16,
+                  marginTop: 12,
                   fontSize: 12,
                 }}
               >
@@ -501,11 +634,9 @@ export default function MeaningMapOverlay() {
                 <Chip label={`$${Math.floor(state.money)}`} />
                 <Chip
                   label={
-                    state.stuntCooldown > 0
-                      ? `stunt in ${state.stuntCooldown.toFixed(0)}s`
-                      : state.engineSpeed >= 40
-                        ? "stunt ready"
-                        : `${Math.floor(state.engineSpeed)}/40 mph`
+                    state.engineSpeed >= 40
+                      ? "stunt-ready speed"
+                      : `${Math.floor(state.engineSpeed)}/40 mph`
                   }
                 />
               </div>
@@ -545,6 +676,143 @@ export default function MeaningMapOverlay() {
                 </div>
               )}
 
+              {state.accessRequestReady && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: "12px 14px",
+                    borderRadius: 14,
+                    background: "rgba(191,90,242,0.1)",
+                    border: "0.5px solid rgba(191,90,242,0.35)",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "#d6a8ff",
+                      fontWeight: 650,
+                    }}
+                  >
+                    AI Models
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 4,
+                      fontSize: 11,
+                      lineHeight: 1.45,
+                      color: "rgba(245,245,247,0.58)",
+                    }}
+                  >
+                    OpenAI · Anthropic · Google · Mistral · Groq · Hugging Face
+                  </div>
+                  <button
+                    onClick={copyAccessRequest}
+                    style={{
+                      marginTop: 8,
+                      width: "100%",
+                      padding: "8px 10px",
+                      borderRadius: 10,
+                      border: "0.5px solid rgba(214,168,255,0.4)",
+                      background: "rgba(191,90,242,0.14)",
+                      color: "#e4c1ff",
+                      fontFamily: FONT,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Copy access request
+                  </button>
+                </div>
+              )}
+
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: "12px 14px",
+                  borderRadius: 14,
+                  background: "rgba(0,255,157,0.06)",
+                  border: "0.5px solid rgba(0,255,157,0.25)",
+                }}
+              >
+                <button
+                  onClick={() => setCodeStream((v) => !v)}
+                  style={{
+                    width: "100%",
+                    padding: 0,
+                    border: 0,
+                    background: "transparent",
+                    color: "#8affc8",
+                    fontFamily: FONT,
+                    fontSize: 12,
+                    fontWeight: 650,
+                    textAlign: "left",
+                    cursor: "pointer",
+                  }}
+                >
+                  ⌘ Code stream {codeStream ? "· live" : "· offline"}
+                </button>
+                <div style={{ marginTop: 8 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      color: "rgba(245,245,247,0.6)",
+                      fontSize: 11,
+                    }}
+                  >
+                    <span>Iteration speed</span>
+                    <span>{state.iterationSpeed.toFixed(2)}×</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.25}
+                    max={4}
+                    step={0.25}
+                    value={state.iterationSpeed}
+                    onChange={(event) => {
+                      state.iterationSpeed = Number(event.target.value);
+                      forceHud((n) => n + 1);
+                    }}
+                    aria-label="World iteration speed"
+                    style={{ width: "100%", accentColor: "#00ff9d" }}
+                  />
+                </div>
+                {codeStream && (
+                  <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
+                    {CODE_NODES.map((node) => (
+                      <button
+                        key={node.id}
+                        onClick={() => {
+                          visitCodeNode(state, node.id);
+                          forceHud((n) => n + 1);
+                        }}
+                        style={{
+                          border: "0.5px solid rgba(0,255,157,0.18)",
+                          borderRadius: 9,
+                          background:
+                            state.codeFocus === node.id
+                              ? "rgba(0,255,157,0.14)"
+                              : "rgba(0,0,0,0.18)",
+                          color:
+                            state.codeFocus === node.id
+                              ? "#baffdf"
+                              : "rgba(138,255,200,0.7)",
+                          fontFamily: "ui-monospace, SFMono-Regular, monospace",
+                          fontSize: 10,
+                          textAlign: "left",
+                          padding: "7px 9px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {node.label}{" "}
+                        <span style={{ opacity: 0.55 }}>{node.summary}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div
                 style={{
                   marginTop: 16,
@@ -553,8 +821,8 @@ export default function MeaningMapOverlay() {
                   lineHeight: 1.6,
                 }}
               >
-                WASD · arrows · or hold the map to glide. Space to stunt. N or
-                Esc to close.
+                WASD · arrows · or hold the map to glide. Enter landmarks. Space
+                to stunt, B to raise a totem. N or Esc to close.
               </div>
             </div>
           </div>
@@ -677,27 +945,49 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
   const scale = C * 0.94;
   const px = (x: number) => C + x * scale;
   const py = (y: number) => C + y * scale;
+  const t = state.time;
 
-  ctx.clearRect(0, 0, S, S);
+  // deep-space background with a faint engineering grid
+  const bg = ctx.createRadialGradient(C, C, 0, C, C, S * 0.7);
+  bg.addColorStop(0, "#0a0d14");
+  bg.addColorStop(1, "#03040a");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, S, S);
+  ctx.strokeStyle = "rgba(120,160,255,0.05)";
+  ctx.lineWidth = 1;
+  const gridStep = S / 16;
+  ctx.beginPath();
+  for (let g = gridStep; g < S; g += gridStep) {
+    ctx.moveTo(g, 0);
+    ctx.lineTo(g, S);
+    ctx.moveTo(0, g);
+    ctx.lineTo(S, g);
+  }
+
+  ctx.stroke();
 
   // torus boundary — the edges connect: cross a rim, re-enter opposite
   const edge = scale;
   const corner = 28;
-  ctx.strokeStyle = "rgba(255,255,255,0.22)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255,214,10,0.35)";
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.roundRect(C - edge, C - edge, edge * 2, edge * 2, corner);
   ctx.stroke();
-  // wrap hints on the rims
-  ctx.fillStyle = "rgba(255,255,255,0.3)";
-  ctx.font = `500 11px ${FONT}`;
+  // wrap glyphs on the rims, breathing
+  const pulse = 0.5 + 0.3 * Math.sin(t * 2);
+  ctx.fillStyle = `rgba(255,214,10,${pulse * 0.6})`;
+  ctx.font = `500 13px ${FONT}`;
   ctx.textAlign = "center";
-  ctx.fillText("↹", C + edge, C + 4);
-  ctx.fillText("↹", C - edge, C + 4);
-  ctx.fillText("↕", C, C - edge + 4);
-  ctx.fillText("↕", C, C + edge + 4);
+  ctx.fillText("↹", C + edge, C + 5);
+  ctx.fillText("↹", C - edge, C + 5);
+  ctx.fillText("↕", C, C - edge + 5);
+  ctx.fillText("↕", C, C + edge + 5);
   ctx.textAlign = "left";
-  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+
+  // hairline axes
+  ctx.strokeStyle = "rgba(255,255,255,0.07)";
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(C - scale, C);
   ctx.lineTo(C + scale, C);
@@ -705,8 +995,8 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
   ctx.lineTo(C, C + scale);
   ctx.stroke();
 
-  // axis labels — quiet gray, SF-ish
-  ctx.fillStyle = "rgba(245,245,247,0.4)";
+  // axis labels — quiet gold
+  ctx.fillStyle = "rgba(255,224,138,0.55)";
   ctx.font = `500 13px ${FONT}`;
   ctx.textAlign = "center";
   ctx.fillText("Chaos", C + scale - 34, C - 10);
@@ -715,55 +1005,184 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
   ctx.fillText("Mundane", C, C + scale - 12);
   ctx.textAlign = "left";
 
-  // zones — translucent fills, tint-matched strokes, dark-friendly labels
+  // zones — glowing cells with breathing rims
   for (const zone of MEANING_ZONES) {
+    const zx = px(zone.center.x);
+    const zy = py(zone.center.y);
+    const zr = zone.radius * scale;
+    const breathe = 1 + 0.03 * Math.sin(t * 1.5 + zone.center.x * 5);
+    const grad = ctx.createRadialGradient(zx, zy, 0, zx, zy, zr * breathe);
+    grad.addColorStop(0, zone.color + "40");
+    grad.addColorStop(0.8, zone.color + "18");
+    grad.addColorStop(1, zone.color + "05");
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(
-      px(zone.center.x),
-      py(zone.center.y),
-      zone.radius * scale,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fillStyle = zone.color + "26";
+    ctx.arc(zx, zy, zr * breathe, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = zone.color + "99";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = zone.color + "aa";
+    ctx.lineWidth = 1.2;
     ctx.stroke();
-    ctx.fillStyle = "rgba(245,245,247,0.75)";
+    ctx.fillStyle = "rgba(245,245,247,0.8)";
     ctx.font = `600 13px ${FONT}`;
     ctx.textAlign = "center";
-    ctx.fillText(zone.name, px(zone.center.x), py(zone.center.y));
+    ctx.fillText(zone.name, zx, zy);
     ctx.textAlign = "left";
   }
 
-  // pickups: original ideas
+  // totems — golden tetrahedra with calming auras
+  for (const totem of state.totems) {
+    const tx = px(totem.pos.x);
+    const ty = py(totem.pos.y);
+    const auraR = 0.28 * scale;
+    const aura = ctx.createRadialGradient(tx, ty, 0, tx, ty, auraR);
+    aura.addColorStop(0, "rgba(255,214,10,0.10)");
+    aura.addColorStop(1, "rgba(255,214,10,0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(tx, ty, auraR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,214,10,0.25)";
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.arc(tx, ty, auraR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // triangle
+    const s = 11;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty - s);
+    ctx.lineTo(tx + s * 0.9, ty + s * 0.7);
+    ctx.lineTo(tx - s * 0.9, ty + s * 0.7);
+    ctx.closePath();
+    ctx.fillStyle = totem.hp > 1 ? "#ffd60a" : "#a8842a";
+    ctx.fill();
+    // cheap glow: gradient halo instead of shadowBlur (GPU-friendly)
+    const halo = ctx.createRadialGradient(tx, ty, 0, tx, ty, 22);
+    halo.addColorStop(0, "rgba(255,214,10,0.35)");
+    halo.addColorStop(1, "rgba(255,214,10,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(tx, ty, 22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // European landmarks — each icon is an actual entry point with topology
+  for (const place of MEANING_PLACES) {
+    const lx = px(place.center.x);
+    const ly = py(place.center.y);
+    const complete = state.completedPlaces.includes(place.id);
+    ctx.beginPath();
+    ctx.arc(lx, ly, 14, 0, Math.PI * 2);
+    ctx.fillStyle = complete ? `${place.color}66` : "rgba(10,13,20,0.9)";
+    ctx.fill();
+    ctx.strokeStyle = place.color;
+    ctx.lineWidth = complete ? 2 : 1;
+    ctx.stroke();
+    ctx.font = "15px serif";
+    ctx.textAlign = "center";
+    ctx.fillText(place.icon, lx, ly + 5);
+    ctx.font = `600 10px ${FONT}`;
+    ctx.fillStyle = place.color;
+    ctx.fillText(place.city, lx, ly + 27);
+    ctx.textAlign = "left";
+    if (place.linkTo) {
+      const target = MEANING_PLACES.find((p) => p.id === place.linkTo);
+      if (target) {
+        ctx.save();
+        ctx.setLineDash([3, 5]);
+        ctx.strokeStyle = `${place.color}55`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(px(target.center.x), py(target.center.y));
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // comet trail — gold fading into the dark
+  for (let i = 0; i < state.trail.length; i++) {
+    const p = state.trail[i];
+    const a = (i / state.trail.length) * 0.35;
+    ctx.fillStyle = `rgba(255,190,60,${a})`;
+    ctx.beginPath();
+    ctx.arc(
+      px(p.x),
+      py(p.y),
+      2.5 * (i / state.trail.length) + 0.5,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+
+  // pickups: pulsing original ideas
   ctx.font = "17px serif";
   for (const pickup of state.pickups) {
-    ctx.fillText("💡", px(pickup.pos.x) - 8, py(pickup.pos.y) + 6);
+    const bob = Math.sin(t * 3 + pickup.id * 1.7) * 3;
+    ctx.fillText("💡", px(pickup.pos.x) - 8, py(pickup.pos.y) + 6 + bob);
   }
 
-  // lawyers
+  // lawyers — ember-red glow
   ctx.font = "21px serif";
   for (const lawyer of state.lawyers) {
-    ctx.fillText("🕴️", px(lawyer.pos.x) - 10, py(lawyer.pos.y) + 7);
+    const lx = px(lawyer.pos.x);
+    const ly = py(lawyer.pos.y);
+    const lg = ctx.createRadialGradient(lx, ly, 0, lx, ly, 16);
+    lg.addColorStop(0, "rgba(255,69,58,0.5)");
+    lg.addColorStop(1, "rgba(255,69,58,0)");
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText("🕴️", lx - 10, ly + 7);
   }
 
-  // player — soft glowing dot
+  // player — a spark of meaning, white-gold
   const gx = px(state.player.x);
   const gy = py(state.player.y);
-  const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, 18);
-  grad.addColorStop(0, "rgba(10,132,255,0.55)");
-  grad.addColorStop(1, "rgba(10,132,255,0)");
+  const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, 20);
+  grad.addColorStop(0, "rgba(255,214,10,0.6)");
+  grad.addColorStop(1, "rgba(255,214,10,0)");
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(gx, gy, 18, 0, Math.PI * 2);
+  ctx.arc(gx, gy, 20, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
   ctx.arc(gx, gy, 7, 0, Math.PI * 2);
-  ctx.fillStyle = "#0a84ff";
+  ctx.fillStyle = "#ffd60a";
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.strokeStyle = "rgba(255,255,255,0.95)";
   ctx.lineWidth = 2;
   ctx.stroke();
+}
+
+function ctxFor(canvas: HTMLCanvasElement) {
+  return canvas.getContext("2d");
+}
+
+function drawCodeRain(
+  ctx: CanvasRenderingContext2D | null,
+  elapsed: number,
+): void {
+  if (!ctx) return;
+  const { width, height } = ctx.canvas;
+  ctx.save();
+  ctx.font = "10px ui-monospace, SFMono-Regular, monospace";
+  ctx.textAlign = "left";
+  const chars = "01{}[]=>_./:;constletmapworldtime";
+  for (let column = 0; column < 34; column++) {
+    const x = 12 + column * 18;
+    const travel = (elapsed * (18 + (column % 7))) % (height + 90);
+    for (let row = 0; row < 5; row++) {
+      const y = travel - row * 18;
+      if (y < 0 || y > height) continue;
+      const alpha = (1 - row / 5) * 0.18;
+      ctx.fillStyle = `rgba(0,255,120,${alpha})`;
+      const index = Math.abs(Math.floor(elapsed * 3 + column * 11 + row * 7));
+      ctx.fillText(chars[index % chars.length], x, y);
+    }
+  }
+  ctx.restore();
 }

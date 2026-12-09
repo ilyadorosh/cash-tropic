@@ -55,6 +55,11 @@ export interface DistrictDef {
 // keep their true relative compass layout but the whole region is pulled
 // inward so every city is a short drive, not a road trip.
 export const WORLD_COMPRESSION = 0.32;
+// District centers and footprints must share one scale. Otherwise five
+// 900m maps are stacked on top of each other while collisions use a fifth
+// different coordinate system.
+export const DISTRICT_FOOTPRINT_SCALE = WORLD_COMPRESSION;
+const PLAERRER_CLEARING = { x: 204, z: 92, radius: 22 };
 
 const c = (v: number) => Math.round(v * WORLD_COMPRESSION);
 
@@ -198,12 +203,12 @@ function facadeTexture(): THREE.Texture {
   c.width = 64;
   c.height = 128;
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#969696";
+  ctx.fillStyle = "#b9c7cf";
   ctx.fillRect(0, 0, 64, 128);
   for (let y = 6; y < 122; y += 12) {
     for (let x = 6; x < 58; x += 12) {
-      const lit = Math.random() < 0.25;
-      ctx.fillStyle = lit ? "#ffe9a8" : "#39414a";
+      const lit = ((x * 7 + y * 3) / 12) % 5 === 0;
+      ctx.fillStyle = lit ? "#bcecff" : "#1f2e3b";
       ctx.fillRect(x, y, 7, 8);
     }
   }
@@ -216,7 +221,11 @@ function facadeTexture(): THREE.Texture {
 function buildBuildings(json: DistrictJson, accent: number) {
   const geo = new THREE.BoxGeometry(1, 1, 1);
   geo.translate(0, 0.5, 0); // origin at the base, so scaling sets height
-  const mat = new THREE.MeshLambertMaterial({ map: facadeTexture() });
+  const mat = new THREE.MeshStandardMaterial({
+    map: facadeTexture(),
+    roughness: 0.66,
+    metalness: 0.08,
+  });
   const mesh = new THREE.InstancedMesh(geo, mat, json.buildings.length);
 
   const m = new THREE.Matrix4();
@@ -236,10 +245,10 @@ function buildBuildings(json: DistrictJson, accent: number) {
     if (b.lm) {
       col.copy(accentCol);
     } else {
-      // muted, deterministic per-footprint variation (bright enough that
-      // the multiplied facade texture keeps its window contrast)
-      const t = ((b.x * 7 + b.z * 13) % 40) / 40;
-      col.setHSL(0.08 + t * 0.06, 0.12 + t * 0.1, 0.55 + t * 0.2);
+      // Cool architectural tones: readable at dusk, clean in daylight.
+      // Positive modulo avoids negative-coordinate hue discontinuities.
+      const t = Math.abs(Math.sin((b.x + 37) * 0.13 + b.z * 0.17));
+      col.setHSL(0.56 + t * 0.05, 0.12 + t * 0.18, 0.62 + t * 0.12);
     }
     mesh.setColorAt(i, col);
   });
@@ -259,9 +268,21 @@ export async function loadDistrict(
 
     const group = new THREE.Group();
     group.position.set(def.offset.x, 0, def.offset.z);
+    group.scale.setScalar(DISTRICT_FOOTPRINT_SCALE);
 
     group.add(buildStreets(json));
-    group.add(buildBuildings(json, def.accent));
+    const visibleBuildings = json.buildings.filter((b) => {
+      const centerDistance = Math.hypot(
+        def.offset.x + b.x * DISTRICT_FOOTPRINT_SCALE - PLAERRER_CLEARING.x,
+        def.offset.z + b.z * DISTRICT_FOOTPRINT_SCALE - PLAERRER_CLEARING.z,
+      );
+      const footprintRadius =
+        Math.hypot(b.w, b.d) * DISTRICT_FOOTPRINT_SCALE * 0.5;
+      return centerDistance >= PLAERRER_CLEARING.radius + footprintRadius;
+    });
+    group.add(
+      buildBuildings({ ...json, buildings: visibleBuildings }, def.accent),
+    );
 
     // district name floats high at the center — visible from far away,
     // but not billboard-of-doom sized
@@ -325,7 +346,12 @@ export async function loadDistrict(
       const fountainCollider = new THREE.Mesh(
         new THREE.BoxGeometry(10.4, 2, 10.4),
       );
-      fountainCollider.position.set(def.offset.x, 1, def.offset.z);
+      fountainCollider.scale.setScalar(DISTRICT_FOOTPRINT_SCALE);
+      fountainCollider.position.set(
+        def.offset.x,
+        DISTRICT_FOOTPRINT_SCALE,
+        def.offset.z,
+      );
       fountainCollider.visible = false;
       fountainCollider.userData = {
         width: 10.4,
@@ -346,13 +372,16 @@ export async function loadDistrict(
       });
     }
 
-    for (const b of json.buildings) {
+    for (const b of visibleBuildings) {
+      const worldX = def.offset.x + b.x * DISTRICT_FOOTPRINT_SCALE;
+      const worldZ = def.offset.z + b.z * DISTRICT_FOOTPRINT_SCALE;
       // Match the rendered oriented rectangle. The former AABB enclosed large
       // empty triangles around angled buildings, so cars hit invisible space.
-      const cw = Math.max(2, b.w - 0.6);
-      const cd = Math.max(2, b.d - 0.6);
-      const collider = new THREE.Mesh(new THREE.BoxGeometry(cw, b.h, cd));
-      collider.position.set(def.offset.x + b.x, b.h / 2, def.offset.z + b.z);
+      const cw = Math.max(2, b.w - 0.6) * DISTRICT_FOOTPRINT_SCALE;
+      const cd = Math.max(2, b.d - 0.6) * DISTRICT_FOOTPRINT_SCALE;
+      const ch = b.h * DISTRICT_FOOTPRINT_SCALE;
+      const collider = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cd));
+      collider.position.set(worldX, ch * 0.5, worldZ);
       collider.rotation.y = b.rot;
       collider.visible = false;
       collider.userData = {
@@ -377,9 +406,9 @@ export async function loadDistrict(
         group.add(label);
         landmarks.push({
           name: b.n,
-          x: def.offset.x + b.x,
-          z: def.offset.z + b.z,
-          h: b.h,
+          x: worldX,
+          z: worldZ,
+          h: ch,
         });
       }
     }
@@ -392,9 +421,9 @@ export async function loadDistrict(
       group.add(label);
       landmarks.push({
         name: p.n,
-        x: def.offset.x + p.x,
-        z: def.offset.z + p.z,
-        h: 0,
+        x: def.offset.x + p.x * DISTRICT_FOOTPRINT_SCALE,
+        z: def.offset.z + p.z * DISTRICT_FOOTPRINT_SCALE,
+        h: 22 * DISTRICT_FOOTPRINT_SCALE,
       });
     }
 
