@@ -50,37 +50,45 @@ export interface DistrictDef {
 
 // Nuremberg core (the stylized hometown map) sits at the origin.
 // True compass directions from there: Fürth WNW, Erlangen N, Berlin far NNE.
+//
+// WORLD_COMPRESSION: real geography, delightfully compressed. The districts
+// keep their true relative compass layout but the whole region is pulled
+// inward so every city is a short drive, not a road trip.
+export const WORLD_COMPRESSION = 0.32;
+
+const c = (v: number) => Math.round(v * WORLD_COMPRESSION);
+
 export const DISTRICTS: DistrictDef[] = [
   {
     id: "aufsessplatz",
     name: "Aufseßplatz, Nürnberg",
     // Close enough to the old core to drive there, far enough that the real
     // footprint does not overlap the stylized legacy blocks.
-    offset: { x: 700, z: 400 },
+    offset: { x: c(700), z: c(400) },
     accent: 0x58a66a,
   },
   {
     id: "nuernberg",
     name: "Nürnberg Altstadt",
-    offset: { x: 1200, z: -900 },
+    offset: { x: c(1200), z: c(-900) },
     accent: 0xcc4444, // Burg sandstone red
   },
   {
     id: "fuerth",
     name: "Fürth",
-    offset: { x: -1600, z: -1100 },
+    offset: { x: c(-1600), z: c(-1100) },
     accent: 0x44aa66, // Kleeblatt green
   },
   {
     id: "erlangen",
     name: "Erlangen — MPI Physik des Lichts",
-    offset: { x: 300, z: -2600 },
+    offset: { x: c(300), z: c(-2600) },
     accent: 0x33bbee, // photon blue
   },
   {
     id: "berlin",
     name: "Berlin Mitte",
-    offset: { x: 2400, z: -3400 },
+    offset: { x: c(2400), z: c(-3400) },
     accent: 0xddaa33, // Ampelmann amber
   },
 ];
@@ -409,56 +417,65 @@ export interface ConnectorRoad {
 
 export function connectorRoads(): ConnectorRoad[] {
   const d = Object.fromEntries(DISTRICTS.map((x) => [x.id, x.offset]));
+  // Roads anchor in the (uncompressed) core city and arrive at compressed
+  // districts, so each waypoint blends toward WORLD_COMPRESSION along the
+  // route — the world eases inward instead of snapping.
+  const blend = (pts: Array<[number, number]>): Array<[number, number]> =>
+    pts.map(([x, z], i) => {
+      const t = pts.length <= 1 ? 1 : i / (pts.length - 1);
+      const f = 1 + (WORLD_COMPRESSION - 1) * t;
+      return [Math.round(x * f), Math.round(z * f)];
+    });
   return [
     {
       name: "Südstadt → Aufseßplatz",
       width: 12,
-      pts: [
+      pts: blend([
         [100, 190],
         [300, 240],
         [520, 330],
         [d.aufsessplatz.x, d.aufsessplatz.z],
-      ],
+      ]),
     },
     {
       name: "A73 Frankenschnellweg → Erlangen",
       width: 24,
       // continues the core map's A73 (x=0 axis) north to Erlangen
-      pts: [
+      pts: blend([
         [0, -600],
         [50, -1200],
         [150, -1900],
-        [d.erlangen.x, d.erlangen.z + 420],
-      ],
+        [d.erlangen.x, d.erlangen.z + c(420)],
+      ]),
     },
     {
       name: "A73 → Fürth",
       width: 20,
-      pts: [
+      pts: blend([
         [0, -600],
         [-500, -800],
         [-1000, -950],
-        [d.fuerth.x + 420, d.fuerth.z],
-      ],
+        [d.fuerth.x + c(420), d.fuerth.z],
+      ]),
     },
     {
       name: "B4 → Nürnberg Altstadt",
       width: 16,
-      pts: [
+      pts: blend([
         [200, -400],
         [600, -600],
-        [d.nuernberg.x - 420, d.nuernberg.z],
-      ],
+        [d.nuernberg.x - c(420), d.nuernberg.z],
+      ]),
     },
     {
       name: "A9 → Berlin",
       width: 24,
-      pts: [
-        [d.erlangen.x + 300, d.erlangen.z],
+      pts: blend([
+        [d.erlangen.x + c(300), d.erlangen.z],
         [1200, -2800],
         [1800, -3100],
-        [d.berlin.x - 450, d.berlin.z],
-      ],
+        [d.berlin.x - c(450), d.berlin.z],
+      ]),
     },
   ];
 }

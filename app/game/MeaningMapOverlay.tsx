@@ -350,7 +350,7 @@ export default function MeaningMapOverlay() {
                 style={{
                   width: "min(62vh, 88vw, 480px)",
                   height: "min(62vh, 88vw, 480px)",
-                  borderRadius: "50%",
+                  borderRadius: 32,
                   background: "#0b0b0d",
                   cursor: "pointer",
                   touchAction: "none",
@@ -680,12 +680,23 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
 
   ctx.clearRect(0, 0, S, S);
 
-  // disc + hairline axes
-  ctx.strokeStyle = "rgba(255,255,255,0.18)";
+  // torus boundary — the edges connect: cross a rim, re-enter opposite
+  const edge = scale;
+  const corner = 28;
+  ctx.strokeStyle = "rgba(255,255,255,0.22)";
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(C, C, scale, 0, Math.PI * 2);
+  ctx.roundRect(C - edge, C - edge, edge * 2, edge * 2, corner);
   ctx.stroke();
+  // wrap hints on the rims
+  ctx.fillStyle = "rgba(255,255,255,0.3)";
+  ctx.font = `500 11px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.fillText("↹", C + edge, C + 4);
+  ctx.fillText("↹", C - edge, C + 4);
+  ctx.fillText("↕", C, C - edge + 4);
+  ctx.fillText("↕", C, C + edge + 4);
+  ctx.textAlign = "left";
   ctx.strokeStyle = "rgba(255,255,255,0.08)";
   ctx.beginPath();
   ctx.moveTo(C - scale, C);

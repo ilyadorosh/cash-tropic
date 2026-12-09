@@ -82,7 +82,8 @@ import {
 const _trafficViewDir = new THREE.Vector3();
 
 // region map extent: core city plus all real OSM districts, with margins
-const MAP_WORLD = { minX: -2400, maxX: 3200, minZ: -4200, maxZ: 800 };
+// Compressed world bounds — matches WORLD_COMPRESSION in RealDistricts
+const MAP_WORLD = { minX: -768, maxX: 1024, minZ: -1344, maxZ: 256 };
 
 type ModelWeather = "clear" | "rain" | "fog";
 
@@ -934,8 +935,8 @@ export default function GTAEngine3D() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87ceeb);
     // fog and far plane sized for the real-world districts: Fürth, Erlangen
-    // and Berlin sit 1200–3400 units out and must be visible on the horizon
-    scene.fog = new THREE.Fog(0x87ceeb, 50, 2600);
+    // and Berlin are compressed into a dense metro — visible on the horizon
+    scene.fog = new THREE.Fog(0x87ceeb, 50, 1100);
 
     const camera = new THREE.PerspectiveCamera(
       75,
@@ -1166,10 +1167,10 @@ export default function GTAEngine3D() {
       if (scene.fog instanceof THREE.Fog) {
         scene.fog.color.copy(fogC);
         scene.fog.near = raining ? 18 : foggy ? 8 : 50;
-        // clear days reveal the whole metropolitan region: the old town AND
-        // the real OSM districts on the horizon (Fürth, Erlangen, Berlin,
-        // 1200–3400 units out). Weather still swallows them — as in life.
-        scene.fog.far = raining ? 150 : foggy ? 95 : 2600;
+        // clear days reveal the whole compressed metropolitan region: the
+        // old town AND the real OSM districts (Fürth, Erlangen, Berlin).
+        // Weather still swallows them — as in life.
+        scene.fog.far = raining ? 150 : foggy ? 95 : 1100;
       }
       // World.tsx's old always-on 1.2 light is gone, so this sun carries the
       // scene alone — scaled up accordingly (ACES handles the range).

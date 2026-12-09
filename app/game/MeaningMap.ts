@@ -1,16 +1,19 @@
 // MeaningMap.ts — "Maps of Meaning" playable dimension.
 //
-// A second map layered over the city: a unit disc of meaning-space.
-//   x: -1 = Order  ...  +1 = Chaos
-//   y: -1 = Mundane ...  +1 = Transcendent
+// A second map layered over the city: meaning-space on a TORUS.
+//   x: -1 = Order  ...  +1 = Chaos     (wraps: cross the rim, re-enter opposite)
+//   y: -1 = Mundane ...  +1 = Transcendent  (wraps too)
+// Spacetime here is not boring and linear — the far edge of chaos IS the
+// far edge of order. Extreme order and extreme chaos are neighbors.
 //
 // Crossing into IP-hazardous territory (the Matrix District, DMCA Desert)
 // builds legal "heat"; heat crystallizes into lawsuit stars (⚖️), the
 // maps-of-meaning equivalent of a GTA wanted level. Stars spawn Lawyer
-// chasers — get cornered and you are SERVED (health damage + fine).
-// Stunts (SPACE, unlocked by real driving speed from the 3D engine) burn
-// off heat and a star, GTA-style escape. LLM temperature is the chaos
-// dial: higher temperature = faster heat gain.
+// chasers — get cornered and you are SERVED (health + reputation damage).
+// Stunts (SPACE, unlocked by real driving speed from the 3D engine) FOLD
+// spacetime: a wormhole jump to the antipode that burns off heat and a
+// star, GTA-style escape. LLM temperature is the chaos dial: higher
+// temperature = faster heat gain.
 
 export interface Vec2 {
   x: number;
@@ -76,6 +79,8 @@ export const MAX_SUIT = 5;
 export const STUNT_COOLDOWN_SEC = 6;
 export const STUNT_MIN_SPEED_MPH = 40;
 export const LAWYER_CATCH_RADIUS = 0.06;
+// Torus extent: coordinates live in [-1, 1] on both axes and wrap around.
+export const TORUS_EXTENT = 1;
 export const PICKUP_RADIUS = 0.05;
 export const SERVED_HEALTH_DAMAGE = 8;
 export const SERVED_REP_DAMAGE = 3;
@@ -215,6 +220,20 @@ const SAFE_HEAT_DECAY = 0.12;
 const SAFE_SUIT_DECAY_SEC = 20;
 const HEALTH_REGEN_SAFE = 1.5;
 
+/** Wrap a coordinate onto the torus: [-1, 1] with periodic boundaries. */
+export function wrapTorus(v: number): number {
+  const span = 2 * TORUS_EXTENT;
+  let w = v % span;
+  if (w > TORUS_EXTENT) w -= span;
+  if (w < -TORUS_EXTENT) w += span;
+  return w;
+}
+
+/** Shortest signed distance a→b along one torus axis. */
+export function torusDelta(from: number, to: number): number {
+  return wrapTorus(to - from);
+}
+
 export function tickMeaning(
   state: MeaningState,
   input: TickInput,
@@ -226,7 +245,7 @@ export function tickMeaning(
   state.servedFlash = Math.max(0, state.servedFlash - dt);
   state.messageT = Math.max(0, state.messageT - dt);
 
-  // --- movement (clamped to the unit disc of meaning) ---
+  // --- movement on the torus: cross a rim, re-enter on the far side ---
   state.vel.x += input.dx * PLAYER_ACCEL * dt;
   state.vel.y += input.dy * PLAYER_ACCEL * dt;
   const friction = Math.max(0, 1 - PLAYER_FRICTION * dt);
@@ -237,12 +256,15 @@ export function tickMeaning(
     state.vel.x = (state.vel.x / sp) * PLAYER_MAX_SPEED;
     state.vel.y = (state.vel.y / sp) * PLAYER_MAX_SPEED;
   }
-  state.player.x += state.vel.x * dt;
-  state.player.y += state.vel.y * dt;
-  const r = Math.hypot(state.player.x, state.player.y);
-  if (r > 1) {
-    state.player.x /= r;
-    state.player.y /= r;
+  const px = state.player.x;
+  const py = state.player.y;
+  state.player.x = wrapTorus(state.player.x + state.vel.x * dt);
+  state.player.y = wrapTorus(state.player.y + state.vel.y * dt);
+  if (
+    Math.abs(state.player.x - px) > TORUS_EXTENT ||
+    Math.abs(state.player.y - py) > TORUS_EXTENT
+  ) {
+    setMessage(state, "🌀 Spacetime loops — you crossed the rim.", 2.5);
   }
 
   // --- zone effects ---
@@ -283,7 +305,7 @@ export function tickMeaning(
     if (state.lawyers.length > 0) state.lawyers.pop();
   }
 
-  // --- stunt: burn heat + a star, GTA-style escape ---
+  // --- stunt: fold spacetime. Wormhole to the antipode, burn heat + a star ---
   if (input.stunt && state.stuntCooldown <= 0) {
     if (state.engineSpeed >= STUNT_MIN_SPEED_MPH || state.suit > 0) {
       state.suit = Math.max(0, state.suit - 1);
@@ -292,7 +314,13 @@ export function tickMeaning(
       state.stuntCount += 1;
       state.stuntCooldown = STUNT_COOLDOWN_SEC;
       if (state.lawyers.length > 0) state.lawyers.pop();
-      setMessage(state, "🛹 STUNT! You jumped the subpoena. Heat reduced.", 3);
+      state.player.x = wrapTorus(-state.player.x);
+      state.player.y = wrapTorus(-state.player.y);
+      setMessage(
+        state,
+        "🛹 WORMHOLE STUNT! Spacetime folded — antipode jump, heat reduced.",
+        3,
+      );
     } else {
       state.stuntCooldown = 1;
       setMessage(
@@ -303,15 +331,15 @@ export function tickMeaning(
     }
   }
 
-  // --- lawyers pursue ---
+  // --- lawyers pursue (taking the shortest path across the rim) ---
   for (let i = state.lawyers.length - 1; i >= 0; i--) {
     const lawyer = state.lawyers[i];
-    const dx = state.player.x - lawyer.pos.x;
-    const dy = state.player.y - lawyer.pos.y;
+    const dx = torusDelta(lawyer.pos.x, state.player.x);
+    const dy = torusDelta(lawyer.pos.y, state.player.y);
     const d = Math.hypot(dx, dy) || 1e-6;
     const speed = lawyer.speed * (0.7 + 0.3 * tempMul);
-    lawyer.pos.x += (dx / d) * speed * dt;
-    lawyer.pos.y += (dy / d) * speed * dt;
+    lawyer.pos.x = wrapTorus(lawyer.pos.x + (dx / d) * speed * dt);
+    lawyer.pos.y = wrapTorus(lawyer.pos.y + (dy / d) * speed * dt);
     if (d < LAWYER_CATCH_RADIUS) {
       state.lawyers.splice(i, 1);
       state.health = clamp(state.health - SERVED_HEALTH_DAMAGE, 0, 100);
@@ -344,10 +372,13 @@ export function tickMeaning(
 }
 
 function spawnLawyer(state: MeaningState): void {
-  // spawn at the disc edge opposite the player so there is room to run
-  const angle = Math.atan2(state.player.y, state.player.x) + Math.PI;
+  // spawn at the antipode — on a torus the farthest point from the player,
+  // so there is always room to run
   state.lawyers.push({
-    pos: { x: Math.cos(angle) * 0.95, y: Math.sin(angle) * 0.95 },
+    pos: {
+      x: wrapTorus(-state.player.x),
+      y: wrapTorus(-state.player.y),
+    },
     speed: LAWYER_BASE_SPEED,
   });
 }

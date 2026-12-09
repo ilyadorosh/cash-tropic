@@ -64,8 +64,9 @@ test("higher temperature accelerates heat gain", () => {
   assert.ok(hot.heat > cold.heat * 2);
 });
 
-test("stunt burns a star, cuts heat, and has a cooldown", () => {
+test("stunt folds spacetime: antipode jump, star burned, cooldown", () => {
   const state = createMeaningState();
+  state.player = { x: 0.6, y: 0.45 };
   state.suit = 2;
   state.heat = 0.8;
   state.engineSpeed = 80; // fast driving unlocks stunts
@@ -74,6 +75,12 @@ test("stunt burns a star, cuts heat, and has a cooldown", () => {
   assert.ok(state.heat <= 0.25);
   assert.equal(state.stuntCount, 1);
   assert.ok(state.stuntCooldown > 0);
+  // wormhole: the player lands at the antipode
+  assert.ok(
+    Math.abs(state.player.x - -0.6) < 1e-9 &&
+      Math.abs(state.player.y - -0.45) < 1e-9,
+    `expected antipode (-0.6,-0.45), got (${state.player.x},${state.player.y})`,
+  );
   // immediately stunting again is blocked by the cooldown
   tickMeaning(state, stunt, 1 / 60);
   assert.equal(state.suit, 1);
@@ -103,11 +110,15 @@ test("engine sync mirrors damage and speed but never heals", () => {
   assert.equal(state.health, 40, "engine sync must not heal");
 });
 
-test("player stays inside the unit disc of meaning", () => {
+test("meaning-space is a torus: crossing the rim wraps to the far side", () => {
   const state = createMeaningState();
-  tickSeconds(state, 5, { dx: 1, dy: 1, stunt: false });
-  const r = Math.hypot(state.player.x, state.player.y);
-  assert.ok(r <= 1.0001, `player escaped the disc (r=${r})`);
+  state.player = { x: 0.98, y: 0 };
+  tickSeconds(state, 1.5, { dx: 1, dy: 0, stunt: false });
+  assert.ok(
+    state.player.x < 0,
+    `expected wrap-around to negative x, got ${state.player.x}`,
+  );
+  assert.ok(Math.abs(state.player.x) <= 1 && Math.abs(state.player.y) <= 1);
 });
 
 test("progress round-trips through storage", () => {

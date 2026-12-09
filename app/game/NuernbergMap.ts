@@ -35,8 +35,9 @@ export interface Zone {
 
 // PLAYER SPAWN - Clear area, guaranteed no buildings
 export const PLAYER_SPAWN = {
-  // Nymphenbrunnen / Aufseßplatz in the mounted real-map district.
-  position: { x: 685, z: 415 },
+  // Nymphenbrunnen / Aufseßplatz in the mounted real-map district
+  // (compressed world coordinates — see WORLD_COMPRESSION in RealDistricts).
+  position: { x: 219, z: 133 },
   rotation: 0, // Facing north (negative Z)
   zone: "Südstadt",
 };
