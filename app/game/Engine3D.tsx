@@ -5240,6 +5240,17 @@ export default function GTAEngine3D() {
           gamma: Math.round(gamma * 1000) / 1000,
           relationship: missionSystemRef.current?.getMariaAffection() || 50,
         }));
+        // Bridge live driving stats to the Map of Meaning overlay
+        window.dispatchEvent(
+          new CustomEvent("meaningmap:stats", {
+            detail: {
+              health,
+              wanted: wantedLevel,
+              speed: speed * 100,
+              money,
+            },
+          }),
+        );
       }
 
       if (interiorRef.current?.isInside()) {
