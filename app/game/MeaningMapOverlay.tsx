@@ -2,11 +2,13 @@
 
 // MeaningMapOverlay.tsx — playable "Map of Meaning" layered over every engine.
 //
-// Toggle with N or the 🗺️ button. Steer with WASD/arrows, SPACE = stunt.
-// Lawsuit stars (⚖️) are the wanted level of meaning-space: enter the Matrix
-// District or DMCA Desert and legal heat builds; lawyers spawn and chase.
-// The temperature slider is wired to the real model config — hotter model,
-// faster heat. First visit to a zone asks the LLM for flavor text.
+// Toggle with N or the floating button. Steer with WASD/arrows, or simply
+// press-and-hold / touch-drag anywhere on the map — the token glides toward
+// your pointer. SPACE = stunt. While open, all game input is captured so the
+// city engine does not react to the same keys.
+//
+// Design language: Apple — frosted glass, SF-style type, hairline borders,
+// quiet translucency. One sheet, everything within thumb reach.
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAppConfig } from "@/app/store/config";
@@ -20,7 +22,6 @@ import {
   zoneAt,
   MEANING_ZONES,
   MAX_SUIT,
-  STUNT_COOLDOWN_SEC,
   LLM_LORE_SYSTEM_PROMPT,
   buildLoreContext,
   type MeaningState,
@@ -29,6 +30,9 @@ import {
 
 const LLM_ENDPOINT =
   process.env.NEXT_PUBLIC_LLM_ENDPOINT || "/api/characterThink";
+
+const FONT =
+  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI", sans-serif';
 
 async function fetchZoneLore(
   zoneName: string,
@@ -58,6 +62,11 @@ export default function MeaningMapOverlay() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<MeaningState | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
+  const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+  });
   const stuntQueuedRef = useRef(false);
   const loreInFlightRef = useRef<string | null>(null);
   const [, forceHud] = useState(0);
@@ -113,27 +122,74 @@ export default function MeaningMapOverlay() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Game loop: input, physics, canvas, HUD refresh.
+  // Game loop: input (keyboard + pointer steering), physics, canvas, HUD.
   useEffect(() => {
     if (!open) return;
     const state = stateRef.current;
     const canvas = canvasRef.current;
     if (!state || !canvas) return;
 
+    // Capture phase + stopPropagation: while the sheet is open these keys
+    // belong to meaning-space, not to the car in the city below.
+    const handled = new Set([
+      "arrowup",
+      "arrowdown",
+      "arrowleft",
+      "arrowright",
+      "w",
+      "a",
+      "s",
+      "d",
+      " ",
+    ]);
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       const k = e.key.toLowerCase();
-      if (k === " ") {
-        stuntQueuedRef.current = true;
-        e.preventDefault();
-      }
+      if (!handled.has(k)) return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (k === " ") stuntQueuedRef.current = true;
       keysRef.current.add(k);
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      keysRef.current.delete(e.key.toLowerCase());
+      const k = e.key.toLowerCase();
+      if (!handled.has(k)) return;
+      e.stopPropagation();
+      keysRef.current.delete(k);
     };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+
+    const toMeaningCoords = (clientX: number, clientY: number) => {
+      const rect = canvas.getBoundingClientRect();
+      const S = canvas.width;
+      const scale = (S / 2) * 0.94;
+      return {
+        x: ((clientX - rect.left) * (S / rect.width) - S / 2) / scale,
+        y: ((clientY - rect.top) * (S / rect.height) - S / 2) / scale,
+      };
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointerRef.current = {
+        ...toMeaningCoords(e.clientX, e.clientY),
+        active: true,
+      };
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!pointerRef.current.active) return;
+      pointerRef.current = {
+        ...toMeaningCoords(e.clientX, e.clientY),
+        active: true,
+      };
+    };
+    const onPointerUp = () => {
+      pointerRef.current.active = false;
+    };
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
 
     let raf = 0;
     let last = performance.now();
@@ -143,15 +199,23 @@ export default function MeaningMapOverlay() {
       const dt = (now - last) / 1000;
       last = now;
       const keys = keysRef.current;
-      const input: TickInput = {
-        dx:
-          (keys.has("arrowright") || keys.has("d") ? 1 : 0) -
-          (keys.has("arrowleft") || keys.has("a") ? 1 : 0),
-        dy:
-          (keys.has("arrowdown") || keys.has("s") ? 1 : 0) -
-          (keys.has("arrowup") || keys.has("w") ? 1 : 0),
-        stunt: stuntQueuedRef.current,
-      };
+      let dx =
+        (keys.has("arrowright") || keys.has("d") ? 1 : 0) -
+        (keys.has("arrowleft") || keys.has("a") ? 1 : 0);
+      let dy =
+        (keys.has("arrowdown") || keys.has("s") ? 1 : 0) -
+        (keys.has("arrowup") || keys.has("w") ? 1 : 0);
+      // Pointer steering: glide toward wherever the finger/cursor presses.
+      if (pointerRef.current.active) {
+        const tx = pointerRef.current.x - state.player.x;
+        const ty = pointerRef.current.y - state.player.y;
+        const d = Math.hypot(tx, ty);
+        if (d > 0.02) {
+          dx += tx / d;
+          dy += ty / d;
+        }
+      }
+      const input: TickInput = { dx, dy, stunt: stuntQueuedRef.current };
       stuntQueuedRef.current = false;
       tickMeaning(state, input, dt);
 
@@ -170,7 +234,7 @@ export default function MeaningMapOverlay() {
       }
 
       draw(canvas, state);
-      if (++hudFrame % 15 === 0) forceHud((n) => n + 1);
+      if (++hudFrame % 12 === 0) forceHud((n) => n + 1);
       if (now - lastSave > 5000) {
         lastSave = now;
         saveMeaningProgress(state, window.localStorage);
@@ -180,8 +244,14 @@ export default function MeaningMapOverlay() {
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerUp);
+      keysRef.current.clear();
+      pointerRef.current.active = false;
       saveMeaningProgress(state, window.localStorage);
     };
   }, [open]);
@@ -203,7 +273,7 @@ export default function MeaningMapOverlay() {
 
   return (
     <>
-      {/* Floating toggle — bottom right, clear of the 3D HUD */}
+      {/* Floating toggle — frosted pill, bottom right */}
       <button
         onClick={() => setOpen((v) => !v)}
         title="Map of Meaning (N)"
@@ -212,18 +282,26 @@ export default function MeaningMapOverlay() {
           bottom: "max(16px, env(safe-area-inset-bottom))",
           right: 16,
           zIndex: 40,
-          width: 56,
-          height: 56,
-          borderRadius: 28,
-          border: "2px solid rgba(0,255,65,0.6)",
-          background: "rgba(0,0,0,0.7)",
-          color: "#fff",
-          fontSize: 26,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "10px 18px",
+          borderRadius: 999,
+          border: "0.5px solid rgba(255,255,255,0.22)",
+          background: "rgba(28,28,30,0.72)",
+          backdropFilter: "blur(20px) saturate(180%)",
+          WebkitBackdropFilter: "blur(20px) saturate(180%)",
+          color: "#f5f5f7",
+          fontFamily: FONT,
+          fontSize: 15,
+          fontWeight: 500,
+          letterSpacing: "-0.01em",
           cursor: "pointer",
+          boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
           touchAction: "manipulation",
         }}
       >
-        🗺️
+        <span style={{ fontSize: 17 }}>🗺️</span> Meaning
       </button>
 
       {open && state && (
@@ -232,125 +310,252 @@ export default function MeaningMapOverlay() {
             position: "absolute",
             inset: 0,
             zIndex: 35,
-            background: "rgba(2,6,10,0.92)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: 16,
-            flexWrap: "wrap",
+            background: "rgba(0,0,0,0.45)",
+            backdropFilter: "blur(8px)",
+            WebkitBackdropFilter: "blur(8px)",
+            padding: 16,
+            boxSizing: "border-box",
           }}
         >
-          <canvas
-            ref={canvasRef}
-            width={640}
-            height={640}
-            style={{
-              width: "min(80vh, 92vw)",
-              height: "min(80vh, 92vw)",
-              border: "2px solid rgba(0,255,65,0.45)",
-              borderRadius: "50%",
-              background: "#04140a",
-            }}
-          />
-
+          {/* Sheet */}
           <div
             style={{
-              width: 300,
-              fontFamily: "monospace",
-              color: "#dff7ff",
-              textShadow: "1px 1px 0 #000",
+              display: "flex",
+              gap: 24,
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "center",
+              maxWidth: "min(96vw, 980px)",
+              maxHeight: "94vh",
+              overflowY: "auto",
+              padding: "24px 28px",
+              borderRadius: 28,
+              background: "rgba(28,28,30,0.78)",
+              backdropFilter: "blur(40px) saturate(180%)",
+              WebkitBackdropFilter: "blur(40px) saturate(180%)",
+              border: "0.5px solid rgba(255,255,255,0.18)",
+              boxShadow: "0 24px 80px rgba(0,0,0,0.5)",
+              fontFamily: FONT,
+              color: "#f5f5f7",
             }}
           >
-            <div
-              style={{
-                fontSize: 15,
-                letterSpacing: 2,
-                color: "#00ff41",
-                marginBottom: 6,
-              }}
-            >
-              MAP OF MEANING
-            </div>
-
-            {/* Lawsuit stars — the wanted level of meaning-space */}
-            <div style={{ fontSize: 26, color: "#ffd54f" }}>
-              {Array(MAX_SUIT)
-                .fill(0)
-                .map((_, i) => (
-                  <span key={i} style={{ opacity: i < state.suit ? 1 : 0.2 }}>
-                    ⚖️
-                  </span>
-                ))}
-            </div>
-
-            <Meter label="HEALTH" value={state.health} color="#e53935" />
-            <Meter label="REP" value={state.reputation} color="#8e24aa" />
-            <Meter label="HEAT" value={state.heat * 100} color="#ffb300" />
-
-            <div style={{ marginTop: 10, fontSize: 12 }}>
-              🌡️ TEMPERATURE{" "}
-              <b style={{ color: "#7de7ff" }}>{state.temperature.toFixed(1)}</b>
-              <input
-                type="range"
-                min={0}
-                max={2}
-                step={0.1}
-                value={state.temperature}
-                onChange={onTemperatureSlider}
-                style={{ width: "100%", accentColor: "#00ff41" }}
+            <div style={{ position: "relative" }}>
+              <canvas
+                ref={canvasRef}
+                width={640}
+                height={640}
+                style={{
+                  width: "min(62vh, 88vw, 480px)",
+                  height: "min(62vh, 88vw, 480px)",
+                  borderRadius: "50%",
+                  background: "#0b0b0d",
+                  cursor: "pointer",
+                  touchAction: "none",
+                  boxShadow: "inset 0 0 0 0.5px rgba(255,255,255,0.15)",
+                }}
               />
-              <div style={{ opacity: 0.75 }}>
-                hotter model = faster legal heat
+              {/* iOS-style home hint */}
+              <div
+                style={{
+                  position: "absolute",
+                  bottom: 10,
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  fontSize: 11,
+                  color: "rgba(245,245,247,0.45)",
+                  letterSpacing: "0.02em",
+                  pointerEvents: "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                hold to glide
               </div>
             </div>
 
-            <div style={{ marginTop: 10, fontSize: 12, lineHeight: 1.7 }}>
-              <div>zone: {currentZone ? currentZone.name : "the void"}</div>
-              <div>
-                stunts: {state.stuntCount}{" "}
-                {state.stuntCooldown > 0 &&
-                  `(ready in ${state.stuntCooldown.toFixed(0)}s / ${STUNT_COOLDOWN_SEC}s)`}
-              </div>
-              <div>money: ${Math.floor(state.money)}</div>
-            </div>
-
-            {state.messageT > 0 && (
+            <div style={{ width: 264, minWidth: 240 }}>
               <div
                 style={{
-                  marginTop: 10,
-                  padding: "8px 10px",
-                  border: "1px solid rgba(255,213,79,0.5)",
-                  borderRadius: 6,
-                  background: "rgba(30,20,0,0.7)",
-                  color: "#ffe082",
+                  fontSize: 22,
+                  fontWeight: 700,
+                  letterSpacing: "-0.02em",
+                }}
+              >
+                Map of Meaning
+              </div>
+              <div
+                style={{
+                  fontSize: 13,
+                  color: "rgba(245,245,247,0.55)",
+                  marginTop: 2,
+                  marginBottom: 14,
+                }}
+              >
+                {currentZone ? currentZone.name : "Drifting in the void"}
+              </div>
+
+              {/* Lawsuit stars — the wanted level of meaning-space */}
+              <div
+                style={{
+                  display: "flex",
+                  gap: 6,
+                  marginBottom: 14,
+                }}
+              >
+                {Array(MAX_SUIT)
+                  .fill(0)
+                  .map((_, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        flex: 1,
+                        height: 26,
+                        borderRadius: 8,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 14,
+                        background:
+                          i < state.suit
+                            ? "rgba(255,159,10,0.25)"
+                            : "rgba(255,255,255,0.06)",
+                        border:
+                          i < state.suit
+                            ? "0.5px solid rgba(255,159,10,0.6)"
+                            : "0.5px solid rgba(255,255,255,0.08)",
+                        filter:
+                          i < state.suit ? "none" : "grayscale(1) opacity(0.4)",
+                        transition: "all 0.3s",
+                      }}
+                    >
+                      ⚖️
+                    </div>
+                  ))}
+              </div>
+
+              <Meter label="Health" value={state.health} tint="#ff453a" />
+              <Meter
+                label="Reputation"
+                value={state.reputation}
+                tint="#bf5af2"
+              />
+              <Meter
+                label="Legal heat"
+                value={state.heat * 100}
+                tint="#ffd60a"
+              />
+
+              {/* Temperature — wired to the real model config */}
+              <div style={{ marginTop: 16 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: 13,
+                    marginBottom: 6,
+                  }}
+                >
+                  <span style={{ color: "rgba(245,245,247,0.7)" }}>
+                    Temperature
+                  </span>
+                  <span style={{ fontWeight: 600, color: "#64d2ff" }}>
+                    {state.temperature.toFixed(1)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  value={state.temperature}
+                  onChange={onTemperatureSlider}
+                  aria-label="Model temperature"
+                  style={{
+                    width: "100%",
+                    accentColor: "#0a84ff",
+                    height: 24,
+                  }}
+                />
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: "rgba(245,245,247,0.4)",
+                    marginTop: 2,
+                  }}
+                >
+                  Hotter model, faster legal heat.
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  marginTop: 16,
                   fontSize: 12,
                 }}
               >
-                {state.message}
+                <Chip label={`🛹 ${state.stuntCount} stunts`} />
+                <Chip label={`$${Math.floor(state.money)}`} />
+                <Chip
+                  label={
+                    state.stuntCooldown > 0
+                      ? `stunt in ${state.stuntCooldown.toFixed(0)}s`
+                      : state.engineSpeed >= 40
+                        ? "stunt ready"
+                        : `${Math.floor(state.engineSpeed)}/40 mph`
+                  }
+                />
               </div>
-            )}
 
-            {lore && (
+              {state.messageT > 0 && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: "10px 14px",
+                    borderRadius: 14,
+                    background: "rgba(255,214,10,0.1)",
+                    border: "0.5px solid rgba(255,214,10,0.3)",
+                    color: "#ffd60a",
+                    fontSize: 13,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {state.message}
+                </div>
+              )}
+
+              {lore && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: "10px 14px",
+                    borderRadius: 14,
+                    background: "rgba(255,255,255,0.05)",
+                    border: "0.5px solid rgba(255,255,255,0.1)",
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    color: "rgba(245,245,247,0.8)",
+                  }}
+                >
+                  <span style={{ fontWeight: 600 }}>{lore.zone}. </span>
+                  {lore.text}
+                </div>
+              )}
+
               <div
                 style={{
-                  marginTop: 10,
-                  padding: "8px 10px",
-                  borderLeft: "4px solid #00ff41",
-                  background: "rgba(0,20,8,0.8)",
-                  fontSize: 12,
-                  fontStyle: "italic",
+                  marginTop: 16,
+                  fontSize: 11,
+                  color: "rgba(245,245,247,0.35)",
+                  lineHeight: 1.6,
                 }}
               >
-                <b style={{ fontStyle: "normal", color: "#00ff41" }}>
-                  {lore.zone}:
-                </b>{" "}
-                {lore.text}
+                WASD · arrows · or hold the map to glide. Space to stunt. N or
+                Esc to close.
               </div>
-            )}
-
-            <div style={{ marginTop: 12, fontSize: 11, opacity: 0.7 }}>
-              WASD/arrows move · SPACE stunt · N/ESC close · drive 40+ MPH in
-              the city to unlock stunts
             </div>
           </div>
 
@@ -363,14 +568,27 @@ export default function MeaningMapOverlay() {
                 alignItems: "center",
                 justifyContent: "center",
                 pointerEvents: "none",
-                color: "#ff5252",
-                fontFamily: "Impact, sans-serif",
-                fontSize: "min(14vw, 96px)",
-                textShadow: "0 0 24px #000",
-                opacity: Math.min(1, state.servedFlash),
               }}
             >
-              SERVED!
+              <div
+                style={{
+                  padding: "18px 44px",
+                  borderRadius: 24,
+                  background: "rgba(28,28,30,0.85)",
+                  backdropFilter: "blur(30px)",
+                  WebkitBackdropFilter: "blur(30px)",
+                  border: "0.5px solid rgba(255,69,58,0.5)",
+                  color: "#ff453a",
+                  fontFamily: FONT,
+                  fontWeight: 700,
+                  fontSize: "min(10vw, 56px)",
+                  letterSpacing: "-0.02em",
+                  opacity: Math.min(1, state.servedFlash),
+                  boxShadow: "0 24px 80px rgba(0,0,0,0.6)",
+                }}
+              >
+                Served.
+              </div>
             </div>
           )}
         </div>
@@ -379,34 +597,61 @@ export default function MeaningMapOverlay() {
   );
 }
 
+function Chip({ label }: { label: string }) {
+  return (
+    <span
+      style={{
+        padding: "5px 10px",
+        borderRadius: 999,
+        background: "rgba(255,255,255,0.07)",
+        border: "0.5px solid rgba(255,255,255,0.12)",
+        color: "rgba(245,245,247,0.75)",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {label}
+    </span>
+  );
+}
+
 function Meter({
   label,
   value,
-  color,
+  tint,
 }: {
   label: string;
   value: number;
-  color: string;
+  tint: string;
 }) {
+  const pct = Math.max(0, Math.min(100, value));
   return (
-    <div style={{ marginTop: 6 }}>
-      <div style={{ fontSize: 10, letterSpacing: 1, opacity: 0.8 }}>
-        {label}
+    <div style={{ marginTop: 10 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          fontSize: 13,
+          marginBottom: 5,
+        }}
+      >
+        <span style={{ color: "rgba(245,245,247,0.7)" }}>{label}</span>
+        <span style={{ fontWeight: 600, color: tint }}>{Math.round(pct)}</span>
       </div>
       <div
         style={{
-          height: 10,
-          background: "#111",
-          border: "1px solid #444",
+          height: 5,
           borderRadius: 3,
+          background: "rgba(255,255,255,0.1)",
+          overflow: "hidden",
         }}
       >
         <div
           style={{
-            width: `${Math.max(0, Math.min(100, value))}%`,
+            width: `${pct}%`,
             height: "100%",
-            background: color,
-            transition: "width 0.2s",
+            borderRadius: 3,
+            background: tint,
+            transition: "width 0.25s ease-out",
           }}
         />
       </div>
@@ -435,27 +680,31 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
 
   ctx.clearRect(0, 0, S, S);
 
-  // disc + axes
-  ctx.strokeStyle = "rgba(255,255,255,0.25)";
-  ctx.lineWidth = 2;
+  // disc + hairline axes
+  ctx.strokeStyle = "rgba(255,255,255,0.18)";
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.arc(C, C, scale, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
   ctx.beginPath();
   ctx.moveTo(C - scale, C);
   ctx.lineTo(C + scale, C);
   ctx.moveTo(C, C - scale);
   ctx.lineTo(C, C + scale);
   ctx.stroke();
-  ctx.fillStyle = "rgba(255,255,255,0.6)";
-  ctx.font = "13px monospace";
-  ctx.fillText("CHAOS →", C + scale - 70, C - 8);
-  ctx.fillText("← ORDER", C - scale + 8, C - 8);
-  ctx.fillText("TRANSCENDENT", C + 6, C - scale + 16);
-  ctx.fillText("MUNDANE", C + 6, C + scale - 8);
 
-  // zones
+  // axis labels — quiet gray, SF-ish
+  ctx.fillStyle = "rgba(245,245,247,0.4)";
+  ctx.font = `500 13px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.fillText("Chaos", C + scale - 34, C - 10);
+  ctx.fillText("Order", C - scale + 34, C - 10);
+  ctx.fillText("Transcendent", C, C - scale + 20);
+  ctx.fillText("Mundane", C, C + scale - 12);
+  ctx.textAlign = "left";
+
+  // zones — translucent fills, tint-matched strokes, dark-friendly labels
   for (const zone of MEANING_ZONES) {
     ctx.beginPath();
     ctx.arc(
@@ -465,34 +714,45 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
       0,
       Math.PI * 2,
     );
-    ctx.fillStyle = zone.color + "33";
+    ctx.fillStyle = zone.color + "26";
     ctx.fill();
-    ctx.strokeStyle = zone.color;
+    ctx.strokeStyle = zone.color + "99";
+    ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = zone.color;
-    ctx.font = "bold 12px monospace";
+    ctx.fillStyle = "rgba(245,245,247,0.75)";
+    ctx.font = `600 13px ${FONT}`;
     ctx.textAlign = "center";
     ctx.fillText(zone.name, px(zone.center.x), py(zone.center.y));
     ctx.textAlign = "left";
   }
 
   // pickups: original ideas
-  ctx.font = "16px serif";
+  ctx.font = "17px serif";
   for (const pickup of state.pickups) {
     ctx.fillText("💡", px(pickup.pos.x) - 8, py(pickup.pos.y) + 6);
   }
 
   // lawyers
+  ctx.font = "21px serif";
   for (const lawyer of state.lawyers) {
-    ctx.font = "20px serif";
     ctx.fillText("🕴️", px(lawyer.pos.x) - 10, py(lawyer.pos.y) + 7);
   }
 
-  // player
+  // player — soft glowing dot
+  const gx = px(state.player.x);
+  const gy = py(state.player.y);
+  const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, 18);
+  grad.addColorStop(0, "rgba(10,132,255,0.55)");
+  grad.addColorStop(1, "rgba(10,132,255,0)");
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(px(state.player.x), py(state.player.y), 8, 0, Math.PI * 2);
-  ctx.fillStyle = "#ffd54f";
+  ctx.arc(gx, gy, 18, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "#000";
+  ctx.beginPath();
+  ctx.arc(gx, gy, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#0a84ff";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.lineWidth = 2;
   ctx.stroke();
 }
