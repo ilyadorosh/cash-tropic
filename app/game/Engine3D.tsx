@@ -1127,10 +1127,14 @@ export default function GTAEngine3D() {
     // GTA-style clock: in-game day/time + weather, top right
     const clockEl = document.createElement("div");
     clockEl.style.cssText =
-      "position:fixed;top:12px;right:14px;z-index:40;font:600 15px/1.4 monospace;" +
-      "color:#eaf6ff;background:rgba(6,9,18,.62);border:1px solid rgba(70,224,255,.25);" +
-      "border-radius:8px;padding:6px 12px;letter-spacing:.08em;pointer-events:none";
-    clockEl.textContent = "TAG 1 · 08:24 ☀️";
+      "position:fixed;top:14px;right:14px;z-index:40;" +
+      'font:500 13px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;' +
+      "color:rgba(245,245,247,.85);background:rgba(28,28,30,.72);" +
+      "-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);" +
+      "border:0.5px solid rgba(255,255,255,.18);border-radius:999px;" +
+      "padding:7px 14px;letter-spacing:-0.01em;pointer-events:none;" +
+      "box-shadow:0 8px 24px rgba(0,0,0,.35)";
+    clockEl.textContent = "Day 1 · 08:24 · Clear";
     document.body.appendChild(clockEl);
     let lastClockTick = -1;
     let labelsDone = false;
@@ -1197,8 +1201,8 @@ export default function GTAEngine3D() {
         const hh = String(Math.floor(hours)).padStart(2, "0");
         const mm = String(Math.floor((hours % 1) * 60)).padStart(2, "0");
         const snapshot = makeGameModelSnapshot();
-        const icon = weatherIcon(currentWeather, t).toUpperCase();
-        clockEl.textContent = `TAG ${day} · ${hh}:${mm} · ${icon} · T ${snapshot.temperature.toFixed(1)}`;
+        const icon = weatherIcon(currentWeather, t);
+        clockEl.textContent = `Day ${day} · ${hh}:${mm} · ${icon} · T ${snapshot.temperature.toFixed(1)}`;
       }
       syncModelWeather();
       if (raining) {
@@ -5337,18 +5341,44 @@ export default function GTAEngine3D() {
             position: "absolute",
             top: 20,
             left: 20,
-            fontFamily: "Impact, sans-serif",
-            color: "white",
-            textShadow: "2px 2px 0 #000",
+            fontFamily:
+              '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
+            color: "#f5f5f7",
+            textShadow: "0 1px 2px rgba(0,0,0,0.4)",
             pointerEvents: "none",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ fontSize: "40px", color: "#4caf50" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
+              padding: "10px 16px",
+              borderRadius: 16,
+              background: "rgba(28,28,30,0.72)",
+              backdropFilter: "blur(20px) saturate(180%)",
+              WebkitBackdropFilter: "blur(20px) saturate(180%)",
+              border: "0.5px solid rgba(255,255,255,0.18)",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+            }}
+          >
+            <span
+              style={{
+                fontSize: "28px",
+                fontWeight: 700,
+                letterSpacing: "-0.02em",
+                color: "#30d158",
+              }}
+            >
               ${stats.money}
             </span>
-            <span style={{ fontSize: "24px" }}>
-              {stats.speed} <span style={{ fontSize: "14px" }}>MPH</span>
+            <span style={{ fontSize: "20px", fontWeight: 600 }}>
+              {stats.speed}{" "}
+              <span
+                style={{ fontSize: "12px", color: "rgba(245,245,247,0.5)" }}
+              >
+                mph
+              </span>
             </span>
             {stats.gamma > 1.02 && (
               <span
@@ -5365,16 +5395,24 @@ export default function GTAEngine3D() {
           </div>
 
           {/* Wanted Stars */}
-          <div style={{ fontSize: "24px", color: "#ffeb3b" }}>
+          <div
+            style={{
+              fontSize: "18px",
+              color: "#ffd60a",
+              marginTop: "8px",
+              letterSpacing: "4px",
+            }}
+          >
             {Array(5)
               .fill(0)
               .map((_, i) => (
                 <span
                   key={i}
                   style={{
-                    opacity: i < stats.wanted ? 1 : 0.2,
+                    opacity: i < stats.wanted ? 1 : 0.18,
                     filter:
-                      i < stats.wanted ? "drop-shadow(0 0 5px gold)" : "none",
+                      i < stats.wanted ? "drop-shadow(0 0 6px gold)" : "none",
+                    transition: "opacity 0.3s",
                   }}
                 >
                   ★
@@ -5385,50 +5423,55 @@ export default function GTAEngine3D() {
           {/* Health Bar */}
           <div
             style={{
-              width: "250px",
-              height: "20px",
-              background: "#222",
-              border: "2px solid #fff",
-              marginTop: "5px",
-              transform: "skewX(-20deg)",
+              width: "200px",
+              height: "6px",
+              background: "rgba(255,255,255,0.12)",
+              borderRadius: "3px",
+              marginTop: "10px",
+              overflow: "hidden",
             }}
           >
             <div
               style={{
                 width: `${Math.max(0, stats.health)}%`,
                 height: "100%",
-                background: stats.health < 30 ? "#ff3333" : "#d32f2f",
-                transition: "width 0.2s",
+                borderRadius: "3px",
+                background: stats.health < 30 ? "#ff453a" : "#ff9f0a",
+                transition: "width 0.25s ease-out",
               }}
             />
           </div>
 
           <div
             style={{
-              marginTop: "8px",
-              width: "250px",
+              marginTop: "10px",
+              width: "230px",
               boxSizing: "border-box",
-              background: "rgba(4, 10, 18, 0.66)",
-              border: "1px solid rgba(70, 224, 255, 0.35)",
-              borderRadius: "6px",
-              padding: "7px 9px",
-              fontFamily: "monospace",
+              background: "rgba(28,28,30,0.72)",
+              backdropFilter: "blur(20px) saturate(180%)",
+              WebkitBackdropFilter: "blur(20px) saturate(180%)",
+              border: "0.5px solid rgba(255,255,255,0.18)",
+              borderRadius: "16px",
+              padding: "10px 14px",
               textShadow: "none",
-              color: "#dff7ff",
+              color: "#f5f5f7",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
             }}
           >
             <div
               style={{
-                fontSize: "10px",
-                color: "#7de7ff",
-                letterSpacing: "1px",
+                fontSize: "11px",
+                color: "rgba(245,245,247,0.5)",
+                letterSpacing: "0.02em",
               }}
             >
-              ACTIVE MODEL
+              Active model
             </div>
             <div
               style={{
-                fontSize: "13px",
+                fontSize: "14px",
+                fontWeight: 600,
+                letterSpacing: "-0.01em",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -5437,9 +5480,8 @@ export default function GTAEngine3D() {
             >
               {modelHud.providerName} / {compactModelName(modelHud.model)}
             </div>
-            <div style={{ fontSize: "12px", color: "#b6c8d4" }}>
-              TEMP {modelHud.temperature.toFixed(1)} / WEATHER{" "}
-              {modelHud.weather.toUpperCase()}
+            <div style={{ fontSize: "12px", color: "rgba(245,245,247,0.55)" }}>
+              Temp {modelHud.temperature.toFixed(1)} · {modelHud.weather}
             </div>
           </div>
 
@@ -5458,7 +5500,8 @@ export default function GTAEngine3D() {
             title="Karte öffnen (M)"
             style={{
               marginTop: "20px",
-              border: "2px solid white",
+              border: "0.5px solid rgba(255,255,255,0.25)",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
               borderRadius: "50%",
               overflow: "hidden",
               width: "200px",

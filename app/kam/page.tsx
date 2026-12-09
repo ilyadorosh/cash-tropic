@@ -6,26 +6,19 @@
    tori dissolve and the energy drift meter climbs. That one click is the
    whole argument for Hamiltonian / energy-conserving neural nets. */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { Fraunces, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import styles from "./kam.module.scss";
 
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--fraunces",
-});
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--plex-mono",
-});
-const plexSans = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--plex-sans",
-});
+// System font stacks keep the build hermetic — next/font/google fetches at
+// build time and a failed fetch crashes the whole deployment.
+const fontVars = {
+  "--fraunces": 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+  "--plex-mono":
+    'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
+  "--plex-sans":
+    '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif',
+} as CSSProperties;
 
 type Integrator = "symplectic" | "naive";
 
@@ -792,10 +785,7 @@ export default function KamPage() {
   };
 
   return (
-    <div
-      ref={rootRef}
-      className={`${styles.root} ${fraunces.variable} ${plexMono.variable} ${plexSans.variable}`}
-    >
+    <div ref={rootRef} className={styles.root} style={fontVars}>
       <div ref={stageRef} className={styles.stage}>
         <canvas ref={cvRef} className={styles.scope} />
       </div>

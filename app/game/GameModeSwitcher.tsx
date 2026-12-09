@@ -8,9 +8,9 @@ interface GameModeSwitcherProps {
 }
 
 const modes: Array<{ id: GameMode; label: string }> = [
-  { id: "3d", label: "3D CITY" },
+  { id: "3d", label: "3D City" },
   { id: "2d", label: "2D" },
-  { id: "kaivos", label: "KAIVOS 4D" },
+  { id: "kaivos", label: "Kaivos 4D" },
 ];
 
 export default function GameModeSwitcher({
@@ -26,12 +26,14 @@ export default function GameModeSwitcher({
         left: 14,
         zIndex: 100,
         display: "flex",
-        gap: 5,
-        padding: 5,
-        border: "1px solid rgba(118,185,0,.4)",
-        borderRadius: 9,
-        background: "rgba(5,9,16,.88)",
-        boxShadow: "0 6px 24px rgba(0,0,0,.35)",
+        gap: 2,
+        padding: 3,
+        border: "0.5px solid rgba(255,255,255,0.18)",
+        borderRadius: 999,
+        background: "rgba(28,28,30,0.72)",
+        backdropFilter: "blur(20px) saturate(180%)",
+        WebkitBackdropFilter: "blur(20px) saturate(180%)",
+        boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
       }}
     >
       {modes.map((item) => {
@@ -44,13 +46,14 @@ export default function GameModeSwitcher({
             onClick={() => onChange(item.id)}
             style={{
               border: 0,
-              borderRadius: 6,
-              padding: "8px 11px",
-              background: active ? "#76b900" : "transparent",
-              color: active ? "#fff" : "#b9d889",
-              font: "700 11px ui-monospace, SFMono-Regular, Menlo, monospace",
-              letterSpacing: ".04em",
+              borderRadius: 999,
+              padding: "7px 14px",
+              background: active ? "rgba(255,255,255,0.92)" : "transparent",
+              color: active ? "#1c1c1e" : "rgba(245,245,247,0.7)",
+              font: `500 13px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif`,
+              letterSpacing: "-0.01em",
               cursor: "pointer",
+              transition: "background 0.2s, color 0.2s",
             }}
           >
             {item.label}
