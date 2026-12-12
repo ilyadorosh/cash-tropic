@@ -7,11 +7,9 @@
 // your pointer. SPACE = stunt. While open, all game input is captured so the
 // city engine does not react to the same keys.
 //
-// Design language: Apple — frosted glass, SF-style type, hairline borders,
-// quiet translucency. One sheet, everything within thumb reach.
-
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAppConfig } from "@/app/store/config";
+import styles from "./MeaningMapOverlay.module.scss";
 import {
   createMeaningState,
   loadMeaningProgress,
@@ -319,131 +317,104 @@ export default function MeaningMapOverlay() {
 
   return (
     <>
-      {/* Floating toggle — frosted pill, bottom right */}
-      <button
-        onClick={() => setOpen((v) => !v)}
-        title="Map of Meaning (N)"
-        style={{
-          position: "absolute",
-          bottom: mobile
-            ? "max(286px, env(safe-area-inset-bottom))"
-            : "max(16px, env(safe-area-inset-bottom))",
-          right: 16,
-          zIndex: open ? 5001 : 40,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "10px 18px",
-          borderRadius: 999,
-          border: "0.5px solid rgba(255,255,255,0.22)",
-          background: "rgba(28,28,30,0.72)",
-          backdropFilter: "blur(20px) saturate(180%)",
-          WebkitBackdropFilter: "blur(20px) saturate(180%)",
-          color: "#f5f5f7",
-          fontFamily: FONT,
-          fontSize: 15,
-          fontWeight: 500,
-          letterSpacing: "-0.01em",
-          cursor: "pointer",
-          boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
-          touchAction: "manipulation",
-        }}
-      >
-        <span style={{ fontSize: 17 }}>🗺️</span> Meaning
-      </button>
-
-      {open && state && (
-        <div
+      {!open && (
+        <button
+          onClick={() => setOpen((v) => !v)}
+          title="Map of Meaning (N)"
           style={{
             position: "absolute",
-            inset: 0,
-            zIndex: 5000,
+            bottom: mobile
+              ? "max(286px, env(safe-area-inset-bottom))"
+              : "max(16px, env(safe-area-inset-bottom))",
+            right: 16,
+            zIndex: 40,
             display: "flex",
             alignItems: "center",
-            justifyContent: "center",
-            background: "rgba(0,0,0,0.45)",
-            backdropFilter: "blur(8px)",
-            WebkitBackdropFilter: "blur(8px)",
-            padding: 16,
-            boxSizing: "border-box",
+            gap: 8,
+            padding: "10px 18px",
+            borderRadius: 999,
+            border: "0.5px solid rgba(255,255,255,0.22)",
+            background: "rgba(28,28,30,0.72)",
+            backdropFilter: "blur(20px) saturate(180%)",
+            WebkitBackdropFilter: "blur(20px) saturate(180%)",
+            color: "#f5f5f7",
+            fontFamily: FONT,
+            fontSize: 15,
+            fontWeight: 500,
+            letterSpacing: "-0.01em",
+            cursor: "pointer",
+            boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+            touchAction: "manipulation",
           }}
         >
-          {/* Sheet */}
-          <div
-            style={{
-              display: "flex",
-              gap: 24,
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "center",
-              maxWidth: "min(96vw, 980px)",
-              maxHeight: "94vh",
-              overflowY: "auto",
-              padding: "24px 28px",
-              borderRadius: 28,
-              background: "rgba(28,28,30,0.78)",
-              backdropFilter: "blur(40px) saturate(180%)",
-              WebkitBackdropFilter: "blur(40px) saturate(180%)",
-              border: "0.5px solid rgba(255,255,255,0.18)",
-              boxShadow: "0 24px 80px rgba(0,0,0,0.5)",
-              fontFamily: FONT,
-              color: "#f5f5f7",
-            }}
-          >
-            <div style={{ position: "relative" }}>
+          <span style={{ fontSize: 17 }}>🗺️</span> Meaning
+        </button>
+      )}
+
+      {open && state && (
+        <div className={styles.backdrop}>
+          <div className={styles.sheet} style={{ fontFamily: FONT }}>
+            <div className={styles.playArea}>
+              <div className={styles.header}>
+                <div>
+                  <div className={styles.title}>Map of Meaning</div>
+                  <div className={styles.subtitle}>
+                    {currentZone ? currentZone.name : "Between places"}
+                  </div>
+                </div>
+                <button className={styles.close} onClick={() => setOpen(false)}>
+                  Back to game
+                </button>
+              </div>
               <canvas
                 ref={canvasRef}
                 width={640}
                 height={640}
-                style={{
-                  width: "min(62vh, 88vw, 480px)",
-                  height: "min(62vh, 88vw, 480px)",
-                  borderRadius: 32,
-                  background: "#0b0b0d",
-                  cursor: "pointer",
-                  touchAction: "none",
-                  boxShadow: "inset 0 0 0 0.5px rgba(255,255,255,0.15)",
-                }}
+                className={styles.map}
+                aria-label="Meaning map. Hold or drag to move; use arrow keys or WASD on a keyboard."
               />
-              {/* iOS-style home hint */}
-              <div
-                style={{
-                  position: "absolute",
-                  bottom: 10,
-                  left: "50%",
-                  transform: "translateX(-50%)",
-                  fontSize: 11,
-                  color: "rgba(245,245,247,0.45)",
-                  letterSpacing: "0.02em",
-                  pointerEvents: "none",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                hold to glide
+              <p className={styles.hint}>
+                Hold or drag to travel · Reach a place to enter
+              </p>
+              <div className={styles.actions}>
+                <button
+                  className={styles.action}
+                  onClick={() => {
+                    enterQueuedRef.current = true;
+                  }}
+                  disabled={!currentPlace || state.entryCooldown > 0}
+                >
+                  {currentPlace ? `Enter ${currentPlace.city}` : "Find a place"}
+                </button>
+                <button
+                  className={styles.action}
+                  onClick={() => {
+                    stuntQueuedRef.current = true;
+                  }}
+                  disabled={state.stuntCooldown > 0}
+                >
+                  {state.stuntCooldown > 0
+                    ? `Stunt ${Math.ceil(state.stuntCooldown)}s`
+                    : "Stunt"}
+                </button>
+                <button
+                  className={styles.action}
+                  onClick={() => {
+                    buildQueuedRef.current = true;
+                  }}
+                  disabled={state.buildCooldown > 0}
+                >
+                  Totem $100
+                </button>
               </div>
+              {state.messageT > 0 && (
+                <div role="status" className={styles.hint}>
+                  {state.message}
+                </div>
+              )}
             </div>
 
-            <div style={{ width: 264, minWidth: 240 }}>
-              <div
-                style={{
-                  fontSize: 22,
-                  fontWeight: 700,
-                  letterSpacing: "-0.02em",
-                }}
-              >
-                Map of Meaning
-              </div>
-              <div
-                style={{
-                  fontSize: 13,
-                  color: "rgba(245,245,247,0.55)",
-                  marginTop: 2,
-                  marginBottom: 14,
-                }}
-              >
-                {currentZone ? currentZone.name : "Drifting in the void"}
-              </div>
-
+            <div className={styles.panel}>
               {/* Lawsuit stars — the wanted level of meaning-space */}
               <div
                 style={{
@@ -520,11 +491,6 @@ export default function MeaningMapOverlay() {
                   value={state.temperature}
                   onChange={onTemperatureSlider}
                   aria-label="Model temperature"
-                  style={{
-                    width: "100%",
-                    accentColor: "#0a84ff",
-                    height: 24,
-                  }}
                 />
                 <div
                   style={{
@@ -535,91 +501,6 @@ export default function MeaningMapOverlay() {
                 >
                   Hotter model, faster legal heat.
                 </div>
-              </div>
-
-              {/* Action buttons — thumb-reachable on mobile */}
-              {currentPlace && (
-                <button
-                  onClick={() => {
-                    enterQueuedRef.current = true;
-                  }}
-                  disabled={state.entryCooldown > 0}
-                  style={{
-                    width: "100%",
-                    marginTop: 12,
-                    padding: "11px 14px",
-                    borderRadius: 14,
-                    border: `0.5px solid ${currentPlace.color}`,
-                    background: `${currentPlace.color}1f`,
-                    color: currentPlace.color,
-                    fontFamily: FONT,
-                    fontSize: 13,
-                    fontWeight: 650,
-                    cursor: state.entryCooldown > 0 ? "default" : "pointer",
-                    touchAction: "manipulation",
-                  }}
-                >
-                  {currentPlace.icon} Enter {currentPlace.name}
-                </button>
-              )}
-              <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-                <button
-                  onClick={() => {
-                    stuntQueuedRef.current = true;
-                  }}
-                  disabled={state.stuntCooldown > 0}
-                  style={{
-                    flex: 1,
-                    padding: "12px 0",
-                    borderRadius: 14,
-                    border: "0.5px solid rgba(255,214,10,0.4)",
-                    background:
-                      state.stuntCooldown > 0
-                        ? "rgba(255,255,255,0.05)"
-                        : "rgba(255,214,10,0.15)",
-                    color:
-                      state.stuntCooldown > 0
-                        ? "rgba(245,245,247,0.35)"
-                        : "#ffd60a",
-                    fontFamily: FONT,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    cursor: state.stuntCooldown > 0 ? "default" : "pointer",
-                    touchAction: "manipulation",
-                  }}
-                >
-                  🛹{" "}
-                  {state.stuntCooldown > 0
-                    ? `${state.stuntCooldown.toFixed(0)}s`
-                    : "Stunt"}
-                </button>
-                <button
-                  onClick={() => {
-                    buildQueuedRef.current = true;
-                  }}
-                  disabled={state.buildCooldown > 0}
-                  style={{
-                    flex: 1,
-                    padding: "12px 0",
-                    borderRadius: 14,
-                    border: "0.5px solid rgba(10,132,255,0.4)",
-                    background:
-                      state.buildCooldown > 0
-                        ? "rgba(255,255,255,0.05)"
-                        : "rgba(10,132,255,0.15)",
-                    color:
-                      state.buildCooldown > 0
-                        ? "rgba(245,245,247,0.35)"
-                        : "#64d2ff",
-                    fontFamily: FONT,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    cursor: state.buildCooldown > 0 ? "default" : "pointer",
-                    touchAction: "manipulation",
-                  }}
-                >
-                  🔺 Totem $100
-                </button>
               </div>
 
               <div
@@ -640,23 +521,6 @@ export default function MeaningMapOverlay() {
                   }
                 />
               </div>
-
-              {state.messageT > 0 && (
-                <div
-                  style={{
-                    marginTop: 14,
-                    padding: "10px 14px",
-                    borderRadius: 14,
-                    background: "rgba(255,214,10,0.1)",
-                    border: "0.5px solid rgba(255,214,10,0.3)",
-                    color: "#ffd60a",
-                    fontSize: 13,
-                    lineHeight: 1.45,
-                  }}
-                >
-                  {state.message}
-                </div>
-              )}
 
               {lore && (
                 <div
@@ -761,7 +625,7 @@ export default function MeaningMapOverlay() {
                       fontSize: 11,
                     }}
                   >
-                    <span>Iteration speed</span>
+                    <span>Map simulation speed</span>
                     <span>{state.iterationSpeed.toFixed(2)}×</span>
                   </div>
                   <input
@@ -947,13 +811,13 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
   const py = (y: number) => C + y * scale;
   const t = state.time;
 
-  // deep-space background with a faint engineering grid
+  // A quiet landscape grid keeps the map readable beneath landmarks.
   const bg = ctx.createRadialGradient(C, C, 0, C, C, S * 0.7);
-  bg.addColorStop(0, "#0a0d14");
-  bg.addColorStop(1, "#03040a");
+  bg.addColorStop(0, "#1c4037");
+  bg.addColorStop(1, "#102622");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
-  ctx.strokeStyle = "rgba(120,160,255,0.05)";
+  ctx.strokeStyle = "rgba(192,237,204,0.05)";
   ctx.lineWidth = 1;
   const gridStep = S / 16;
   ctx.beginPath();
@@ -969,7 +833,7 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
   // torus boundary — the edges connect: cross a rim, re-enter opposite
   const edge = scale;
   const corner = 28;
-  ctx.strokeStyle = "rgba(255,214,10,0.35)";
+  ctx.strokeStyle = "rgba(195,229,199,0.22)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.roundRect(C - edge, C - edge, edge * 2, edge * 2, corner);
@@ -996,8 +860,8 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
   ctx.stroke();
 
   // axis labels — quiet gold
-  ctx.fillStyle = "rgba(255,224,138,0.55)";
-  ctx.font = `500 13px ${FONT}`;
+  ctx.fillStyle = "rgba(225,243,224,0.72)";
+  ctx.font = `600 15px ${FONT}`;
   ctx.textAlign = "center";
   ctx.fillText("Chaos", C + scale - 34, C - 10);
   ctx.fillText("Order", C - scale + 34, C - 10);
@@ -1023,7 +887,7 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.fillStyle = "rgba(245,245,247,0.8)";
-    ctx.font = `600 13px ${FONT}`;
+    ctx.font = `600 15px ${FONT}`;
     ctx.textAlign = "center";
     ctx.fillText(zone.name, zx, zy);
     ctx.textAlign = "left";
@@ -1081,8 +945,8 @@ function draw(canvas: HTMLCanvasElement, state: MeaningState): void {
     ctx.font = "15px serif";
     ctx.textAlign = "center";
     ctx.fillText(place.icon, lx, ly + 5);
-    ctx.font = `600 10px ${FONT}`;
-    ctx.fillStyle = place.color;
+    ctx.font = `600 14px ${FONT}`;
+    ctx.fillStyle = "#f4fff5";
     ctx.fillText(place.city, lx, ly + 27);
     ctx.textAlign = "left";
     if (place.linkTo) {
