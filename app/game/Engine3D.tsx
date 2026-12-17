@@ -46,6 +46,7 @@ import {
 import { GameRadio, RADIO_STATIONS, type RadioSnapshot } from "./GameRadio";
 // Add import
 import { InteriorSystem } from "./InteriorSystem";
+import { createEnergiewald, ENERGIEWALD_CENTER } from "./WorldAttractions";
 // Add to Engine.tsx imports:
 import { GameManager } from "./GameManager";
 import { getAllLessons, getNextLesson, Lesson } from "./LearningJourney";
@@ -60,6 +61,7 @@ import { useChatStore } from "@/app/store/chat";
 // real cities from OpenStreetMap + the physics exhibits that live in them
 import {
   DISTRICTS,
+  DISTRICT_FOOTPRINT_SCALE,
   loadDistrict,
   buildConnectors,
   connectorRoads,
@@ -82,7 +84,8 @@ import {
 const _trafficViewDir = new THREE.Vector3();
 
 // region map extent: core city plus all real OSM districts, with margins
-const MAP_WORLD = { minX: -2400, maxX: 3200, minZ: -4200, maxZ: 800 };
+// Compressed world bounds — matches WORLD_COMPRESSION in RealDistricts
+const MAP_WORLD = { minX: -768, maxX: 1024, minZ: -1344, maxZ: 256 };
 
 type ModelWeather = "clear" | "rain" | "fog";
 
@@ -426,8 +429,8 @@ export default function GTAEngine3D() {
         for (const st of d.json.streets) {
           ctx.beginPath();
           st.pts.forEach(([x, z], i) => {
-            const wx = d.def.offset.x + x;
-            const wz = d.def.offset.z + z;
+            const wx = d.def.offset.x + x * DISTRICT_FOOTPRINT_SCALE;
+            const wz = d.def.offset.z + z * DISTRICT_FOOTPRINT_SCALE;
             i === 0 ? ctx.moveTo(X(wx), Z(wz)) : ctx.lineTo(X(wx), Z(wz));
           });
           ctx.stroke();
@@ -453,9 +456,26 @@ export default function GTAEngine3D() {
         ctx.fillText(
           d.def.name.toUpperCase(),
           X(d.def.offset.x),
-          Z(d.def.offset.z - d.json.sizeMeters / 2 - 40),
+          Z(
+            d.def.offset.z -
+              (d.json.sizeMeters / 2) * DISTRICT_FOOTPRINT_SCALE -
+              24,
+          ),
         );
       }
+
+      const ewX = X(ENERGIEWALD_CENTER.x);
+      const ewZ = Z(ENERGIEWALD_CENTER.z);
+      ctx.fillStyle = "rgba(36, 181, 93, 0.32)";
+      ctx.strokeStyle = "rgba(77, 255, 143, 0.78)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(ewX, ewZ, 42, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#a9ffd0";
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.fillText("⛳ ENERGIEWALD · GOLF · ENERGY · S-BAHN", ewX, ewZ - 36);
 
       // entangled portals: violet pair joined by a dashed thread
       const portals = regionDataRef.current.portals;
@@ -934,8 +954,8 @@ export default function GTAEngine3D() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87ceeb);
     // fog and far plane sized for the real-world districts: Fürth, Erlangen
-    // and Berlin sit 1200–3400 units out and must be visible on the horizon
-    scene.fog = new THREE.Fog(0x87ceeb, 50, 2600);
+    // and Berlin are compressed into a dense metro — visible on the horizon
+    scene.fog = new THREE.Fog(0x87ceeb, 50, 1100);
 
     const camera = new THREE.PerspectiveCamera(
       75,
@@ -1127,10 +1147,14 @@ export default function GTAEngine3D() {
     // GTA-style clock: in-game day/time + weather, top right
     const clockEl = document.createElement("div");
     clockEl.style.cssText =
-      "position:fixed;top:12px;right:14px;z-index:40;font:600 15px/1.4 monospace;" +
-      "color:#eaf6ff;background:rgba(6,9,18,.62);border:1px solid rgba(70,224,255,.25);" +
-      "border-radius:8px;padding:6px 12px;letter-spacing:.08em;pointer-events:none";
-    clockEl.textContent = "TAG 1 · 08:24 ☀️";
+      "position:fixed;top:14px;right:14px;z-index:40;" +
+      'font:500 13px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;' +
+      "color:rgba(245,245,247,.85);background:rgba(28,28,30,.72);" +
+      "-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);" +
+      "border:0.5px solid rgba(255,255,255,.18);border-radius:999px;" +
+      "padding:7px 14px;letter-spacing:-0.01em;pointer-events:none;" +
+      "box-shadow:0 8px 24px rgba(0,0,0,.35)";
+    clockEl.textContent = "Day 1 · 08:24 · Clear";
     document.body.appendChild(clockEl);
     let lastClockTick = -1;
     let labelsDone = false;
@@ -1162,10 +1186,10 @@ export default function GTAEngine3D() {
       if (scene.fog instanceof THREE.Fog) {
         scene.fog.color.copy(fogC);
         scene.fog.near = raining ? 18 : foggy ? 8 : 50;
-        // clear days reveal the whole metropolitan region: the old town AND
-        // the real OSM districts on the horizon (Fürth, Erlangen, Berlin,
-        // 1200–3400 units out). Weather still swallows them — as in life.
-        scene.fog.far = raining ? 150 : foggy ? 95 : 2600;
+        // clear days reveal the whole compressed metropolitan region: the
+        // old town AND the real OSM districts (Fürth, Erlangen, Berlin).
+        // Weather still swallows them — as in life.
+        scene.fog.far = raining ? 150 : foggy ? 95 : 1100;
       }
       // World.tsx's old always-on 1.2 light is gone, so this sun carries the
       // scene alone — scaled up accordingly (ACES handles the range).
@@ -1197,8 +1221,8 @@ export default function GTAEngine3D() {
         const hh = String(Math.floor(hours)).padStart(2, "0");
         const mm = String(Math.floor((hours % 1) * 60)).padStart(2, "0");
         const snapshot = makeGameModelSnapshot();
-        const icon = weatherIcon(currentWeather, t).toUpperCase();
-        clockEl.textContent = `TAG ${day} · ${hh}:${mm} · ${icon} · T ${snapshot.temperature.toFixed(1)}`;
+        const icon = weatherIcon(currentWeather, t);
+        clockEl.textContent = `Day ${day} · ${hh}:${mm} · ${icon} · T ${snapshot.temperature.toFixed(1)}`;
       }
       syncModelWeather();
       if (raining) {
@@ -1216,6 +1240,41 @@ export default function GTAEngine3D() {
     const colliders: THREE.Mesh[] = [];
     const interactables: any[] = [];
     initWorld(scene, colliders, interactables);
+
+    // Plärrer arrival plaza: a clean visual landmark and, importantly, a
+    // deliberately collision-free breathing space after years of spawning
+    // inside overlapping district geometry.
+    const plaerrerPlaza = new THREE.Group();
+    plaerrerPlaza.position.set(
+      PLAYER_SPAWN.position.x,
+      0.04,
+      PLAYER_SPAWN.position.z,
+    );
+    const plazaFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(24, 64),
+      new THREE.MeshStandardMaterial({
+        color: 0x182736,
+        roughness: 0.72,
+        metalness: 0.2,
+      }),
+    );
+    plazaFloor.rotation.x = -Math.PI / 2;
+    plazaFloor.receiveShadow = true;
+    plaerrerPlaza.add(plazaFloor);
+    const plazaRing = new THREE.Mesh(
+      new THREE.RingGeometry(20.5, 21, 64),
+      new THREE.MeshBasicMaterial({
+        color: 0x67d9ff,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+      }),
+    );
+    plazaRing.rotation.x = -Math.PI / 2;
+    plazaRing.position.y = 0.02;
+    plaerrerPlaza.add(plazaRing);
+    scene.add(plaerrerPlaza);
+    const energiewald = createEnergiewald(scene);
 
     const colliderPush = new THREE.Vector3();
     const colliderCenter = new THREE.Vector3();
@@ -1832,6 +1891,21 @@ export default function GTAEngine3D() {
     // Initialize buildings from plots (not random positions)
     cityBlocksRef.current.forEach((block) => {
       block.plots.forEach((plot) => {
+        // Real OSM districts, saved procedural buildings, and random plots
+        // must all respect the same spawn clearing. Ignoring this on saved
+        // plots was the source of the giant building directly in Plärrer.
+        const plotRadius = Math.hypot(plot.size.w, plot.size.d) / 2;
+        const spawnDistance = Math.hypot(
+          plot.position.x - PLAYER_SPAWN.position.x,
+          plot.position.z - PLAYER_SPAWN.position.z,
+        );
+        if (
+          isInNoBuildZone(plot.position.x, plot.position.z) ||
+          spawnDistance < 60 + plotRadius
+        ) {
+          plot.occupied = false;
+          return;
+        }
         // Check if we have a saved building for this plot
         const savedBuilding = cityDbRef.current?.getBuildingForPlot(plot.id);
 
@@ -3627,6 +3701,19 @@ export default function GTAEngine3D() {
           lastVehicleExit = performance.now();
           void radio.setInVehicle(false);
         } else {
+          if (energiewald.kickerPrompt(playerGroup.position)) {
+            const strikeDirection = new THREE.Vector3(0, 0, -1).applyQuaternion(
+              playerGroup.quaternion,
+            );
+            energiewald.kick(strikeDirection);
+            showNotification(
+              "hint",
+              "FORE! ⛳",
+              "Golf ball struck toward the Energiewald green",
+              2200,
+            );
+            return;
+          }
           const ncaStation = ncaStations.find(
             (station) =>
               playerGroup.position.distanceTo(station.mesh.position) < 6,
@@ -5209,6 +5296,7 @@ export default function GTAEngine3D() {
         }
       }
       if (physicsWorld.doubleSlit) physicsWorld.doubleSlit.update(now * 0.001);
+      energiewald.update(deltaTime, now * 0.001);
 
       // region map bookkeeping: live player marker + waypoint arrival
       {
@@ -5240,6 +5328,17 @@ export default function GTAEngine3D() {
           gamma: Math.round(gamma * 1000) / 1000,
           relationship: missionSystemRef.current?.getMariaAffection() || 50,
         }));
+        // Bridge live driving stats to the Map of Meaning overlay
+        window.dispatchEvent(
+          new CustomEvent("meaningmap:stats", {
+            detail: {
+              health,
+              wanted: wantedLevel,
+              speed: speed * 100,
+              money,
+            },
+          }),
+        );
       }
 
       if (interiorRef.current?.isInside()) {
@@ -5284,6 +5383,7 @@ export default function GTAEngine3D() {
       ncaLifeRef.current = null;
       neuralCityRef.current?.dispose();
       neuralCityRef.current = null;
+      energiewald.dispose();
       void radio.dispose();
       if (radioRef.current === radio) radioRef.current = null;
       window.removeEventListener("resize", handleResize);
@@ -5324,20 +5424,46 @@ export default function GTAEngine3D() {
         <div
           style={{
             position: "absolute",
-            top: 20,
+            top: 66,
             left: 20,
-            fontFamily: "Impact, sans-serif",
-            color: "white",
-            textShadow: "2px 2px 0 #000",
+            fontFamily:
+              '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
+            color: "#f5f5f7",
+            textShadow: "0 1px 2px rgba(0,0,0,0.4)",
             pointerEvents: "none",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ fontSize: "40px", color: "#4caf50" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
+              padding: "10px 16px",
+              borderRadius: 16,
+              background: "rgba(28,28,30,0.72)",
+              backdropFilter: "blur(20px) saturate(180%)",
+              WebkitBackdropFilter: "blur(20px) saturate(180%)",
+              border: "0.5px solid rgba(255,255,255,0.18)",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+            }}
+          >
+            <span
+              style={{
+                fontSize: "28px",
+                fontWeight: 700,
+                letterSpacing: "-0.02em",
+                color: "#30d158",
+              }}
+            >
               ${stats.money}
             </span>
-            <span style={{ fontSize: "24px" }}>
-              {stats.speed} <span style={{ fontSize: "14px" }}>MPH</span>
+            <span style={{ fontSize: "20px", fontWeight: 600 }}>
+              {stats.speed}{" "}
+              <span
+                style={{ fontSize: "12px", color: "rgba(245,245,247,0.5)" }}
+              >
+                mph
+              </span>
             </span>
             {stats.gamma > 1.02 && (
               <span
@@ -5354,16 +5480,24 @@ export default function GTAEngine3D() {
           </div>
 
           {/* Wanted Stars */}
-          <div style={{ fontSize: "24px", color: "#ffeb3b" }}>
+          <div
+            style={{
+              fontSize: "18px",
+              color: "#ffd60a",
+              marginTop: "8px",
+              letterSpacing: "4px",
+            }}
+          >
             {Array(5)
               .fill(0)
               .map((_, i) => (
                 <span
                   key={i}
                   style={{
-                    opacity: i < stats.wanted ? 1 : 0.2,
+                    opacity: i < stats.wanted ? 1 : 0.18,
                     filter:
-                      i < stats.wanted ? "drop-shadow(0 0 5px gold)" : "none",
+                      i < stats.wanted ? "drop-shadow(0 0 6px gold)" : "none",
+                    transition: "opacity 0.3s",
                   }}
                 >
                   ★
@@ -5374,50 +5508,55 @@ export default function GTAEngine3D() {
           {/* Health Bar */}
           <div
             style={{
-              width: "250px",
-              height: "20px",
-              background: "#222",
-              border: "2px solid #fff",
-              marginTop: "5px",
-              transform: "skewX(-20deg)",
+              width: "200px",
+              height: "6px",
+              background: "rgba(255,255,255,0.12)",
+              borderRadius: "3px",
+              marginTop: "10px",
+              overflow: "hidden",
             }}
           >
             <div
               style={{
                 width: `${Math.max(0, stats.health)}%`,
                 height: "100%",
-                background: stats.health < 30 ? "#ff3333" : "#d32f2f",
-                transition: "width 0.2s",
+                borderRadius: "3px",
+                background: stats.health < 30 ? "#ff453a" : "#ff9f0a",
+                transition: "width 0.25s ease-out",
               }}
             />
           </div>
 
           <div
             style={{
-              marginTop: "8px",
-              width: "250px",
+              marginTop: "10px",
+              width: "230px",
               boxSizing: "border-box",
-              background: "rgba(4, 10, 18, 0.66)",
-              border: "1px solid rgba(70, 224, 255, 0.35)",
-              borderRadius: "6px",
-              padding: "7px 9px",
-              fontFamily: "monospace",
+              background: "rgba(28,28,30,0.72)",
+              backdropFilter: "blur(20px) saturate(180%)",
+              WebkitBackdropFilter: "blur(20px) saturate(180%)",
+              border: "0.5px solid rgba(255,255,255,0.18)",
+              borderRadius: "16px",
+              padding: "10px 14px",
               textShadow: "none",
-              color: "#dff7ff",
+              color: "#f5f5f7",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
             }}
           >
             <div
               style={{
-                fontSize: "10px",
-                color: "#7de7ff",
-                letterSpacing: "1px",
+                fontSize: "11px",
+                color: "rgba(245,245,247,0.5)",
+                letterSpacing: "0.02em",
               }}
             >
-              ACTIVE MODEL
+              Active model
             </div>
             <div
               style={{
-                fontSize: "13px",
+                fontSize: "14px",
+                fontWeight: 600,
+                letterSpacing: "-0.01em",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -5426,9 +5565,8 @@ export default function GTAEngine3D() {
             >
               {modelHud.providerName} / {compactModelName(modelHud.model)}
             </div>
-            <div style={{ fontSize: "12px", color: "#b6c8d4" }}>
-              TEMP {modelHud.temperature.toFixed(1)} / WEATHER{" "}
-              {modelHud.weather.toUpperCase()}
+            <div style={{ fontSize: "12px", color: "rgba(245,245,247,0.55)" }}>
+              Temp {modelHud.temperature.toFixed(1)} · {modelHud.weather}
             </div>
           </div>
 
@@ -5447,11 +5585,12 @@ export default function GTAEngine3D() {
             title="Karte öffnen (M)"
             style={{
               marginTop: "20px",
-              border: "2px solid white",
+              border: "0.5px solid rgba(255,255,255,0.25)",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
               borderRadius: "50%",
               overflow: "hidden",
-              width: "200px",
-              height: "200px",
+              width: "min(200px, 40vw)",
+              height: "min(200px, 40vw)",
               cursor: "pointer",
               pointerEvents: "auto",
             }}

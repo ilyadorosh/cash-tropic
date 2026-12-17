@@ -316,10 +316,16 @@ export function initWorld(
   scene.add(grass);
 
   const asphaltGeo = new THREE.PlaneGeometry(1000, 1000);
-  const asphaltMat = new THREE.MeshLambertMaterial({ color: 0x333333 });
+  const asphaltMat = new THREE.MeshStandardMaterial({
+    color: 0x171d25,
+    roughness: 0.82,
+    metalness: 0.08,
+  });
   const asphalt = new THREE.Mesh(asphaltGeo, asphaltMat);
   asphalt.rotation.x = -Math.PI / 2;
-  asphalt.position.y = -0.1;
+  // The old placement put asphalt *under* the grass plane, so the entire
+  // center of the city rendered as a muddy green obstacle field.
+  asphalt.position.y = 0.025;
   asphalt.receiveShadow = true;
   scene.add(asphalt);
 

@@ -4,6 +4,15 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import GameModeSwitcher, { type GameMode } from "./GameModeSwitcher";
 
+const MeaningMapOverlay = dynamic(() => import("./MeaningMapOverlay"), {
+  ssr: false,
+});
+
+const DimensionalBloom = dynamic(() => import("./DimensionalBloomGame"), {
+  ssr: false,
+  loading: () => <EngineLoading label="0D → 5D" />,
+});
+
 const Engine2D = dynamic(() => import("./Engine2D"), {
   ssr: false,
   loading: () => <EngineLoading label="2D Engine" />,
@@ -61,8 +70,11 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
       }}
     >
       <GameModeSwitcher mode={mode} onChange={changeMode} />
+      {mode !== "bloom" && <MeaningMapOverlay />}
       <div style={{ position: "absolute", inset: 0 }}>
-        {mode === "kaivos" ? (
+        {mode === "bloom" ? (
+          <DimensionalBloom />
+        ) : mode === "kaivos" ? (
           <KaivosGame embedded />
         ) : mode === "2d" ? (
           <Engine2D />

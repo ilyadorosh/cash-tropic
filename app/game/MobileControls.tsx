@@ -110,12 +110,15 @@ export default function MobileControls({
           position: "absolute",
           bottom: "max(24px, env(safe-area-inset-bottom))",
           left: 24,
-          width: 170,
-          height: 170,
+          width: 138,
+          height: 138,
           userSelect: "none",
           borderRadius: "50%",
-          background: "rgba(100,100,100,0.35)",
-          border: "3px solid rgba(255,255,255,0.3)",
+          background: "rgba(28,28,30,0.42)",
+          backdropFilter: "blur(18px) saturate(160%)",
+          WebkitBackdropFilter: "blur(18px) saturate(160%)",
+          border: "0.5px solid rgba(255,255,255,0.25)",
+          boxShadow: "0 12px 36px rgba(0,0,0,0.28)",
           pointerEvents: "auto",
           touchAction: "none",
         }}
@@ -123,13 +126,14 @@ export default function MobileControls({
         <div
           style={{
             position: "absolute",
-            width: 68,
-            height: 68,
+            width: 54,
+            height: 54,
             borderRadius: "50%",
-            background: "rgba(255,255,255,0.9)",
+            background: "rgba(245,245,247,0.82)",
+            boxShadow: "0 4px 18px rgba(0,0,0,0.28)",
             pointerEvents: "none",
-            left: `calc(50% - 34px + ${joystick.x * 51}px)`,
-            top: `calc(50% - 34px + ${joystick.y * 51}px)`,
+            left: `calc(50% - 27px + ${joystick.x * 39}px)`,
+            top: `calc(50% - 27px + ${joystick.y * 39}px)`,
             transition: joystick.active ? "none" : "all 0.15s ease",
           }}
         />
@@ -182,15 +186,17 @@ export default function MobileControls({
               }}
               onContextMenu={(event) => event.preventDefault()}
               style={{
-                width: 60,
-                height: 60,
+                width: 52,
+                height: 52,
                 touchAction: "none",
                 userSelect: "none",
-                borderRadius: 10,
-                backgroundColor: "rgba(100,100,100,0.6)",
-                border: "2px solid rgba(255,255,255,0.4)",
+                borderRadius: "50%",
+                background: "rgba(28,28,30,0.58)",
+                backdropFilter: "blur(18px) saturate(160%)",
+                WebkitBackdropFilter: "blur(18px) saturate(160%)",
+                border: "0.5px solid rgba(255,255,255,0.25)",
                 color: "white",
-                fontWeight: "bold",
+                font: '600 15px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif',
               }}
             >
               R
@@ -253,17 +259,18 @@ function ActionButton({
       onPointerCancel={release}
       onContextMenu={(e) => e.preventDefault()}
       style={{
-        width: wide ? 130 : 60,
-        height: 60,
+        width: wide ? 112 : 52,
+        height: 52,
         touchAction: "none",
         userSelect: "none",
-        borderRadius: 10,
-        backgroundColor: pressed
-          ? "rgba(118,185,0,0.9)"
-          : "rgba(100,100,100,0.6)",
-        border: "2px solid rgba(255,255,255,0.4)",
-        color: "white",
-        fontWeight: "bold",
+        borderRadius: wide ? 999 : "50%",
+        background: pressed ? "rgba(10,132,255,0.88)" : "rgba(28,28,30,0.58)",
+        backdropFilter: "blur(18px) saturate(160%)",
+        WebkitBackdropFilter: "blur(18px) saturate(160%)",
+        border: "0.5px solid rgba(255,255,255,0.25)",
+        color: "#f5f5f7",
+        font: '600 14px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif',
+        boxShadow: "0 8px 24px rgba(0,0,0,0.26)",
         cursor: "pointer",
       }}
     >
