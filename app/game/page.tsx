@@ -9,9 +9,12 @@ interface GamePageProps {
 const kaivosTitle = "Kaivos — Play with the Fourth Dimension";
 const kaivosDescription =
   "Drive a seed-generated 4D world. Slide between slices, phase through local walls, take portals, bend the topology, and build.";
+const viceTitle = "Vice Mitte — Neon Nights in Nürnberg";
+const viceDescription =
+  "Drive through real Nürnberg Mitte streets in an original synthwave world with landmark missions and procedural radio.";
 const gameTitle = "Action in Love — Explore, Build, Play";
 const gameDescription =
-  "Explore the Action in Love game world in 2D and 3D, or switch to Kaivos and play with the fourth dimension.";
+  "Explore the Action in Love game world in 2D and 3D, cruise neon Nürnberg Mitte, or switch to Kaivos and play with the fourth dimension.";
 
 function queryValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -19,13 +22,19 @@ function queryValue(value: string | string[] | undefined): string | undefined {
 
 function getMode(value: string | string[] | undefined): GameMode {
   const mode = queryValue(value);
-  return mode === "2d" || mode === "kaivos" ? mode : "3d";
+  return mode === "2d" || mode === "kaivos" || mode === "vice" ? mode : "3d";
 }
 
 export function generateMetadata({ searchParams }: GamePageProps): Metadata {
-  const kaivosMode = getMode(searchParams?.mode) === "kaivos";
-  const title = kaivosMode ? kaivosTitle : gameTitle;
-  const description = kaivosMode ? kaivosDescription : gameDescription;
+  const mode = getMode(searchParams?.mode);
+  const kaivosMode = mode === "kaivos";
+  const viceMode = mode === "vice";
+  const title = kaivosMode ? kaivosTitle : viceMode ? viceTitle : gameTitle;
+  const description = kaivosMode
+    ? kaivosDescription
+    : viceMode
+      ? viceDescription
+      : gameDescription;
   const image = kaivosMode
     ? "/kaivos/opengraph-image"
     : "/game/opengraph-image";
@@ -36,7 +45,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     openGraph: {
       title,
       description,
-      url: kaivosMode ? "/game?mode=kaivos" : "/game",
+      url: mode === "3d" ? "/game" : `/game?mode=${mode}`,
       siteName: "Action in Love",
       type: "website",
       locale: "en_US",

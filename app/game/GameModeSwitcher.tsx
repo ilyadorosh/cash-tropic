@@ -1,6 +1,6 @@
 "use client";
 
-export type GameMode = "2d" | "3d" | "kaivos";
+export type GameMode = "2d" | "3d" | "kaivos" | "vice";
 
 interface GameModeSwitcherProps {
   mode: GameMode;
@@ -9,6 +9,7 @@ interface GameModeSwitcherProps {
 
 const modes: Array<{ id: GameMode; label: string }> = [
   { id: "3d", label: "3D CITY" },
+  { id: "vice", label: "VICE MITTE" },
   { id: "2d", label: "2D" },
   { id: "kaivos", label: "KAIVOS 4D" },
 ];
