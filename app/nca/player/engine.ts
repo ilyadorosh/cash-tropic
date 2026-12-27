@@ -149,6 +149,7 @@ export function createPlayer(
   const fbos: (WebGLFramebuffer | null)[] = [null, null];
   const wtex: Record<string, WebGLTexture> = {};
   let quadVAO: WebGLVertexArrayObject | null = null;
+  let quadVBO: WebGLBuffer | null = null;
   const prog: Record<string, any> = {};
   const params: Params = {
     A: 0,
@@ -252,8 +253,8 @@ export function createPlayer(
   function makeQuad() {
     const vao = gl!.createVertexArray()!;
     gl!.bindVertexArray(vao);
-    const vbo = gl!.createBuffer()!;
-    gl!.bindBuffer(gl!.ARRAY_BUFFER, vbo);
+    quadVBO = gl!.createBuffer()!;
+    gl!.bindBuffer(gl!.ARRAY_BUFFER, quadVBO);
     gl!.bufferData(
       gl!.ARRAY_BUFFER,
       new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
@@ -641,6 +642,35 @@ void main(){
     destroy() {
       playing = false;
       if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      for (const set of texSets) {
+        for (const texture of set ?? []) {
+          if (texture) gl!.deleteTexture(texture);
+        }
+      }
+      texSets[0] = null;
+      texSets[1] = null;
+      for (const fbo of fbos) {
+        if (fbo) gl!.deleteFramebuffer(fbo);
+      }
+      fbos[0] = null;
+      fbos[1] = null;
+      for (const texture of Object.values(wtex)) {
+        if (texture) gl!.deleteTexture(texture);
+      }
+      for (const key of Object.keys(wtex)) delete wtex[key];
+      for (const program of Object.values(prog)) {
+        if (program?.p) gl!.deleteProgram(program.p);
+      }
+      for (const key of Object.keys(prog)) delete prog[key];
+      if (quadVAO) gl!.deleteVertexArray(quadVAO);
+      if (quadVBO) gl!.deleteBuffer(quadVBO);
+      quadVAO = null;
+      quadVBO = null;
+      M = null;
+      GS = 0;
+      readIdx = 0;
+      frameCount = 0;
     },
   };
 }
