@@ -72,7 +72,7 @@ const CryoMooreChart = dynamic(() => import("../components/CryoMooreChart"), {
   ssr: false,
 });
 
-const NCAPage = dynamic(async () => await import("@/app/nca/page"), {
+const NCAPage = dynamic(async () => await import("@/app/nca/NcaGallery"), {
   loading: () => <Loading noLogo />,
 });
 
