@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import GameModeSwitcher, { type GameMode } from "./GameModeSwitcher";
 
 const Engine2D = dynamic(() => import("./Engine2D"), {
@@ -29,6 +29,15 @@ const SimCityGame = dynamic(() => import("./SimCityGame"), {
   loading: () => <EngineLoading label="SimCity Logistics" />,
 });
 
+const FieldLabGame = dynamic(() => import("./FieldLabGame"), {
+  ssr: false,
+  loading: () => <EngineLoading label="Dig Lab" />,
+});
+
+const CoreSamplePanel = dynamic(() => import("./CoreSamplePanel"), {
+  ssr: false,
+});
+
 function EngineLoading({ label }: { label: string }) {
   return (
     <div
@@ -51,6 +60,10 @@ function EngineLoading({ label }: { label: string }) {
 export default function GameClient({ initialMode }: { initialMode: GameMode }) {
   const [mode, setMode] = useState(initialMode);
 
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
   const changeMode = (next: GameMode) => {
     setMode(next);
     const url = new URL(window.location.href);
@@ -67,6 +80,8 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
         return <LogisticsGame />;
       case "simcity":
         return <SimCityGame />;
+      case "field":
+        return <FieldLabGame />;
       case "2d":
         return <Engine2D />;
       default:
@@ -87,6 +102,7 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
     >
       <GameModeSwitcher mode={mode} onChange={changeMode} />
       <div style={{ position: "absolute", inset: 0 }}>{renderMode()}</div>
+      {mode === "3d" ? <CoreSamplePanel /> : null}
     </main>
   );
 }

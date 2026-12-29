@@ -18,6 +18,9 @@ const logisticsDescription =
 const simCityTitle = "SimCity Logistics — Build the flow";
 const simCityDescription =
   "Zone homes, shops, and factories, connect them with roads, and learn how congestion, workers, and deliveries shape a city.";
+const fieldTitle = "Dig Lab — Excavate the free-energy field";
+const fieldDescription =
+  "Dig and seed a cellular automata lattice, explore energy and entropy, then send the resulting terrain into the main 3D city as a core sample.";
 
 function queryValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -28,7 +31,8 @@ function getMode(value: string | string[] | undefined): GameMode {
   return mode === "2d" ||
     mode === "kaivos" ||
     mode === "logistics" ||
-    mode === "simcity"
+    mode === "simcity" ||
+    mode === "field"
     ? mode
     : "3d";
 }
@@ -39,11 +43,13 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     kaivos: kaivosTitle,
     logistics: logisticsTitle,
     simcity: simCityTitle,
+    field: fieldTitle,
   };
   const descriptions: Partial<Record<GameMode, string>> = {
     kaivos: kaivosDescription,
     logistics: logisticsDescription,
     simcity: simCityDescription,
+    field: fieldDescription,
   };
   const title = titles[mode] ?? gameTitle;
   const description = descriptions[mode] ?? gameDescription;

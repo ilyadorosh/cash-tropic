@@ -193,6 +193,9 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
               <Link href="/game" className={styles.experimentLink}>
                 Open main game (3D)
               </Link>
+              <Link href="/game?mode=field" className={styles.experimentLink}>
+                Dig Lab + 3D core samples
+              </Link>
               <Link href="/game?mode=simcity" className={styles.experimentLink}>
                 SimCity logistics
               </Link>
