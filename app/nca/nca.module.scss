@@ -5,8 +5,14 @@
   --text: #f5f3ee;
   --muted: #9b9aa7;
   --line: rgba(255, 255, 255, 0.11);
+  width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  user-select: text;
+  -webkit-user-select: text;
   background:
     radial-gradient(
       circle at 12% 0%,

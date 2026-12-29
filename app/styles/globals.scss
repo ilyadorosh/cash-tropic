@@ -166,7 +166,8 @@
 }
 
 html {
-  height: var(--full-height);
+  min-height: 100%;
+  height: auto;
 
   font-family: "Noto Sans", "SF Pro SC", "SF Pro Text", "SF Pro Icons",
     "PingFang SC", "Helvetica Neue", "Helvetica", "Arial", sans-serif;
@@ -177,14 +178,15 @@ body {
   color: var(--black);
   margin: 0;
   padding: 0;
-  height: var(--full-height);
-  width: 100vw;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: auto;
+  width: 100%;
+  display: block;
   user-select: none;
   touch-action: pan-x pan-y;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 
   @media only screen and (max-width: 600px) {
     background-color: var(--second);
