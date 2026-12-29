@@ -147,7 +147,10 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
               </p>
             </div>
             <div className={styles.launcherActions}>
-              <button type="button" onClick={() => setGameOpen((open) => !open)}>
+              <button
+                type="button"
+                onClick={() => setGameOpen((open) => !open)}
+              >
                 {gameOpen ? "Hide Heaven" : "Play Heaven"}
               </button>
               <button
@@ -189,6 +192,15 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
             <div className={styles.experimentLinks}>
               <Link href="/game" className={styles.experimentLink}>
                 Open main game (3D)
+              </Link>
+              <Link href="/game?mode=simcity" className={styles.experimentLink}>
+                SimCity logistics
+              </Link>
+              <Link
+                href="/game?mode=logistics"
+                className={styles.experimentLink}
+              >
+                Overclocked city
               </Link>
               <Link href="/game?mode=2d" className={styles.experimentLink}>
                 2D mode

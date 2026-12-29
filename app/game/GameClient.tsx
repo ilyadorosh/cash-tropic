@@ -24,6 +24,11 @@ const LogisticsGame = dynamic(() => import("./LogisticsGame"), {
   loading: () => <EngineLoading label="Overclocked City" />,
 });
 
+const SimCityGame = dynamic(() => import("./SimCityGame"), {
+  ssr: false,
+  loading: () => <EngineLoading label="SimCity Logistics" />,
+});
+
 function EngineLoading({ label }: { label: string }) {
   return (
     <div
@@ -54,6 +59,21 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
     window.history.replaceState(null, "", url);
   };
 
+  const renderMode = () => {
+    switch (mode) {
+      case "kaivos":
+        return <KaivosGame embedded />;
+      case "logistics":
+        return <LogisticsGame />;
+      case "simcity":
+        return <SimCityGame />;
+      case "2d":
+        return <Engine2D />;
+      default:
+        return <Engine3D />;
+    }
+  };
+
   return (
     <main
       style={{
@@ -66,17 +86,7 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
       }}
     >
       <GameModeSwitcher mode={mode} onChange={changeMode} />
-      <div style={{ position: "absolute", inset: 0 }}>
-        {mode === "kaivos" ? (
-          <KaivosGame embedded />
-        ) : mode === "logistics" ? (
-          <LogisticsGame />
-        ) : mode === "2d" ? (
-          <Engine2D />
-        ) : (
-          <Engine3D />
-        )}
-      </div>
+      <div style={{ position: "absolute", inset: 0 }}>{renderMode()}</div>
     </main>
   );
 }

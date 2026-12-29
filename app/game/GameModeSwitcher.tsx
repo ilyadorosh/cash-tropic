@@ -1,6 +1,6 @@
 "use client";
 
-export type GameMode = "2d" | "3d" | "kaivos" | "logistics";
+export type GameMode = "2d" | "3d" | "kaivos" | "logistics" | "simcity";
 
 interface GameModeSwitcherProps {
   mode: GameMode;
@@ -9,9 +9,10 @@ interface GameModeSwitcherProps {
 
 const modes: Array<{ id: GameMode; label: string }> = [
   { id: "3d", label: "3D CITY" },
+  { id: "simcity", label: "SIM CITY" },
+  { id: "logistics", label: "OVERCLOCK" },
   { id: "2d", label: "2D" },
   { id: "kaivos", label: "KAIVOS 4D" },
-  { id: "logistics", label: "OVERCLOCK" },
 ];
 
 export default function GameModeSwitcher({
@@ -28,6 +29,8 @@ export default function GameModeSwitcher({
         zIndex: 100,
         display: "flex",
         gap: 5,
+        maxWidth: "calc(100vw - 28px)",
+        overflowX: "auto",
         padding: 5,
         border: "1px solid rgba(118,185,0,.4)",
         borderRadius: 9,
@@ -44,6 +47,7 @@ export default function GameModeSwitcher({
             aria-pressed={active}
             onClick={() => onChange(item.id)}
             style={{
+              flex: "0 0 auto",
               border: 0,
               borderRadius: 6,
               padding: "8px 11px",

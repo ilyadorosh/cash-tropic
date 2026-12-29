@@ -15,6 +15,9 @@ const gameDescription =
 const logisticsTitle = "Overclocked City — Logistics at the edge";
 const logisticsDescription =
   "Route packages, tune cooling, and overclock a living city while balancing throughput, heat, stability, and score.";
+const simCityTitle = "SimCity Logistics — Build the flow";
+const simCityDescription =
+  "Zone homes, shops, and factories, connect them with roads, and learn how congestion, workers, and deliveries shape a city.";
 
 function queryValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -22,28 +25,30 @@ function queryValue(value: string | string[] | undefined): string | undefined {
 
 function getMode(value: string | string[] | undefined): GameMode {
   const mode = queryValue(value);
-  return mode === "2d" || mode === "kaivos" || mode === "logistics"
+  return mode === "2d" ||
+    mode === "kaivos" ||
+    mode === "logistics" ||
+    mode === "simcity"
     ? mode
     : "3d";
 }
 
 export function generateMetadata({ searchParams }: GamePageProps): Metadata {
   const mode = getMode(searchParams?.mode);
-  const kaivosMode = mode === "kaivos";
-  const logisticsMode = mode === "logistics";
-  const title = kaivosMode
-    ? kaivosTitle
-    : logisticsMode
-      ? logisticsTitle
-      : gameTitle;
-  const description = kaivosMode
-    ? kaivosDescription
-    : logisticsMode
-      ? logisticsDescription
-      : gameDescription;
-  const image = kaivosMode
-    ? "/kaivos/opengraph-image"
-    : "/game/opengraph-image";
+  const titles: Partial<Record<GameMode, string>> = {
+    kaivos: kaivosTitle,
+    logistics: logisticsTitle,
+    simcity: simCityTitle,
+  };
+  const descriptions: Partial<Record<GameMode, string>> = {
+    kaivos: kaivosDescription,
+    logistics: logisticsDescription,
+    simcity: simCityDescription,
+  };
+  const title = titles[mode] ?? gameTitle;
+  const description = descriptions[mode] ?? gameDescription;
+  const image =
+    mode === "kaivos" ? "/kaivos/opengraph-image" : "/game/opengraph-image";
 
   return {
     title: { absolute: title },
@@ -51,11 +56,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     openGraph: {
       title,
       description,
-      url: logisticsMode
-        ? "/game?mode=logistics"
-        : kaivosMode
-          ? "/game?mode=kaivos"
-          : "/game",
+      url: mode === "3d" ? "/game" : `/game?mode=${mode}`,
       siteName: "Action in Love",
       type: "website",
       locale: "en_US",
