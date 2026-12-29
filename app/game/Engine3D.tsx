@@ -39,11 +39,7 @@ import {
 } from "./CityLayout";
 import { CityDatabase } from "./CityDatabase";
 import { TrafficSystem, VEHICLE_STATS } from "./TrafficSystem";
-import {
-  disposeKenneyCar,
-  mountKenneyCar,
-  type KenneyCarModel,
-} from "./KenneyCarKit";
+import { disposeKenneyCar, mountKenneyCar } from "./KenneyCarKit";
 import { GameRadio, RADIO_STATIONS, type RadioSnapshot } from "./GameRadio";
 // Add import
 import { InteriorSystem } from "./InteriorSystem";
@@ -78,10 +74,16 @@ import {
   type NeonGridHudSnapshot,
 } from "./neonGridModel";
 import {
+  getMapWorld,
   getWorldSettings,
   OSM_STORAGE_KEY,
   readOsmPreference,
 } from "./worldSettings";
+import {
+  CURATED_PARKED_SPOTS,
+  OSM_PARKED_SPOTS,
+  PLAYER_CAR_OFFSET,
+} from "./spawnLayout";
 // the city remembers: per-NPC episodic memory across sessions
 import {
   loadNpcMemory,
@@ -93,10 +95,6 @@ import {
 
 // scratch vector for the traffic spawn view-cone check (no per-frame alloc)
 const _trafficViewDir = new THREE.Vector3();
-
-// region map extents: handcrafted core or core plus all real OSM districts
-const OSM_MAP_WORLD = { minX: -2400, maxX: 3200, minZ: -4200, maxZ: 800 };
-const CURATED_MAP_WORLD = { minX: -340, maxX: 400, minZ: -380, maxZ: 380 };
 
 type ModelWeather = "clear" | "rain" | "fog";
 
@@ -315,8 +313,9 @@ async function callLLM(
 
 export default function GTAEngine3D() {
   const [osmEnabled, setOsmEnabled] = useState(false);
+  const [showFullRegion, setShowFullRegion] = useState(false);
   const worldSpawn = osmEnabled ? PLAYER_SPAWN : CURATED_SPAWN;
-  const mapWorld = osmEnabled ? OSM_MAP_WORLD : CURATED_MAP_WORLD;
+  const mapWorld = getMapWorld(osmEnabled, showFullRegion, worldSpawn.position);
   const mountRef = useRef<HTMLDivElement>(null);
   // the living terrain: a neural cellular automaton rising out of the city
   const ncaLifeRef = useRef<NcaPlayer | null>(null);
@@ -429,6 +428,12 @@ export default function GTAEngine3D() {
       mapProjRef.current = { s, ox, oz };
       const X = (wx: number) => ox + (wx - mapWorld.minX) * s;
       const Z = (wz: number) => oz + (wz - mapWorld.minZ) * s;
+      const localOsm = osmEnabled && !showFullRegion;
+      const inMap = (x: number, z: number) =>
+        x >= mapWorld.minX &&
+        x <= mapWorld.maxX &&
+        z >= mapWorld.minZ &&
+        z <= mapWorld.maxZ;
 
       // grass night
       ctx.fillStyle = "#0b1409";
@@ -437,7 +442,7 @@ export default function GTAEngine3D() {
       // autobahn connectors (drawn first, under everything)
       ctx.strokeStyle = "#6a6a6a";
       ctx.lineWidth = 3;
-      if (osmEnabled) {
+      if (osmEnabled && showFullRegion) {
         for (const road of connectorRoads()) {
           ctx.beginPath();
           road.pts.forEach(([x, z], i) =>
@@ -453,25 +458,40 @@ export default function GTAEngine3D() {
       }
 
       // core city streets
-      ctx.strokeStyle = "rgba(220,220,220,0.75)";
-      ctx.lineWidth = 1;
-      for (const st of NUERNBERG_STREETS) {
-        ctx.beginPath();
-        ctx.moveTo(X(st.start.x), Z(st.start.z));
-        ctx.lineTo(X(st.end.x), Z(st.end.z));
-        ctx.stroke();
+      if (!localOsm) {
+        ctx.strokeStyle = "rgba(220,220,220,0.75)";
+        ctx.lineWidth = 1;
+        for (const st of NUERNBERG_STREETS) {
+          ctx.beginPath();
+          ctx.moveTo(X(st.start.x), Z(st.start.z));
+          ctx.lineTo(X(st.end.x), Z(st.end.z));
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("NÜRNBERG — deine Stadt", X(0), Z(320));
       }
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "700 13px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("NÜRNBERG — deine Stadt", X(0), Z(320));
 
       // real OSM districts
       for (const d of regionDataRef.current.districts) {
+        if (localOsm && !inMap(d.def.offset.x, d.def.offset.z)) continue;
         const hex = "#" + d.def.accent.toString(16).padStart(6, "0");
-        ctx.strokeStyle = "rgba(200,210,220,0.6)";
-        ctx.lineWidth = 0.8;
         for (const st of d.json.streets) {
+          ctx.strokeStyle = localOsm
+            ? st.t === "main"
+              ? "#d7e3ea"
+              : st.t === "side"
+                ? "#9fb3c8"
+                : "#64748b"
+            : "rgba(200,210,220,0.6)";
+          ctx.lineWidth = localOsm
+            ? st.t === "main"
+              ? 2.4
+              : st.t === "side"
+                ? 1.5
+                : 0.9
+            : 0.8;
           ctx.beginPath();
           st.pts.forEach(([x, z], i) => {
             const wx = d.def.offset.x + x;
@@ -480,34 +500,39 @@ export default function GTAEngine3D() {
           });
           ctx.stroke();
         }
-        // landmarks as gold dots, a few named
-        d.landmarks.slice(0, 12).forEach((l, i) => {
-          ctx.beginPath();
-          ctx.arc(X(l.x), Z(l.z), 2, 0, Math.PI * 2);
-          ctx.fillStyle = "#ffd54a";
-          ctx.fill();
-          if (i < 2) {
-            ctx.fillStyle = "rgba(255,213,74,0.9)";
-            ctx.font = "9px system-ui, sans-serif";
-            ctx.fillText(
-              l.name.length > 34 ? l.name.slice(0, 33) + "…" : l.name,
-              X(l.x),
-              Z(l.z) - 5,
-            );
-          }
-        });
-        ctx.fillStyle = hex;
-        ctx.font = "700 13px system-ui, sans-serif";
-        ctx.fillText(
-          d.def.name.toUpperCase(),
-          X(d.def.offset.x),
-          Z(d.def.offset.z - d.json.sizeMeters / 2 - 40),
-        );
+        // landmarks as gold dots, with fewer labels in the local view
+        d.landmarks
+          .filter((landmark) => !localOsm || inMap(landmark.x, landmark.z))
+          .slice(0, localOsm ? 6 : 12)
+          .forEach((l, i) => {
+            ctx.beginPath();
+            ctx.arc(X(l.x), Z(l.z), 2, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffd54a";
+            ctx.fill();
+            if (i < (localOsm ? 1 : 2)) {
+              ctx.fillStyle = "rgba(255,213,74,0.9)";
+              ctx.font = "9px system-ui, sans-serif";
+              ctx.fillText(
+                l.name.length > 34 ? l.name.slice(0, 33) + "…" : l.name,
+                X(l.x),
+                Z(l.z) - 5,
+              );
+            }
+          });
+        if (!localOsm) {
+          ctx.fillStyle = hex;
+          ctx.font = "700 13px system-ui, sans-serif";
+          ctx.fillText(
+            d.def.name.toUpperCase(),
+            X(d.def.offset.x),
+            Z(d.def.offset.z - d.json.sizeMeters / 2 - 40),
+          );
+        }
       }
 
       // entangled portals: violet pair joined by a dashed thread
       const portals = regionDataRef.current.portals;
-      if (portals) {
+      if (portals && showFullRegion) {
         ctx.setLineDash([6, 6]);
         ctx.strokeStyle = "#b46bff";
         ctx.lineWidth = 1.2;
@@ -528,6 +553,7 @@ export default function GTAEngine3D() {
       // your people — gold with names once you've met, cyan dots before.
       // the map literally shows who in the city remembers you
       for (const p of regionDataRef.current.people) {
+        if (localOsm && !inMap(p.x, p.z)) continue;
         ctx.beginPath();
         ctx.arc(X(p.x), Z(p.z), p.known ? 3 : 2, 0, Math.PI * 2);
         ctx.fillStyle = p.known ? "#ffd54a" : "#7fd4e8";
@@ -595,7 +621,7 @@ export default function GTAEngine3D() {
     draw();
     const iv = setInterval(draw, 300);
     return () => clearInterval(iv);
-  }, [showMap, worldSpawn, mapWorld, osmEnabled]);
+  }, [showMap, worldSpawn, mapWorld, osmEnabled, showFullRegion]);
 
   const onMapClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = mapCanvasRef.current;
@@ -2376,9 +2402,9 @@ export default function GTAEngine3D() {
     // Your car waits at the curb beside the spawn, not on top of you —
     // parked parallel like everything else on this street.
     carGroup.position.set(
-      worldSpawn.position.x + 14,
+      worldSpawn.position.x + PLAYER_CAR_OFFSET.x,
       0,
-      worldSpawn.position.z - 6,
+      worldSpawn.position.z + PLAYER_CAR_OFFSET.z,
     );
     carGroup.rotation.y = 0; // nose north, along the curb line
     carGroup.scale.setScalar(worldSettings.vehicleScale);
@@ -2422,19 +2448,9 @@ export default function GTAEngine3D() {
     };
 
     const parkedCars: THREE.Group[] = [];
-    // west curb row, evenly spaced, all noses north — nice and neat.
-    // These are offsets from PLAYER_SPAWN (world coords), which sits at
-    // district-local (-15, 15) inside the real Aufseßplatz footprint.
-    // px=-14 used to land at district-local x≈-29, inside two actual
-    // buildings (x -26..-49) — cars parked visibly through a wall on
-    // first launch. px=-5 lands at local x=-20, verified clear against
-    // public/maps/aufsessplatz.json.
-    const PARKED_SPOTS: Array<[number, number, number, KenneyCarModel]> = [
-      [-5, -14, 0x992222, "sedan"],
-      [-5, 0, 0x226644, "hatchback-sports"],
-      [-5, 14, 0xb8a24a, "suv-luxury"],
-    ];
-    for (const [px, pz, color, model] of PARKED_SPOTS) {
+    // OSM uses two measured curb spaces; the curated courtyard keeps its row.
+    const parkedSpots = osmEnabled ? OSM_PARKED_SPOTS : CURATED_PARKED_SPOTS;
+    for (const [px, pz, color, model] of parkedSpots) {
       const parked = makeParkedCar(color);
       void mountKenneyCar(parked, model, {
         targetLength: 8,
@@ -5674,9 +5690,8 @@ export default function GTAEngine3D() {
         </div>
       )}
 
-      {/* REGION MAP — the whole world on one sheet: your city, Fürth,
-          Erlangen (MPI), Nürnberg Altstadt, Berlin, autobahns, portals.
-          Click anywhere to set a waypoint beacon. */}
+      {/* MAP — local by default, full region on request. Click anywhere to set
+          a waypoint beacon. */}
       {showMap && (
         <div
           style={{
@@ -5691,12 +5706,55 @@ export default function GTAEngine3D() {
             gap: 8,
           }}
         >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              width: "min(92vw, 130vh)",
+              minHeight: 44,
+              color: "#e5f4ff",
+              fontFamily: "monospace",
+              fontSize: isMobile ? 11 : 13,
+              fontWeight: 700,
+            }}
+          >
+            <span>
+              {osmEnabled
+                ? showFullRegion
+                  ? "FULL REGION"
+                  : "LOCAL · AUFSEßPLATZ"
+                : "CURATED CITY"}
+            </span>
+            {osmEnabled && (
+              <button
+                type="button"
+                onClick={() => setShowFullRegion((current) => !current)}
+                aria-pressed={showFullRegion}
+                style={{
+                  minHeight: 40,
+                  padding: "8px 12px",
+                  border: "1px solid rgba(125,231,255,0.55)",
+                  borderRadius: 8,
+                  background: "rgba(4,10,18,0.88)",
+                  color: "#7de7ff",
+                  fontFamily: "monospace",
+                  fontSize: isMobile ? 10 : 11,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                {showFullRegion ? "LOCAL MAP" : "FULL REGION"}
+              </button>
+            )}
+          </div>
           <canvas
             ref={mapCanvasRef}
             onClick={onMapClick}
             style={{
               width: "min(92vw, 130vh)",
-              height: "min(82vh, 92vw)",
+              height: "min(74vh, 92vw)",
               border: "2px solid rgba(255,255,255,0.35)",
               borderRadius: 12,
               cursor: "crosshair",
@@ -5706,7 +5764,11 @@ export default function GTAEngine3D() {
             style={{
               color: "#cfe8cf",
               fontFamily: "monospace",
-              fontSize: 13,
+              fontSize: isMobile ? 11 : 13,
+              lineHeight: 1.5,
+              maxWidth: "calc(100vw - 24px)",
+              padding: "0 12px",
+              textAlign: "center",
               textShadow: "1px 1px 0 #000",
             }}
           >

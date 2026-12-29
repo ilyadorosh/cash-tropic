@@ -62,3 +62,40 @@ export function getWorldSettings(
     },
   };
 }
+
+export interface MapWorldBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export const OSM_MAP_WORLD: MapWorldBounds = {
+  minX: -2400,
+  maxX: 3200,
+  minZ: -4200,
+  maxZ: 800,
+};
+
+export const CURATED_MAP_WORLD: MapWorldBounds = {
+  minX: -340,
+  maxX: 400,
+  minZ: -380,
+  maxZ: 380,
+};
+
+export function getMapWorld(
+  osmEnabled: boolean,
+  fullRegion: boolean,
+  spawn: { x: number; z: number },
+): MapWorldBounds {
+  if (!osmEnabled) return CURATED_MAP_WORLD;
+  if (fullRegion) return OSM_MAP_WORLD;
+  const radius = 160;
+  return {
+    minX: spawn.x - radius,
+    maxX: spawn.x + radius,
+    minZ: spawn.z - radius,
+    maxZ: spawn.z + radius,
+  };
+}

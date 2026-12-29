@@ -17,7 +17,8 @@ The play loop is the front door: Black Hole Slingshot leads into live cellular a
 - **ASK THE CITY FOR A NOTE** calls the existing `/api/characterThink` route only after an explicit press. If the model is unavailable, a local example is shown instead. Loop progress is browser-local under `cash-tropic:play-loop-v1`; it is not shared progression.
 - `/game?mode=3d` opens the handcrafted 3D city at the curated Südstadt spawn `(0, 200)`. The default curated mode clears building plots around the courtyard, uses smaller actors and cars, increases ambient population, and makes traffic contact soft: vehicles push rather than causing traffic-contact damage, and pedestrians flee rather than being hit by traffic.
 - The 3D **OSM OFF · CURATED / OSM ON · REAL MAP** button rebuilds the world in the other mode. `/game?mode=3d&osm=1` opts into OpenStreetMap directly; `osm=0` selects curated mode. The preference is stored locally as `cash-tropic:osm-enabled`.
-- Curated mode does not load OSM districts, autobahn connectors, or Neon Grid, and its full map uses a readable core-city extent. OSM mode retains the real Aufseßplatz spawn, regional districts, connectors, full regional map, and Neon Grid mission.
+- Curated mode does not load OSM districts, autobahn connectors, or Neon Grid, and its map uses a readable core-city extent. OSM mode opens with a **local Aufseßplatz map** around the player and mission; **FULL REGION** explicitly restores distant districts, connectors, and portals.
+- The measured OSM spawn is `(725, 495)`, district-local `(25, 95)`, with **25.4 m building clearance** and **17 m road clearance**. The player car and two parked cars use tested curb spaces. Neon Grid remains in its separate clear pocket at `(710, 380)`, approximately **116 m north** of the spawn rather than crowding it.
 - `/game?mode=simcity` edits a small city with roads, homes, shops, factories, trucks, workers, congestion, and deliveries.
 - **PLAY IN 3D** converts that city into the existing `GameMap` and `Building` formats and saves it in the browser-local `cash-tropic:world-packet` packet.
 - Engine3D reads the local packet first. It uses `/api/game/map` and `/api/game/buildings` only as a fallback when no local city exists. This does not overwrite shared Redis maps or buildings.
@@ -32,7 +33,7 @@ The play loop is the front door: Black Hole Slingshot leads into live cellular a
 
 ## Playable OSM Neon Grid slice
 
-The slice is in the existing main world's opt-in OSM mode, not a new mode and not the curated spawn. Its origin is `PLAYER_SPAWN + (25, -35)` in world X/Z, with the console approximately 35 meters from the real spawn marker. The factory, transformer hardware, console, two kiosks, technician, paths, and overhead cables are real Three.js geometry with colliders. It is a fictional playable landmark inspired by Nürnberg industry, not a surveyed Siemens Energy building.
+The slice is in the existing main world's opt-in OSM mode, not a new mode and not the curated spawn. Its fixed origin is `(710, 380)` in world X/Z, approximately 116 meters north of the measured OSM spawn. Keeping the mission in this separate clear pocket gives the spawn more breathing room without moving factory geometry into buildings. The factory, transformer hardware, console, two kiosks, technician, paths, and overhead cables are real Three.js geometry with colliders. It is a fictional playable landmark inspired by Nürnberg industry, not a surveyed Siemens Energy building.
 
 The interaction sequence is explicit and tested:
 
@@ -65,7 +66,7 @@ The shared packet does **not** automatically create beautiful houses, pedestrian
 
 The latest phone capture shows the current problems clearly: a giant `SÜDSTADT` notification, a large dark minimap, several stacked HUD cards, and flat-colored buildings. The supplied reference image points toward neon storefront signs, warm street lamps, reflective-looking pavement, a visible character, and a concise mission prompt. It is a direction, not a claim that the current renderer already matches it.
 
-The current visual pass addresses the first layer: smaller phone HUD text and zone notifications, no phone minimap (the **M** control still opens the full map), colored neon signs, darker facade materials with trim and window bands, sidewalks, and lamp glow. The newest pass makes the handmade courtyard the default spawn, moves OSM and Neon Grid behind an explicit switch, shrinks the player and ambient actors, and increases curated life with soft traffic contact. These newest spawn and play-loop changes still need on-device visual and interaction review; no interactive WebGL renderer is available in the sandbox.
+The current visual pass addresses the first layer: smaller phone HUD text and zone notifications, no phone minimap (the **M** control still opens the full map), colored neon signs, darker facade materials with trim and window bands, sidewalks, and lamp glow. The newest pass makes the handmade courtyard the default spawn, moves OSM and Neon Grid behind an explicit switch, shrinks the player and ambient actors, increases curated life with soft traffic contact, moves the OSM spawn to a measured open area, and adds a simpler local map with an explicit full-region view. These newest spawn, map, and play-loop changes still need on-device visual and interaction review; no interactive WebGL renderer is available in the sandbox.
 
 These requests remain explicitly tracked rather than being treated as finished:
 

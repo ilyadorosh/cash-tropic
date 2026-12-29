@@ -1,6 +1,8 @@
 // NuernbergMap.ts - The definitive map of our Nürnberg
 // GRAND THERMODYNAMISCHE AUTOBAHN - Teaching physics through driving!
 
+import { OSM_SPAWN_POSITION } from "./spawnLayout";
+
 export interface MapLocation {
   id: string;
   name: string;
@@ -33,10 +35,10 @@ export interface Zone {
 // THE MAP - Exact coordinates for everything
 // =====================================================
 
-// PLAYER SPAWN - Clear area, guaranteed no buildings
+// PLAYER SPAWN - measured open area south of the Aufseßplatz fountain
 export const PLAYER_SPAWN = {
-  // Nymphenbrunnen / Aufseßplatz in the mounted real-map district.
-  position: { x: 685, z: 415 },
+  // District-local (25, 95): 25.4m building clearance and 17m road clearance.
+  position: { ...OSM_SPAWN_POSITION },
   rotation: 0, // Facing north (negative Z)
   zone: "Südstadt",
 };

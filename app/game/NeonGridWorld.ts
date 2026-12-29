@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { PLAYER_SPAWN } from "./NuernbergMap";
+import { NEON_GRID_ORIGIN } from "./spawnLayout";
 import {
   NeonGridMission,
   NEON_GRID_POSITIONS,
@@ -10,10 +10,7 @@ import {
   type NeonGridTarget,
 } from "./neonGridModel";
 
-export const NEON_GRID_ORIGIN: NeonGridPoint = {
-  x: PLAYER_SPAWN.position.x + 25,
-  z: PLAYER_SPAWN.position.z - 35,
-};
+export { NEON_GRID_ORIGIN };
 
 interface NeonGridWorldOptions {
   scene: THREE.Scene;
