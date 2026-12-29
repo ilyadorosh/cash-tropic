@@ -51,3 +51,17 @@ test("the NCA gallery is a full-width touch-scrollable document", () => {
   assert.match(root, /-webkit-overflow-scrolling:\s*touch/);
   assert.match(root, /user-select:\s*text/);
 });
+
+test("the dashboard uses normal document flow and a responsive play grid", () => {
+  const css = cssFor("app/dashboard/dashboard.module.scss");
+  const dashboard = declarations(css, ".dashboard");
+  const playGrid = declarations(css, ".playGrid");
+
+  assert.match(dashboard, /position:\s*relative/);
+  assert.doesNotMatch(dashboard, /position:\s*fixed/);
+  assert.match(dashboard, /height:\s*auto/);
+  assert.match(dashboard, /min-height:\s*100dvh/);
+  assert.match(dashboard, /overflow-y:\s*visible/);
+  assert.match(playGrid, /display:\s*grid/);
+  assert.match(playGrid, /grid-template-columns:/);
+});

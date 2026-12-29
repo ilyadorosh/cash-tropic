@@ -158,8 +158,15 @@ const navItems: NavItem[] = [
     href: "/game",
     icon: "🎮",
     title: "Game Engine",
-    description: "3D exploration & play",
+    description: "Black Hole play loop, curated city & OSM",
     status: "beta",
+  },
+  {
+    href: "/nca",
+    icon: "🧬",
+    title: "NCA·TV",
+    description: "Live neural cellular automata",
+    status: "live",
   },
   {
     href: "/conversations",
@@ -195,6 +202,44 @@ const navItems: NavItem[] = [
     title: "Profiles",
     description: "Manage user profiles",
     status: "live",
+  },
+];
+
+const playLinks = [
+  {
+    href: "/game",
+    label: "DEFAULT",
+    title: "Black Hole play loop",
+    description: "Slingshot, automata, music, and kind notes.",
+    color: "#ff9ad5",
+  },
+  {
+    href: "/game?mode=3d",
+    label: "CURATED",
+    title: "3D city",
+    description: "A quieter spawn, soft traffic, and explicit OSM.",
+    color: "#7de7ff",
+  },
+  {
+    href: "/nca",
+    label: "LIVE",
+    title: "NCA·TV",
+    description: "Perturb living neural cellular automata.",
+    color: "#7dffb1",
+  },
+  {
+    href: "/game?mode=field",
+    label: "EXPERIMENT",
+    title: "Dig Lab",
+    description: "Dig, seed, and sample a cellular field.",
+    color: "#ffd166",
+  },
+  {
+    href: "/game?mode=simcity",
+    label: "BUILD",
+    title: "SimCity",
+    description: "Connect homes, shops, roads, and deliveries.",
+    color: "#b9a8ff",
   },
 ];
 
@@ -337,9 +382,19 @@ export default function DashboardPage() {
   return (
     <div className={styles.dashboard}>
       <header className={styles.header}>
-        <h1>🌊 Cash Tropic</h1>
+        <div className={styles.headerTop}>
+          <Link href="/" className={styles.headerLink}>
+            ← Home
+          </Link>
+          <Link href="/game" className={styles.headerLink}>
+            Play now →
+          </Link>
+        </div>
+        <p className={styles.headerKicker}>PLAY · BUILD · EXPERIMENT</p>
+        <h1>Cash Tropic</h1>
         <p className={styles.subtitle}>
-          Project Meta-Dashboard • Building the future of AI interaction
+          A quiet control room for the play loop, city, labs, models, and the
+          next small thing.
         </p>
         <div className={styles.progressOverview}>
           <div className={styles.progressBar}>
@@ -349,7 +404,7 @@ export default function DashboardPage() {
             />
           </div>
           <span className={styles.progressText}>
-            {overallProgress}% Complete
+            {overallProgress}% roadmap
           </span>
         </div>
       </header>
@@ -391,6 +446,42 @@ export default function DashboardPage() {
               </span>
               <span className={styles.statLabel}>Live Features</span>
             </div>
+          </div>
+        </section>
+
+        <section className={styles.playSection} aria-labelledby="play-heading">
+          <div className={styles.sectionHeading}>
+            <div>
+              <p className={styles.sectionKicker}>PLAY / BUILD / EXPERIMENT</p>
+              <h2 id="play-heading">Jump back in</h2>
+            </div>
+            <Link href="/game" className={styles.primaryLink}>
+              Open play loop →
+            </Link>
+          </div>
+          <div className={styles.playGrid}>
+            {playLinks.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={styles.playCard}
+                style={{ borderColor: item.color }}
+              >
+                <span
+                  className={styles.playLabel}
+                  style={{ color: item.color }}
+                >
+                  {item.label}
+                </span>
+                <strong className={styles.playCardTitle}>{item.title}</strong>
+                <span className={styles.playDescription}>
+                  {item.description}
+                </span>
+                <span className={styles.playArrow} aria-hidden="true">
+                  ↗
+                </span>
+              </Link>
+            ))}
           </div>
         </section>
 
