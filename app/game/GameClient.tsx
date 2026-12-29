@@ -19,6 +19,11 @@ const KaivosGame = dynamic(() => import("../kaivos/KaivosGame"), {
   loading: () => <EngineLoading label="Kaivos 4D" />,
 });
 
+const LogisticsGame = dynamic(() => import("./LogisticsGame"), {
+  ssr: false,
+  loading: () => <EngineLoading label="Overclocked City" />,
+});
+
 function EngineLoading({ label }: { label: string }) {
   return (
     <div
@@ -64,6 +69,8 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
       <div style={{ position: "absolute", inset: 0 }}>
         {mode === "kaivos" ? (
           <KaivosGame embedded />
+        ) : mode === "logistics" ? (
+          <LogisticsGame />
         ) : mode === "2d" ? (
           <Engine2D />
         ) : (
