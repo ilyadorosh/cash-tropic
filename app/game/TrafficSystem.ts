@@ -491,6 +491,68 @@ export class TrafficSystem {
   // Draw streets (call once during init)
   drawStreets(): THREE.Group {
     const streetsGroup = new THREE.Group();
+    const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x3d4852 });
+    const curbMat = new THREE.MeshBasicMaterial({ color: 0x7f8b99 });
+    const lampPoleMat = new THREE.MeshLambertMaterial({ color: 0x1a2330 });
+    const lampBulbMat = new THREE.MeshBasicMaterial({
+      color: 0xffd58a,
+      toneMapped: false,
+    });
+    const lampPoolMat = new THREE.MeshBasicMaterial({
+      color: 0xffb35c,
+      transparent: true,
+      opacity: 0.12,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const lampPoleGeo = new THREE.CylinderGeometry(0.09, 0.12, 4.8, 6);
+    const lampBulbGeo = new THREE.SphereGeometry(0.24, 8, 6);
+    const lampPoolGeo = new THREE.CircleGeometry(3.2, 16);
+    lampPoolGeo.rotateX(-Math.PI / 2);
+    const sidewalkGeo = new THREE.PlaneGeometry(4.8, 1);
+    const curbGeo = new THREE.PlaneGeometry(0.3, 1);
+    const sidewalkMatrices: THREE.Matrix4[] = [];
+    const curbMatrices: THREE.Matrix4[] = [];
+    const lampPoleMatrices: THREE.Matrix4[] = [];
+    const lampBulbMatrices: THREE.Matrix4[] = [];
+    const lampPoolMatrices: THREE.Matrix4[] = [];
+    const transform = new THREE.Object3D();
+    const planeMatrix = (
+      x: number,
+      y: number,
+      z: number,
+      angle: number,
+      length: number,
+    ) => {
+      transform.position.set(x, y, z);
+      transform.rotation.set(-Math.PI / 2, 0, angle);
+      transform.scale.set(1, length, 1);
+      transform.updateMatrix();
+      return transform.matrix.clone();
+    };
+    const pointMatrix = (x: number, y: number, z: number) => {
+      transform.position.set(x, y, z);
+      transform.rotation.set(0, 0, 0);
+      transform.scale.set(1, 1, 1);
+      transform.updateMatrix();
+      return transform.matrix.clone();
+    };
+    const addInstances = (
+      geometry: THREE.BufferGeometry,
+      material: THREE.Material,
+      matrices: THREE.Matrix4[],
+      receiveShadow = false,
+    ) => {
+      if (matrices.length === 0) return;
+      const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+      matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.receiveShadow = receiveShadow;
+      mesh.frustumCulled = false;
+      streetsGroup.add(mesh);
+    };
 
     NUERNBERG_STREETS.forEach((street) => {
       const dx = street.end.x - street.start.x;
@@ -500,13 +562,15 @@ export class TrafficSystem {
 
       // Asphalt
       const roadGeo = new THREE.PlaneGeometry(street.width, length);
-      const roadMat = new THREE.MeshLambertMaterial({
+      const roadMat = new THREE.MeshPhongMaterial({
         color:
           street.type === "main"
-            ? 0x333333
+            ? 0x1d2635
             : street.type === "side"
-              ? 0x444444
-              : 0x555555,
+              ? 0x273242
+              : 0x303b48,
+        shininess: 65,
+        specular: 0x334455,
       });
       const road = new THREE.Mesh(roadGeo, roadMat);
       road.rotation.x = -Math.PI / 2;
@@ -518,6 +582,30 @@ export class TrafficSystem {
       );
       road.receiveShadow = true;
       streetsGroup.add(road);
+
+      [-1, 1].forEach((side) => {
+        const walkOffset = side * (street.width / 2 + 2.4);
+        sidewalkMatrices.push(
+          planeMatrix(
+            (street.start.x + street.end.x) / 2 + Math.cos(angle) * walkOffset,
+            0.025,
+            (street.start.z + street.end.z) / 2 - Math.sin(angle) * walkOffset,
+            angle,
+            length,
+          ),
+        );
+
+        const curbOffset = side * (street.width / 2 + 0.15);
+        curbMatrices.push(
+          planeMatrix(
+            (street.start.x + street.end.x) / 2 + Math.cos(angle) * curbOffset,
+            0.09,
+            (street.start.z + street.end.z) / 2 - Math.sin(angle) * curbOffset,
+            angle,
+            length,
+          ),
+        );
+      });
 
       // Narrow painted shoulders help the roads read from a distance.
       const shoulderColor =
@@ -572,7 +660,28 @@ export class TrafficSystem {
           streetsGroup.add(dash);
         }
       }
+
+      if (street.type !== "alley") {
+        const spacing = street.type === "main" ? 64 : 96;
+        for (let t = 24; t < length; t += spacing) {
+          const side = Math.floor(t / spacing) % 2 === 0 ? -1 : 1;
+          const offset = side * (street.width / 2 + 3.5);
+          const x =
+            street.start.x + (dx / length) * t + Math.cos(angle) * offset;
+          const z =
+            street.start.z + (dz / length) * t - Math.sin(angle) * offset;
+          lampPoleMatrices.push(pointMatrix(x, 2.4, z));
+          lampBulbMatrices.push(pointMatrix(x, 4.8, z));
+          lampPoolMatrices.push(pointMatrix(x, 0.09, z));
+        }
+      }
     });
+
+    addInstances(sidewalkGeo, sidewalkMat, sidewalkMatrices, true);
+    addInstances(curbGeo, curbMat, curbMatrices);
+    addInstances(lampPoleGeo, lampPoleMat, lampPoleMatrices);
+    addInstances(lampBulbGeo, lampBulbMat, lampBulbMatrices);
+    addInstances(lampPoolGeo, lampPoolMat, lampPoolMatrices);
 
     return streetsGroup;
   }

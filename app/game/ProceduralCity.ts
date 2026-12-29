@@ -111,6 +111,7 @@ export function createNeonSign(
   color: string,
   width: number = 4,
   height: number = 1,
+  bgColor: string = "#111111",
 ): THREE.Group {
   const group = new THREE.Group();
 
@@ -119,8 +120,11 @@ export function createNeonSign(
   const glowMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(color),
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.42,
     side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
   });
   const glow = new THREE.Mesh(glowGeo, glowMat);
   glow.position.z = -0.05;
@@ -128,11 +132,12 @@ export function createNeonSign(
 
   // Sign face
   const signGeo = new THREE.PlaneGeometry(width, height);
-  const texture = createTextTexture(text, color, "#111111", 36, 256, 64);
+  const texture = createTextTexture(text, color, bgColor, 36, 256, 64);
   const signMat = new THREE.MeshBasicMaterial({
     map: texture,
     transparent: true,
     side: THREE.DoubleSide,
+    toneMapped: false,
   });
   const sign = new THREE.Mesh(signGeo, signMat);
   group.add(sign);
@@ -396,8 +401,8 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
           {
             text: parsed.mainSign || parsed.name,
             position: "front",
-            color: "#ffffff",
-            bgColor: parsed.color || "#333333",
+            color: parsed.color || "#00ccff",
+            bgColor: "#101522",
           },
         ],
         position: { x: slotX, z: slotZ },
@@ -477,6 +482,9 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
 
     const options = fallbacks[zone.theme] || fallbacks.residential;
     const choice = options[Math.floor(Math.random() * options.length)];
+    const neonColor = `#${new THREE.Color(choice.color)
+      .lerp(new THREE.Color(0xffffff), 0.35)
+      .getHexString()}`;
 
     return {
       id: `bld_fallback_${Date.now()}`,
@@ -487,8 +495,8 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
         {
           text: choice.sign,
           position: "front",
-          color: "#ffffff",
-          bgColor: "#222222",
+          color: neonColor,
+          bgColor: "#101522",
         },
       ],
       position: { x, z },
@@ -505,12 +513,45 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
 
     // Main structure
     const bodyGeo = new THREE.BoxGeometry(w, h, d);
-    const bodyMat = new THREE.MeshLambertMaterial({ color: building.color });
+    const facadeColor = new THREE.Color(building.color).multiplyScalar(0.58);
+    const bodyMat = new THREE.MeshLambertMaterial({
+      color: facadeColor,
+      emissive: new THREE.Color(building.color).multiplyScalar(0.06),
+    });
     const body = new THREE.Mesh(bodyGeo, bodyMat);
     body.position.y = h / 2;
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
+
+    const trimMat = new THREE.MeshLambertMaterial({
+      color: 0x111a2c,
+      emissive: 0x07101c,
+    });
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.35, 0.65, d + 0.35),
+      trimMat,
+    );
+    base.position.y = 0.325;
+    group.add(base);
+    const cornice = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.45, 0.35, d + 0.45),
+      trimMat,
+    );
+    cornice.position.y = h - 0.2;
+    group.add(cornice);
+
+    const cornerMat = new THREE.MeshLambertMaterial({
+      color: new THREE.Color(building.color).multiplyScalar(0.34),
+    });
+    [-1, 1].forEach((side) => {
+      const corner = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, h, 0.22),
+        cornerMat,
+      );
+      corner.position.set(side * (w / 2 + 0.08), h / 2, d / 2 + 0.08);
+      group.add(corner);
+    });
 
     // Add signs
     building.signs.forEach((sign) => {
@@ -532,12 +573,22 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
     if (Math.random() > 0.5) {
       const awningGeo = new THREE.BoxGeometry(w * 0.6, 0.3, 3);
       const awningMat = new THREE.MeshLambertMaterial({
-        color: new THREE.Color().setHSL(Math.random(), 0.7, 0.4),
+        color: new THREE.Color(building.color).multiplyScalar(0.62),
+        emissive: new THREE.Color(building.color).multiplyScalar(0.12),
       });
       const awning = new THREE.Mesh(awningGeo, awningMat);
       awning.position.set(0, 4.5, d / 2 + 1.5);
       awning.rotation.x = -0.2;
       group.add(awning);
+      const awningGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.6, 0.08, 0.12),
+        new THREE.MeshBasicMaterial({
+          color: building.color,
+          toneMapped: false,
+        }),
+      );
+      awningGlow.position.set(0, 4.35, d / 2 + 2.85);
+      group.add(awningGlow);
     }
 
     group.position.set(building.position.x, 0, building.position.z);
@@ -556,14 +607,26 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
     switch (sign.position) {
       case "front":
         // Main sign above door
-        const frontSign = createNeonSign(sign.text, sign.color, w * 0.8, 2);
-        frontSign.position.set(0, h - 1, d / 2 + 0.2);
+        const frontSign = createNeonSign(
+          sign.text,
+          sign.color,
+          w * 0.8,
+          2,
+          sign.bgColor,
+        );
+        frontSign.position.set(0, Math.min(5.5, h - 1), d / 2 + 0.2);
         signGroup.add(frontSign);
         break;
 
       case "roof":
         // Rooftop sign
-        const roofSign = createNeonSign(sign.text, sign.color, w * 0.6, 3);
+        const roofSign = createNeonSign(
+          sign.text,
+          sign.color,
+          w * 0.6,
+          3,
+          sign.bgColor,
+        );
         roofSign.position.set(0, h + 2, 0);
         signGroup.add(roofSign);
         break;
@@ -591,7 +654,13 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
 
       case "side":
         // Side wall sign
-        const sideSign = createNeonSign(sign.text, sign.color, 6, 2);
+        const sideSign = createNeonSign(
+          sign.text,
+          sign.color,
+          6,
+          2,
+          sign.bgColor,
+        );
         sideSign.position.set(w / 2 + 0.2, h * 0.6, 0);
         sideSign.rotation.y = Math.PI / 2;
         signGroup.add(sideSign);
@@ -619,6 +688,13 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
     const windowsPerFloor = Math.floor(w / 5);
 
     for (let floor = 1; floor < floors; floor++) {
+      const band = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.15, 0.12, 0.18),
+        frameMat,
+      );
+      band.position.set(0, floor * 4 - 1.35, d / 2 + 0.12);
+      group.add(band);
+
       for (let i = 0; i < windowsPerFloor; i++) {
         const xOffset = (i - (windowsPerFloor - 1) / 2) * 4;
         const yOffset = floor * 4;
@@ -626,7 +702,7 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
         // Window glass
         const windowGeo = new THREE.PlaneGeometry(2, 2.5);
         const windowMesh = new THREE.Mesh(windowGeo, windowMat);
-        windowMesh.position.set(xOffset, yOffset, d / 2 + 0.1);
+        windowMesh.position.set(xOffset, yOffset, d / 2 + 0.16);
         group.add(windowMesh);
 
         // Random lit windows at night (emissive)
@@ -635,9 +711,10 @@ Antworte NUR mit gültigem JSON in diesem exakten Format:
             color: 0xffee88,
             transparent: true,
             opacity: 0.9,
+            toneMapped: false,
           });
           const litWindow = new THREE.Mesh(windowGeo, litMat);
-          litWindow.position.set(xOffset, yOffset, d / 2 + 0.05);
+          litWindow.position.set(xOffset, yOffset, d / 2 + 0.18);
           group.add(litWindow);
         }
       }

@@ -147,19 +147,19 @@
   background: rgba(255, 212, 121, 0.08);
 }
 
-@media (max-width: 780px) {
+@media (max-width: 900px) {
   .panel {
     top: 76px;
     right: 10px;
     bottom: auto;
-    width: 230px;
+    width: min(230px, calc(100vw - 180px));
     max-height: min(420px, 38dvh);
     padding: 9px;
     overflow-y: auto;
   }
 
   .panel.compact {
-    width: 218px;
+    width: min(218px, calc(100vw - 180px));
     max-height: none;
     overflow: visible;
   }

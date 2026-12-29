@@ -29,7 +29,7 @@ export default function CoreSamplePanel() {
     setLegacySample(
       parseFieldSample(window.localStorage.getItem(FIELD_SAMPLE_KEY)),
     );
-    setExpanded(!window.matchMedia("(max-width: 780px)").matches);
+    setExpanded(!window.matchMedia("(max-width: 900px)").matches);
   }, []);
 
   useEffect(() => {

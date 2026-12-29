@@ -872,7 +872,15 @@ export default function GTAEngine3D() {
 
   // Detect mobile
   useEffect(() => {
-    setIsMobile("ontouchstart" in window || navigator.maxTouchPoints > 0);
+    const checkMobile = () =>
+      setIsMobile(
+        "ontouchstart" in window ||
+          navigator.maxTouchPoints > 0 ||
+          window.innerWidth < 900,
+      );
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
   }, []);
 
   useEffect(() => {
@@ -5379,8 +5387,9 @@ export default function GTAEngine3D() {
         <div
           style={{
             position: "absolute",
-            top: 20,
-            left: 20,
+            top: isMobile ? 72 : 20,
+            left: isMobile ? 12 : 20,
+            maxWidth: isMobile ? 150 : undefined,
             fontFamily: "Impact, sans-serif",
             color: "white",
             textShadow: "2px 2px 0 #000",
@@ -5388,16 +5397,19 @@ export default function GTAEngine3D() {
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ fontSize: "40px", color: "#4caf50" }}>
+            <span
+              style={{ fontSize: isMobile ? "28px" : "40px", color: "#4caf50" }}
+            >
               ${stats.money}
             </span>
-            <span style={{ fontSize: "24px" }}>
-              {stats.speed} <span style={{ fontSize: "14px" }}>MPH</span>
+            <span style={{ fontSize: isMobile ? "16px" : "24px" }}>
+              {stats.speed}{" "}
+              <span style={{ fontSize: isMobile ? "10px" : "14px" }}>MPH</span>
             </span>
             {stats.gamma > 1.02 && (
               <span
                 style={{
-                  fontSize: "22px",
+                  fontSize: isMobile ? "16px" : "22px",
                   color: stats.gamma > 1.5 ? "#ff66ff" : "#66ddff",
                   textShadow: "0 0 8px currentColor",
                 }}
@@ -5409,7 +5421,9 @@ export default function GTAEngine3D() {
           </div>
 
           {/* Wanted Stars */}
-          <div style={{ fontSize: "24px", color: "#ffeb3b" }}>
+          <div
+            style={{ fontSize: isMobile ? "16px" : "24px", color: "#ffeb3b" }}
+          >
             {Array(5)
               .fill(0)
               .map((_, i) => (
@@ -5429,11 +5443,11 @@ export default function GTAEngine3D() {
           {/* Health Bar */}
           <div
             style={{
-              width: "250px",
-              height: "20px",
+              width: isMobile ? "140px" : "250px",
+              height: isMobile ? "12px" : "20px",
               background: "#222",
-              border: "2px solid #fff",
-              marginTop: "5px",
+              border: isMobile ? "1px solid #fff" : "2px solid #fff",
+              marginTop: isMobile ? "3px" : "5px",
               transform: "skewX(-20deg)",
             }}
           >
@@ -5449,13 +5463,13 @@ export default function GTAEngine3D() {
 
           <div
             style={{
-              marginTop: "8px",
-              width: "250px",
+              marginTop: isMobile ? "5px" : "8px",
+              width: isMobile ? "150px" : "250px",
               boxSizing: "border-box",
               background: "rgba(4, 10, 18, 0.66)",
               border: "1px solid rgba(70, 224, 255, 0.35)",
               borderRadius: "6px",
-              padding: "7px 9px",
+              padding: isMobile ? "5px 7px" : "7px 9px",
               fontFamily: "monospace",
               textShadow: "none",
               color: "#dff7ff",
@@ -5463,7 +5477,7 @@ export default function GTAEngine3D() {
           >
             <div
               style={{
-                fontSize: "10px",
+                fontSize: isMobile ? "8px" : "10px",
                 color: "#7de7ff",
                 letterSpacing: "1px",
               }}
@@ -5472,7 +5486,7 @@ export default function GTAEngine3D() {
             </div>
             <div
               style={{
-                fontSize: "13px",
+                fontSize: isMobile ? "10px" : "13px",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -5481,7 +5495,9 @@ export default function GTAEngine3D() {
             >
               {modelHud.providerName} / {compactModelName(modelHud.model)}
             </div>
-            <div style={{ fontSize: "12px", color: "#b6c8d4" }}>
+            <div
+              style={{ fontSize: isMobile ? "9px" : "12px", color: "#b6c8d4" }}
+            >
               TEMP {modelHud.temperature.toFixed(1)} / WEATHER{" "}
               {modelHud.weather.toUpperCase()}
             </div>
@@ -5490,7 +5506,11 @@ export default function GTAEngine3D() {
           {/* Relationship indicator */}
           {stats.relationship !== 50 && (
             <div
-              style={{ marginTop: "5px", fontSize: "14px", color: "#ff69b4" }}
+              style={{
+                marginTop: "5px",
+                fontSize: isMobile ? "11px" : "14px",
+                color: "#ff69b4",
+              }}
             >
               ❤️ Maria: {stats.relationship}%
             </div>
@@ -5501,6 +5521,7 @@ export default function GTAEngine3D() {
             onClick={() => setShowMap(true)}
             title="Karte öffnen (M)"
             style={{
+              display: isMobile ? "none" : "block",
               marginTop: "20px",
               border: "2px solid white",
               borderRadius: "50%",
@@ -5901,12 +5922,14 @@ export default function GTAEngine3D() {
       <div
         style={{
           position: "absolute",
-          bottom: "25%",
-          left: "30px",
+          bottom: isMobile ? "31%" : "25%",
+          left: isMobile ? "16px" : "30px",
+          right: isMobile ? "16px" : undefined,
           display: "flex",
           flexDirection: "column",
-          alignItems: "flex-start",
+          alignItems: isMobile ? "center" : "flex-start",
           gap: "10px",
+          maxWidth: isMobile ? "calc(100vw - 32px)" : undefined,
           pointerEvents: "none",
           zIndex: 5,
         }}
@@ -5928,11 +5951,15 @@ export default function GTAEngine3D() {
                 <div
                   style={{
                     fontFamily: '"Pricedown", "Impact", sans-serif',
-                    fontSize: "42px",
+                    fontSize: isMobile ? "24px" : "42px",
+                    lineHeight: 1.1,
                     color: "#fff",
-                    letterSpacing: "2px",
+                    letterSpacing: isMobile ? "1px" : "2px",
                     textTransform: "uppercase",
                     WebkitTextStroke: "1px #000",
+                    background: isMobile ? "rgba(4, 10, 18, 0.72)" : undefined,
+                    borderRadius: isMobile ? "6px" : undefined,
+                    padding: isMobile ? "6px 10px" : undefined,
                   }}
                 >
                   {notif.title}
@@ -5941,10 +5968,11 @@ export default function GTAEngine3D() {
                   <div
                     style={{
                       fontFamily: '"Arial Narrow", Arial, sans-serif',
-                      fontSize: "16px",
+                      fontSize: isMobile ? "12px" : "16px",
                       color: "#ffcc00",
                       fontStyle: "italic",
-                      marginTop: "-5px",
+                      marginTop: isMobile ? "4px" : "-5px",
+                      textAlign: isMobile ? "center" : "left",
                     }}
                   >
                     {notif.subtitle}
@@ -6000,7 +6028,7 @@ export default function GTAEngine3D() {
               <div
                 style={{
                   fontFamily: '"Impact", sans-serif',
-                  fontSize: "36px",
+                  fontSize: isMobile ? "24px" : "36px",
                   color: "#ffcc00",
                   letterSpacing: "2px",
                   textTransform: "uppercase",
@@ -6011,11 +6039,15 @@ export default function GTAEngine3D() {
               </div>
             )}
             {notif.type === "hint" && (
-              <div style={{ maxWidth: 360 }}>
+              <div
+                style={{
+                  maxWidth: isMobile ? "calc(100vw - 32px)" : 360,
+                }}
+              >
                 <div
                   style={{
                     fontFamily: '"Pricedown", "Impact", sans-serif',
-                    fontSize: "28px",
+                    fontSize: isMobile ? "20px" : "28px",
                     color: "#fff",
                     letterSpacing: "1px",
                     textTransform: "uppercase",
@@ -6028,7 +6060,7 @@ export default function GTAEngine3D() {
                   <div
                     style={{
                       fontFamily: '"Arial Narrow", Arial, sans-serif',
-                      fontSize: "18px",
+                      fontSize: isMobile ? "14px" : "18px",
                       color: "#ffcc00",
                     }}
                   >

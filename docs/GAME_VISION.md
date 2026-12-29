@@ -22,6 +22,7 @@ The main 3D game is the front door. Dig Lab, SimCity, Overclock, and Kaivos are 
 - `/game?mode=kaivos` remains the existing 4D laboratory.
 - The map editor has named **Siemens Energy Transformer Factory** and **MAN Factory** presets in addition to generic building types. These are editable building presets, not surveyed real-world models.
 - On small screens the world packet starts as a compact summary with an explicit expand button, keeping the joystick and action controls clear.
+- The existing procedural city has a deterministic visual pass: colored neon signs, darker facades with trim/window bands, sidewalks, and lamp glow. Phone HUD text and notifications are smaller, and the large minimap is hidden while **M** still opens the full map. These changes still need visual review on a phone.
 
 ## What the 3D integration actually is
 
@@ -40,7 +41,29 @@ It does **not** yet automatically create beautiful houses, pedestrians, missions
 5. **Shareable worlds.** Add validated world-packet export/import and an explicit friend-progress format. Keep local-first behavior and ask before any shared database write.
 6. **4D exploration.** Treat the tesseract as a spatial puzzle and monument, not just a HUD effect. Connect its rotations to a place, clue, or mission reward.
 
-Each increment should have a small diff, a focused test where possible, and a phone-sized visual check.
+## Screenshot review and explicit backlog
+
+The latest phone capture shows the current problems clearly: a giant `SÜDSTADT` notification, a large dark minimap, several stacked HUD cards, and flat-colored buildings. The supplied reference image points toward neon storefront signs, warm street lamps, reflective-looking pavement, a visible character, and a concise mission prompt. It is a direction, not a claim that the current renderer already matches it.
+
+The current visual pass addresses the first layer: smaller phone HUD text and zone notifications, no phone minimap (the **M** control still opens the full map), colored neon signs, darker facade materials with trim and window bands, sidewalks, and lamp glow. It still needs an on-device visual review; no interactive WebGL renderer is available in the sandbox.
+
+These requests remain explicitly tracked rather than being treated as finished:
+
+| Request                                                 | Current status                                                                                | Next acceptable evidence                                                                           |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Beautiful, readable street-level world                  | First neon/facade/street pass implemented; visual review pending                              | Phone and desktop captures with readable signs and unobstructed controls                           |
+| Siemens Energy transformer factory and MAN              | Named gray-box editor presets only                                                            | One reference-based landmark with an entrance and interaction                                      |
+| Digging cellular automata connected to the main world   | Shared local field packet exists                                                              | A field change produces a visible, understandable main-world consequence                           |
+| SimCity roads playable in Engine3D                      | Rendering, colliders, and gate geometry exist                                                 | Custom roads adopted by the intended traffic/driving system, without breaking the existing network |
+| Pedestrians, cars, serendipity, exploration with others | Existing pedestrian/traffic systems are not yet art-directed or socially connected            | One small interaction loop with a visible reaction                                                 |
+| Missions                                                | Existing markers and rewards exist; factory-to-Altstadt power/flow mission is not implemented | A real mission with state, instructions, and a visible reward                                      |
+| Share progress with friends                             | Not implemented                                                                               | Validated export/import and an explicit sharing action; no silent server writes                    |
+| Nürnberg tesseract / 4D monument                        | Roadmap only                                                                                  | An approved place, puzzle, and visual reference                                                    |
+| Faster mobile iteration and deployment                  | Not measured in this pass; no Vercel or repo-split change made                                | Phase timings and a measured before/after comparison                                               |
+| Model settings, prompts, and HUD copy                   | Review requested; no provider, credential, or prompt defaults changed                         | Illia approves the specific preset/copy change                                                     |
+| Overclocking and cooling fantasy                        | Playable game mode exists; real hardware claims are not validated                             | Keep game metrics separate from engineering claims                                                 |
+
+Each increment should have a small diff, a focused test where possible, and a phone-sized visual check. No new paid generation pass is required for the deterministic visual work.
 
 ## Landmarks and place identity
 
