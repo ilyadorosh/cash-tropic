@@ -13,6 +13,28 @@ import type {
   ZoneType,
 } from "../game/types";
 
+const LANDMARK_PRESETS = {
+  "siemens-energy": {
+    type: "factory",
+    name: "Siemens Energy Transformer Factory",
+    description:
+      "Transformer factory landmark for power and logistics missions.",
+    width: 150,
+    height: 100,
+    color: "#2d3748",
+  },
+  man: {
+    type: "factory",
+    name: "MAN Factory",
+    description: "Industrial landmark for vehicle and logistics missions.",
+    width: 160,
+    height: 110,
+    color: "#4a5568",
+  },
+} as const;
+
+type BuildingChoice = BuildingType | keyof typeof LANDMARK_PRESETS | "";
+
 type EditorMode = "select" | "building" | "npc" | "road" | "zone" | "preview";
 
 interface EditorState {
@@ -33,7 +55,7 @@ export default function MapEditorPage() {
     isDragging: false,
     dragStart: null,
   });
-  const [newItemType, setNewItemType] = useState<BuildingType | "">("");
+  const [newItemType, setNewItemType] = useState<BuildingChoice>("");
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [zoom, setZoom] = useState(0.5);
@@ -229,14 +251,20 @@ export default function MapEditorPage() {
       const y = (e.clientY - rect.top - offset.y) / zoom;
 
       if (editorState.mode === "building" && newItemType) {
+        const preset =
+          newItemType === "siemens-energy" || newItemType === "man"
+            ? LANDMARK_PRESETS[newItemType]
+            : null;
+        const type = preset?.type ?? (newItemType as BuildingType);
         const newBuilding: Building = {
           id: `building-${Date.now()}`,
-          type: newItemType as BuildingType,
-          name: `New ${newItemType}`,
+          type,
+          name: preset?.name ?? `New ${type}`,
+          description: preset?.description,
           position: { x, y },
-          width: 80,
-          height: 60,
-          color: "#718096",
+          width: preset?.width ?? 80,
+          height: preset?.height ?? 60,
+          color: preset?.color ?? "#718096",
           interactable: true,
         };
         setBuildings((prev) => [...prev, newBuilding]);
@@ -484,7 +512,7 @@ export default function MapEditorPage() {
             </h3>
             <select
               value={newItemType}
-              onChange={(e) => setNewItemType(e.target.value as BuildingType)}
+              onChange={(e) => setNewItemType(e.target.value as BuildingChoice)}
               style={{
                 width: "100%",
                 padding: "10px",
@@ -496,6 +524,10 @@ export default function MapEditorPage() {
             >
               <option value="">Select type...</option>
               <option value="factory">🏭 Factory</option>
+              <option value="siemens-energy">
+                ⚡ Siemens Energy Transformer Factory
+              </option>
+              <option value="man">🚚 MAN Factory</option>
               <option value="house">🏠 House</option>
               <option value="church">⛪ Church</option>
               <option value="museum">🏛️ Museum</option>

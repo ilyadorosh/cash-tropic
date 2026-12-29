@@ -1679,6 +1679,39 @@ export default function GTAEngine3D() {
         lintel.position.set(192, 9.2, DZ);
         g.add(lintel);
 
+        const gateLabel = makeTextSprite(
+          source === "local world packet"
+            ? "YOUR SIMCITY // DRIVE +X OR G"
+            : "EDITOR CITY // DRIVE +X OR G",
+          "#9fe8ff",
+        );
+        gateLabel.position.set(192, 13, DZ);
+        gateLabel.scale.multiplyScalar(1.2);
+        g.add(gateLabel);
+
+        (Array.isArray(map2d.zones) ? map2d.zones : []).forEach((zone: any) => {
+          const bounds = zone?.bounds;
+          if (
+            !bounds ||
+            ![bounds.minX, bounds.maxX, bounds.minY, bounds.maxY].every(
+              Number.isFinite,
+            )
+          ) {
+            return;
+          }
+          const label = makeTextSprite(
+            zone.name ? zone.name.toUpperCase() : "CITY ZONE",
+            zone.color || "#9fe8ff",
+          );
+          label.position.set(
+            ((bounds.minX + bounds.maxX) / 2 - ox) * S + DX,
+            32,
+            ((bounds.minY + bounds.maxY) / 2 - oz) * S + DZ,
+          );
+          label.scale.multiplyScalar(1.15);
+          g.add(label);
+        });
+
         // a pillar of light so the district is findable from anywhere
         const beacon = new THREE.Mesh(
           new THREE.CylinderGeometry(0.6, 0.6, 90, 8, 1, true),

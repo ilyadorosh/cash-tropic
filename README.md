@@ -168,6 +168,7 @@ The docs are being cleaned up. The useful starting points are:
 - [ActInLove quickstart](./ACTINLOVE_QUICKSTART.md)
 - [Complete ActInLove guide](./ACTINLOVE_COMPLETE_GUIDE.md)
 - [Project goal](./docs/PROJECT_GOAL.md)
+- [Shared game vision and feature roadmap](./docs/GAME_VISION.md)
 - [ActInLove examples](./docs/ACTINLOVE_EXAMPLES.md)
 - [NCA in the browser](./docs/nca-in-game.md)
 - [4D implementation guide](./docs/4D_IMPLEMENTATION.md)

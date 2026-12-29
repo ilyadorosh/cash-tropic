@@ -1,0 +1,98 @@
+# Cash Tropic — shared game vision and feature roadmap
+
+This is the working canon for the game. It is written so a person, Mistral Large, GLM, or another contributor can pick up one small task without needing the whole chat history.
+
+The creative direction belongs to Illia. AI contributors propose and implement small, reviewable increments; they do not silently turn the world into a different game.
+
+## The short version
+
+Build one continuous, readable Nürnberg-inspired world where a city edited in 2D can be explored in 3D, physics experiments leave visible traces, and missions make energy, logistics, memory, and cooperation understandable through play.
+
+The main 3D game is the front door. Dig Lab, SimCity, Overclock, and Kaivos are laboratories that feed that world; they should not become unrelated demos with no way back.
+
+## Playable now
+
+- `/game` opens the main 3D engine by default.
+- `/game?mode=simcity` edits a small city with roads, homes, shops, factories, trucks, workers, congestion, and deliveries.
+- **PLAY IN 3D** converts that city into the existing `GameMap` and `Building` formats and saves it in the browser-local `cash-tropic:world-packet` packet.
+- Engine3D reads the local packet first. It uses `/api/game/map` and `/api/game/buildings` only as a fallback when no local city exists. This does not overwrite shared Redis maps or buildings.
+- The eastern district is reachable by driving `+X` through the cyan gate or pressing **G**. Roads, building boxes, colliders, name tags, gate text, and zone labels are rendered by the existing Engine3D path.
+- `/game?mode=field` is the Dig Lab: digging, seeding, temperature, free energy, flow, heat, and a field hologram. Its sample can share the same local packet as the city.
+- `/game?mode=logistics` is Overclock, the multiplier/cooling logistics experiment.
+- `/game?mode=kaivos` remains the existing 4D laboratory.
+- The map editor has named **Siemens Energy Transformer Factory** and **MAN Factory** presets in addition to generic building types. These are editable building presets, not surveyed real-world models.
+- On small screens the world packet starts as a compact summary with an explicit expand button, keeping the joystick and action controls clear.
+
+## What the 3D integration actually is
+
+It is a **playable gray-box interoperability foundation**, not the final beautiful world.
+
+The useful part is the shared data path: one edited city can feed both the 2D simulation and Engine3D. The current renderer turns roads into pavement and zones/buildings into boxes with colliders and labels.
+
+It does **not** yet automatically create beautiful houses, pedestrians, missions, multiplayer, shared progression, or custom traffic-AI behavior. The existing `NUERNBERG_STREETS` and `ROADS` traffic networks are separate from the custom SimCity road geometry. Driving feel and visual composition still need checking on a real device or interactive browser.
+
+## Next increments, in order
+
+1. **Mobile clarity and wayfinding.** Keep controls unobstructed, make the compact world summary readable, and verify the new gate and zone labels at phone size.
+2. **One beautiful landmark.** Improve one Siemens Energy or MAN landmark with a recognizable silhouette, readable sign, entrance, and a small interaction. Do not start five landmarks at once.
+3. **One legible mission.** Prototype restoring power/flow from a factory to Altstadt shops: inspect the factory, connect a route, deliver energy or goods, and show a visible result in the shop district.
+4. **Life and serendipity.** Add a small number of pedestrians or cars with clear routes and reactions before attempting a full traffic simulation.
+5. **Shareable worlds.** Add validated world-packet export/import and an explicit friend-progress format. Keep local-first behavior and ask before any shared database write.
+6. **4D exploration.** Treat the tesseract as a spatial puzzle and monument, not just a HUD effect. Connect its rotations to a place, clue, or mission reward.
+
+Each increment should have a small diff, a focused test where possible, and a phone-sized visual check.
+
+## Landmarks and place identity
+
+- **Siemens Energy Transformer Factory:** available as an editor preset. Its real-world footprint, architectural reference, and exact Nürnberg placement still need an approved reference before modeling.
+- **MAN Factory:** available as an editor preset for vehicle and logistics missions. The same reference limitation applies.
+- **Schuckert & Co. and the existing Nürnberg buildings:** preserve the existing historical thread rather than replacing it with generic boxes.
+- **Tesseract monument in Nürnberg:** a proposed 4D landmark and exploration mission. Its location, scale, visual design, and historical/civic context are creative decisions to confirm before implementation.
+
+A landmark is not finished when a box appears. It needs a readable name in the world, a recognizable shape, a reason to approach, and a consequence for interacting.
+
+## Feature requests and issue tracking
+
+Feature requests normally live in GitHub Issues, not in a chat message or a private to-do list:
+
+- Open the repository's issue chooser: <https://github.com/ilyadorosh/cash-tropic/issues/new/choose>
+- Use the **🌠 Feature Request** template: [`.github/ISSUE_TEMPLATE/2_feature_request.yml`](../.github/ISSUE_TEMPLATE/2_feature_request.yml)
+- Include the player problem, proposed solution, and any visual/reference material.
+- Convert roadmap items to issues only with Illia's approval. Do not create issues, claim funding, or publish private material automatically.
+
+The Bavarian/Munich **FFF** idea is an unverified funding lead, not secured funding. Official eligibility, program rules, deadlines, and required partners must be researched before it appears in a plan as a commitment.
+
+## Small task packets for distributed model work
+
+Give each model one packet with a target file, a player-visible outcome, and an acceptance check. Examples:
+
+```text
+Packet: mobile world panel
+Files: app/game/CoreSamplePanel.tsx, app/game/coreSample.module.scss
+Outcome: compact by default on phones; expand/collapse works; controls remain reachable.
+Check: typecheck, lint, and a real-phone visual review.
+```
+
+```text
+Packet: one landmark
+Files: app/editor/page.tsx, app/game/Engine3D.tsx, one focused test if useful
+Outcome: one named landmark with a readable in-world sign and one interaction.
+Check: no shared Redis write; typecheck; visual review on desktop and phone.
+```
+
+```text
+Packet: world-packet sharing
+Files: app/game/cityWorld.ts, its tests, and the smallest UI entry point
+Outcome: validated export/import with explicit user action and no silent server writes.
+Check: malformed packets are rejected; existing cityWorld tests pass.
+```
+
+Mistral Large, GLM, and other models can work on separate packets, but every packet should name its assumptions and leave final creative choices to Illia. Do not publish personal dashboard uploads or similar files containing private health, financial, or contact information.
+
+## Definition of done for the next visual pass
+
+- The player can tell where the edited city is and how to enter it.
+- Text is readable in the 3D world, not only in a dashboard.
+- The phone joystick and action buttons are not covered by the world panel.
+- One place has a clear visual identity and one understandable cause/effect interaction.
+- The change is documented here or in a linked issue so the next contributor does not have to reconstruct it from chat.

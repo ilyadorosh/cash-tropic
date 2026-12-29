@@ -22,6 +22,16 @@
   justify-content: space-between;
   gap: 10px;
 
+  .actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 5px;
+  }
+
+  .toggle {
+    color: #1fe3d2;
+  }
+
   span,
   strong {
     display: block;
@@ -52,6 +62,20 @@
     line-height: 1;
     cursor: pointer;
   }
+}
+
+.compactSummary {
+  margin-top: 8px;
+  color: #ffd479;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.details {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .canvas {
@@ -125,14 +149,24 @@
 
 @media (max-width: 780px) {
   .panel {
+    top: 76px;
     right: 10px;
-    bottom: 86px;
-    width: 205px;
+    bottom: auto;
+    width: 230px;
+    max-height: min(420px, 38dvh);
     padding: 9px;
+    overflow-y: auto;
+  }
+
+  .panel.compact {
+    width: 218px;
+    max-height: none;
+    overflow: visible;
   }
 
   .canvas {
-    height: 105px;
+    height: 90px;
+    margin: 0;
   }
 
   .header span,
@@ -142,5 +176,9 @@
 
   .header strong {
     font-size: 9px;
+  }
+
+  .compactSummary {
+    font-size: 8px;
   }
 }
