@@ -102,6 +102,11 @@
   text-align: center;
 }
 
+.links {
+  display: grid;
+  gap: 6px;
+}
+
 .link {
   display: block;
   padding: 8px;

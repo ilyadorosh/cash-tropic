@@ -69,6 +69,7 @@ import {
   type DoubleSlit,
   type BuiltDistrict,
 } from "./RealDistricts";
+import { parseWorldPacket, WORLD_PACKET_KEY } from "./cityWorld";
 // the city remembers: per-NPC episodic memory across sessions
 import {
   loadNpcMemory,
@@ -116,7 +117,12 @@ type ModelZoneDefinition = {
 };
 
 type HudNotificationType =
-  "location" | "business" | "zone" | "money" | "mission" | "hint";
+  | "location"
+  | "business"
+  | "zone"
+  | "money"
+  | "mission"
+  | "hint";
 
 type HudNotification = {
   id: string;
@@ -1434,14 +1440,29 @@ export default function GTAEngine3D() {
     // mark what was born in the editor.
     (async () => {
       try {
-        const [mapRes, bRes] = await Promise.all([
-          fetch("/api/game/map"),
-          fetch("/api/game/buildings"),
-        ]);
-        console.log("editor city fetch:", mapRes.status, bRes.status);
-        if (!mapRes.ok || !bRes.ok) return;
-        const map2d = await mapRes.json();
-        const blds = await bRes.json();
+        const packet = parseWorldPacket(
+          window.localStorage.getItem(WORLD_PACKET_KEY),
+        );
+        let map2d: any;
+        let blds: any;
+        let source = "Redis editor map";
+
+        if (packet?.city) {
+          map2d = packet.city.map;
+          blds = packet.city.buildings;
+          source = "local world packet";
+        } else {
+          const [mapRes, bRes] = await Promise.all([
+            fetch("/api/game/map"),
+            fetch("/api/game/buildings"),
+          ]);
+          console.log("editor city fetch:", mapRes.status, bRes.status);
+          if (!mapRes.ok || !bRes.ok) return;
+          map2d = await mapRes.json();
+          blds = await bRes.json();
+        }
+
+        console.log("editor city source:", source);
         const mw = map2d.width || 2000,
           mh = map2d.height || 2000;
         const S = 300 / Math.max(mw, mh);
@@ -1452,7 +1473,8 @@ export default function GTAEngine3D() {
         const DX = 340,
           DZ = 0;
         const g = new THREE.Group();
-        g.name = "editor-city";
+        g.name =
+          source === "local world packet" ? "simcity-world" : "editor-city";
         function distancePointToSegment(
           px: number,
           pz: number,
@@ -1689,7 +1711,7 @@ export default function GTAEngine3D() {
 
         scene.add(g);
         console.log(
-          `editor city: ${Array.isArray(blds) ? blds.length : 0} buildings, ${(map2d.roads || []).length} roads — east district at x≈+340, drive +X through the cyan gate (or press G)`,
+          `editor city (${source}): ${Array.isArray(blds) ? blds.length : 0} buildings, ${(map2d.roads || []).length} roads — east district at x≈+340, drive +X through the cyan gate (or press G)`,
         );
       } catch (e) {
         console.warn("editor city failed:", e);

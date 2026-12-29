@@ -5,6 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import styles from "./coreSample.module.scss";
 import {
+  parseWorldPacket,
+  WORLD_PACKET_KEY,
+  type WorldPacket,
+} from "./cityWorld";
+import {
   FIELD_SAMPLE_KEY,
   getFieldHeight,
   parseFieldSample,
@@ -12,11 +17,17 @@ import {
 } from "./fieldModel";
 
 export default function CoreSamplePanel() {
-  const [sample, setSample] = useState<FieldSample | null>(null);
+  const [packet, setPacket] = useState<WorldPacket | null>(null);
+  const [legacySample, setLegacySample] = useState<FieldSample | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sample = packet?.field ?? legacySample;
+  const city = packet?.city;
 
   useEffect(() => {
-    setSample(parseFieldSample(window.localStorage.getItem(FIELD_SAMPLE_KEY)));
+    setPacket(parseWorldPacket(window.localStorage.getItem(WORLD_PACKET_KEY)));
+    setLegacySample(
+      parseFieldSample(window.localStorage.getItem(FIELD_SAMPLE_KEY)),
+    );
   }, []);
 
   useEffect(() => {
@@ -100,49 +111,101 @@ export default function CoreSamplePanel() {
     };
   }, [sample]);
 
-  if (!sample) return null;
+  if (!packet && !sample) return null;
 
   const clear = () => {
+    window.localStorage.removeItem(WORLD_PACKET_KEY);
     window.localStorage.removeItem(FIELD_SAMPLE_KEY);
-    setSample(null);
+    setPacket(null);
+    setLegacySample(null);
   };
 
   return (
-    <aside className={styles.panel} aria-label="Imported field core sample">
+    <aside className={styles.panel} aria-label="Shared world packet">
       <div className={styles.header}>
         <div>
-          <span>CORE SAMPLE // MAIN 3D</span>
-          <strong>{sample.metrics.phase.toUpperCase()} FIELD</strong>
+          <span>WORLD PACKET // MAIN 3D</span>
+          <strong>
+            {sample
+              ? `${sample.metrics.phase.toUpperCase()} FIELD`
+              : city
+                ? "SIMCITY WORLD READY"
+                : "WORLD LAB"}
+          </strong>
         </div>
-        <button type="button" onClick={clear} aria-label="Clear core sample">
+        <button type="button" onClick={clear} aria-label="Clear world packet">
           ×
         </button>
       </div>
-      <canvas ref={canvasRef} className={styles.canvas} />
-      <div className={styles.metrics}>
-        <div>
-          <span>F</span>
-          <strong>{sample.metrics.freeEnergy.toFixed(2)}</strong>
+
+      {sample ? <canvas ref={canvasRef} className={styles.canvas} /> : null}
+
+      {sample ? (
+        <div className={styles.metrics}>
+          <div>
+            <span>F</span>
+            <strong>{sample.metrics.freeEnergy.toFixed(2)}</strong>
+          </div>
+          <div>
+            <span>U</span>
+            <strong>{sample.metrics.energy.toFixed(2)}</strong>
+          </div>
+          <div>
+            <span>S</span>
+            <strong>{sample.metrics.entropy.toFixed(2)}</strong>
+          </div>
+          <div>
+            <span>T</span>
+            <strong>{sample.temperature.toFixed(2)}</strong>
+          </div>
         </div>
-        <div>
-          <span>U</span>
-          <strong>{sample.metrics.energy.toFixed(2)}</strong>
+      ) : city ? (
+        <div className={styles.metrics}>
+          <div>
+            <span>ROADS</span>
+            <strong>{city.map.roads.length}</strong>
+          </div>
+          <div>
+            <span>BUILDINGS</span>
+            <strong>{city.buildings.length}</strong>
+          </div>
+          <div>
+            <span>ZONES</span>
+            <strong>{city.map.zones.length}</strong>
+          </div>
+          <div>
+            <span>SOURCE</span>
+            <strong>LOCAL</strong>
+          </div>
         </div>
-        <div>
-          <span>S</span>
-          <strong>{sample.metrics.entropy.toFixed(2)}</strong>
-        </div>
-        <div>
-          <span>T</span>
-          <strong>{sample.temperature.toFixed(2)}</strong>
-        </div>
-      </div>
+      ) : null}
+
       <div className={styles.excavated}>
-        {sample.excavated} EXCAVATED CELLS // LOCAL SAMPLE
+        {sample && city
+          ? `${city.map.roads.length} ROADS // ${city.buildings.length} BUILDINGS // PRESS G TO ENTER`
+          : sample
+            ? `${sample.excavated} EXCAVATED CELLS // LOCAL FIELD`
+            : city
+              ? `${city.map.name} // DRIVE +X OR PRESS G`
+              : "LOCAL WORLD LAB"}
       </div>
-      <Link href="/game?mode=field" className={styles.link}>
-        RETURN TO DIG LAB →
-      </Link>
+
+      <div className={styles.links}>
+        <Link href="/game?mode=field" className={styles.link}>
+          DIG LAB →
+        </Link>
+        <Link href="/game?mode=simcity" className={styles.link}>
+          EDIT SIM CITY →
+        </Link>
+        <a
+          href="/Black%20Hole%20Slingshot.html"
+          target="_blank"
+          rel="noreferrer"
+          className={styles.link}
+        >
+          BLACK HOLE SLINGSHOT ↗
+        </a>
+      </div>
     </aside>
   );
 }

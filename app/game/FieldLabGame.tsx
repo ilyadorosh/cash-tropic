@@ -10,6 +10,11 @@ import {
 } from "react";
 import styles from "./fieldLab.module.scss";
 import {
+  mergeWorldPacket,
+  parseWorldPacket,
+  WORLD_PACKET_KEY,
+} from "./cityWorld";
+import {
   FIELD_SAMPLE_KEY,
   FieldSimulation,
   type FieldMetrics,
@@ -163,10 +168,12 @@ export default function FieldLabGame() {
   };
 
   const saveSample = () => {
-    window.localStorage.setItem(
-      FIELD_SAMPLE_KEY,
-      JSON.stringify(sim.snapshot()),
+    const current = parseWorldPacket(
+      window.localStorage.getItem(WORLD_PACKET_KEY),
     );
+    const packet = mergeWorldPacket(current, { field: sim.snapshot() });
+    window.localStorage.setItem(WORLD_PACKET_KEY, JSON.stringify(packet));
+    window.localStorage.removeItem(FIELD_SAMPLE_KEY);
   };
 
   const lesson =
@@ -374,6 +381,13 @@ export default function FieldLabGame() {
             </a>
             <a href="/kam_flow.html" target="_blank" rel="noreferrer">
               KAM FLOW STATE ↗
+            </a>
+            <a
+              href="/Black%20Hole%20Slingshot.html"
+              target="_blank"
+              rel="noreferrer"
+            >
+              BLACK HOLE SLINGSHOT ↗
             </a>
           </div>
         </aside>

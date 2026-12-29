@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Black Hole Slingshot</title>
+<meta name="claude:search" content="A touch arcade game in the spirit of Asteroids: drag back and release to slingshot a black hole that shreds and swallows space rocks. You are a tiny round pet-like pod moved by recoil and gravity. Neon vector look on a starfield with gravitational lensing, with waves, lives and a best score.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#06040d;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Black Hole Slingshot: drag back and release to fling a black hole"></canvas>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const G=1.1e6,K=.095,D=1.2,R=[0,13,22,35];
+let W,H,stars,ship,hole,rocks,parts,score,lives,wave,state,drag=null,t=0,overAt=0,best=0;
+try{best=+localStorage.getItem('bhs-best')||0}catch(e){}
+
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const mod=(v,m)=>((v%m)+m)%m;
+const near=(d,m)=>mod(d+m/2,m)-m/2;              // periodic space: shortest way round
+const dist=(a,b)=>Math.hypot(near(a.x-b.x,W),near(a.y-b.y,H));
+
+function resize(){
+  const d=Math.min(devicePixelRatio||1,2);
+  W=cv.clientWidth||360;H=cv.clientHeight||640;
+  cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
+  stars=Array.from({length:160},()=>({x:rnd(0,W),y:rnd(0,H),s:rnd(.5,2)}));
+}
+resize();new ResizeObserver(resize).observe(cv);
+
+function rock(x,y,n,vx,vy){
+  return{x,y,n,r:R[n],vx,vy,a:rnd(0,7),w:rnd(-1,1),safe:0,pts:Array.from({length:10},()=>rnd(.72,1.18))};
+}
+function spawnWave(){
+  wave++;
+  for(let i=0;i<2+wave;i++){
+    const side=Math.random()<.5,a=rnd(0,7),s=rnd(25,45)+wave*4;
+    rocks.push(rock(side?0:rnd(0,W),side?rnd(0,H):0,3,Math.cos(a)*s,Math.sin(a)*s));
+  }
+}
+function reset(){
+  ship={x:W/2,y:H/2,vx:0,vy:0,inv:2,ouch:0};
+  hole=null;rocks=[];parts=[];score=0;lives=3;wave=0;spawnWave();state='play';
+}
+function boom(x,y,c,n=10){
+  for(let i=0;i<n;i++){const a=rnd(0,7),s=rnd(40,200);parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:rnd(.3,.8),c})}
+}
+// Paczyński–Wiita pseudo-Newtonian gravity: a = GM/(r − rs)²
+function pull(o,dt,f){
+  if(!hole)return Infinity;
+  const dx=near(hole.x-o.x,W),dy=near(hole.y-o.y,H),r=Math.hypot(dx,dy)||1;
+  const d=Math.max(r-hole.rs,25),a=f*G*hole.M/(d*d);
+  o.vx+=dx/r*a*dt;o.vy+=dy/r*a*dt;
+  return r;
+}
+function move(o,dt,k,max){
+  const v=Math.hypot(o.vx,o.vy),f=Math.exp(-k*dt)*(v>max?max/v:1);
+  o.vx*=f;o.vy*=f;o.x=mod(o.x+o.vx*dt,W);o.y=mod(o.y+o.vy*dt,H);
+}
+function hit(){
+  lives--;boom(ship.x,ship.y,'#ff9ad5',24);
+  ship.inv=2.5;ship.ouch=1.2;ship.vx=ship.vy=0;hole=null;
+  if(lives<=0){
+    state='over';overAt=t;best=Math.max(best,score);
+    try{localStorage.setItem('bhs-best',best)}catch(e){}
+  }
+}
+function update(dt){
+  ship.inv-=dt;ship.ouch-=dt;
+  if(hole){
+    hole.age+=dt;
+    hole.M-=K/(hole.M*hole.M)*dt;               // Hawking: dM/dt = −κ/M²
+    hole.rs=9*hole.M;                           // rs ∝ M
+    move(hole,dt,D,900);
+    if(hole.M<.35){
+      for(const o of rocks){
+        const dx=near(o.x-hole.x,W),dy=near(o.y-hole.y,H),r=Math.hypot(dx,dy)||1;
+        if(r<140){o.vx+=dx/r*160;o.vy+=dy/r*160}
+      }
+      boom(hole.x,hole.y,'#fff3d6',36);hole=null;
+    }
+  }
+  if(hole&&hole.age>.5)pull(ship,dt,.5);
+  move(ship,dt,.5,450);
+  for(let i=rocks.length-1;i>=0;i--){
+    const o=rocks[i],r=pull(o,dt,1);
+    move(o,dt,Math.hypot(o.vx,o.vy)>100?.6:0,380);
+    o.a+=o.w*dt;o.safe-=dt;
+    if(hole&&r<hole.rs+o.r*.6){                 // swallowed
+      hole.M=Math.min(2.5,hole.M+.1*o.n);score+=Math.round(10*o.n*hole.M);
+      boom(o.x,o.y,'#ffb35c',14);rocks.splice(i,1);continue;
+    }
+    if(hole&&o.n>1&&o.safe<=0&&r<hole.rs+o.r+18*Math.cbrt(hole.M)){ // tidal shredding, Roche ∝ M^⅓
+      const v=Math.hypot(o.vx,o.vy)||1,px=-o.vy/v*80,py=o.vx/v*80;
+      for(const k of[-1,1]){
+        const c=rock(mod(o.x+px*k*.2,W),mod(o.y+py*k*.2,H),o.n-1,o.vx+px*k,o.vy+py*k);
+        c.safe=.5;rocks.push(c);
+      }
+      score+=5*o.n;boom(o.x,o.y,'#b9a8ff');rocks.splice(i,1);continue;
+    }
+    if(ship.inv<=0&&dist(o,ship)<o.r*.85+11)hit();
+  }
+  if(hole&&ship.inv<=0&&hole.age>.7&&dist(hole,ship)<hole.rs+8)hit();
+  if(!rocks.length){spawnWave();ship.inv=Math.max(ship.inv,1.5)}
+}
+
+function disc(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function text(s,x,y,size,c,al='center'){
+  g.font=`bold ${size}px ui-rounded,"SF Pro Rounded",system-ui,sans-serif`;
+  g.textAlign=al;g.textBaseline='middle';g.fillStyle=c;g.fillText(s,x,y);
+}
+function aim(){
+  const dx=drag.x0-drag.x,dy=drag.y0-drag.y,L=Math.hypot(dx,dy);
+  if(L<18)return null;
+  const l=Math.min(L,140);
+  return{ux:dx/L,uy:dy/L,L:l,p:l*4.5};
+}
+function draw(){
+  g.fillStyle='#06040d';g.fillRect(0,0,W,H);
+  g.fillStyle='#cfd6ff';
+  for(const s of stars){
+    let x=s.x,y=s.y;
+    if(hole){ // point lens: θ = (β + √(β² + 4θE²)) / 2
+      const dx=x-hole.x,dy=y-hole.y,b=Math.hypot(dx,dy)||1,E=40*Math.sqrt(hole.M),k=(b+Math.sqrt(b*b+4*E*E))/(2*b);
+      x=hole.x+dx*k;y=hole.y+dy*k;
+    }
+    g.fillRect(x,y,s.s,s.s);
+  }
+  g.lineWidth=1.8;
+  for(const o of rocks){
+    g.save();g.translate(o.x,o.y);
+    if(hole){ // spaghettification
+      const dx=near(hole.x-o.x,W),dy=near(hole.y-o.y,H),a=Math.atan2(dy,dx),q=Math.min(.7,1800*hole.M/(dx*dx+dy*dy+1));
+      g.rotate(a);g.scale(1+q,1/(1+q));g.rotate(-a);
+    }
+    g.rotate(o.a);g.beginPath();
+    o.pts.forEach((p,i)=>g.lineTo(Math.cos(i*.6283)*o.r*p,Math.sin(i*.6283)*o.r*p));
+    g.closePath();g.fillStyle='#1c1538';g.fill();g.strokeStyle='#b9a8ff';g.stroke();g.restore();
+  }
+  if(hole){
+    const{x,y,rs}=hole,gr=g.createRadialGradient(x,y,rs,x,y,rs*4.5);
+    gr.addColorStop(0,'#ffb35cdd');gr.addColorStop(.3,'#ff3ca055');gr.addColorStop(1,'#ff3ca000');
+    disc(x,y,rs*4.5,gr);
+    g.strokeStyle='#ffd9a0';
+    for(let i=0;i<3;i++){
+      const a=t*(7-i*1.6)+i*2;
+      g.beginPath();g.ellipse(x,y,rs*(1.8+i*.55),rs*(.65+i*.2),-.35,a,a+2.6);g.stroke();
+    }
+    disc(x,y,rs*1.15,'#000');
+    g.strokeStyle='#fff3d6';g.beginPath();g.arc(x,y,rs*1.22,0,7);g.stroke();
+  }
+  for(const p of parts){g.globalAlpha=Math.min(1,p.l*2);g.fillStyle=p.c;g.fillRect(p.x,p.y,3,3)}
+  g.globalAlpha=1;
+  if(state==='play'&&drag){
+    const a=aim();
+    if(a){ // rubber band + predicted path
+      const bx=ship.x-a.ux*a.L*.5,by=ship.y-a.uy*a.L*.5;
+      g.strokeStyle='#ff9ad5';g.beginPath();g.moveTo(ship.x,ship.y);g.lineTo(bx,by);g.stroke();
+      disc(bx,by,8,'#ffb35c');disc(bx,by,6,'#000');
+      for(let k=1;k<=14;k++){
+        const d=30+a.p*(1-Math.exp(-D*k*.1))/D;
+        disc(mod(ship.x+a.ux*d,W),mod(ship.y+a.uy*d,H),2.3,'#ffb35c');
+      }
+    }
+  }
+  if(state!=='over'&&(ship.inv<=0||Math.sin(t*22)>-.4)){
+    const close=hole&&dist(hole,ship)<95;
+    disc(ship.x,ship.y,15,'#ff9ad5');
+    text(ship.ouch>0?'>_<':close?'°□°':'•ᴗ•',ship.x,ship.y,11,'#2a0a22');
+  }
+  text(`★ ${score}`,14,22,17,'#fff','left');
+  text(`wave ${wave}`,W/2,22,13,'#8d84b8');
+  text('♥'.repeat(Math.max(0,lives)),W-14,22,19,'#ff6fb5','right');
+  text(hole?`M ${hole.M.toFixed(2)}   τ ${((hole.M**3-.043)/(3*K)).toFixed(1)} s`:'pull back and release',W/2,H-20,14,'#ffb35c');
+  if(state!=='play'){
+    g.fillStyle='#06040dd9';g.fillRect(0,0,W,H);
+    const over=state==='over';
+    const L=over?['Spaghettified ×_×',`score ${score}, best ${best}`,'tap to hatch again']
+      :['Black Hole','Slingshot','\\(•ᴗ•)/','drag back, release to fling it','it shreds and eats the rocks','recoil and gravity move you','feed it or it evaporates','tap to hatch'];
+    L.forEach((s,i)=>{
+      const big=over?i===0:i<2,last=i===L.length-1;
+      text(s,W/2,H/2+(i-(L.length-1)/2)*34,big?30:16,last?'#ffb35c':big?'#fff':'#c9bfff');
+    });
+  }
+}
+
+const move_=e=>{if(drag){drag.x=e.offsetX;drag.y=e.offsetY}};
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);drag={x0:e.offsetX,y0:e.offsetY,x:e.offsetX,y:e.offsetY}});
+cv.addEventListener('pointermove',move_);
+cv.addEventListener('pointercancel',()=>drag=null);
+cv.addEventListener('pointerup',e=>{
+  if(!drag)return;
+  move_(e);
+  if(state==='play'){
+    const a=aim();
+    if(a){ // one hole at a time; momentum recoil on the pod
+      hole={x:mod(ship.x+a.ux*30,W),y:mod(ship.y+a.uy*30,H),vx:a.ux*a.p,vy:a.uy*a.p,M:1,rs:9,age:0};
+      ship.vx-=a.ux*a.p*.2;ship.vy-=a.uy*a.p*.2;
+    }
+  }else if(state==='title'||t-overAt>.8)reset();
+  drag=null;
+});
+
+let prev=performance.now();
+function frame(now){
+  const dt=Math.max(0,Math.min((now-prev)/1000,.033));prev=now;t+=dt;
+  if(state==='play')update(dt);
+  parts=parts.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;return(p.l-=dt)>0});
+  draw();requestAnimationFrame(frame);
+}
+reset();state='title';requestAnimationFrame(frame);
+</script>
+</body>
+</html>

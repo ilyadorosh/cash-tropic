@@ -1,7 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import {
+  mergeWorldPacket,
+  parseWorldPacket,
+  simCityToWorld,
+  WORLD_PACKET_KEY,
+} from "./cityWorld";
 import { COST, GH, GW, LABELS, Logistics, type Tool } from "./Logistics";
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -229,6 +236,18 @@ export default function LogisticsGame() {
     }
   };
 
+  const saveWorld = () => {
+    try {
+      const current = parseWorldPacket(
+        window.localStorage.getItem(WORLD_PACKET_KEY),
+      );
+      const packet = mergeWorldPacket(current, { city: simCityToWorld(sim) });
+      window.localStorage.setItem(WORLD_PACKET_KEY, JSON.stringify(packet));
+    } catch {
+      flash("Could not save the local world packet");
+    }
+  };
+
   const bar = (v: number, color: string, label: string) => (
     <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
       <span style={{ color, font: `700 10px ${MONO}` }}>{label}</span>
@@ -333,6 +352,20 @@ export default function LogisticsGame() {
           >
             JAM MAP
           </button>
+          <Link
+            href="/game?mode=3d"
+            onClick={saveWorld}
+            title="Save this city locally and drive its roads in Engine3D"
+            style={{
+              ...pill(true),
+              background: "#46e0ff",
+              color: "#06121e",
+              pointerEvents: "auto",
+              textDecoration: "none",
+            }}
+          >
+            PLAY IN 3D →
+          </Link>
         </div>
       </div>
 
@@ -350,7 +383,7 @@ export default function LogisticsGame() {
           }}
         >
           {msg ||
-            "Link HAFEN (amber) to ALTSTADT (blue) with roads. Crates in, cash out."}
+            "Link HAFEN (amber) to ALTSTADT (blue) with roads. Crates in, cash out — then PLAY IN 3D to drive your city."}
         </div>
       )}
 

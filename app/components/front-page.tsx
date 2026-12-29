@@ -197,7 +197,7 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
                 Dig Lab + 3D core samples
               </Link>
               <Link href="/game?mode=simcity" className={styles.experimentLink}>
-                SimCity logistics
+                SimCity → drive in 3D
               </Link>
               <Link
                 href="/game?mode=logistics"
@@ -213,6 +213,12 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
               </Link>
               <Link href="/nca" className={styles.experimentLink}>
                 Cellular automata lab
+              </Link>
+              <Link
+                href="/Black%20Hole%20Slingshot.html"
+                className={styles.experimentLink}
+              >
+                Black Hole Slingshot
               </Link>
             </div>
           </div>
