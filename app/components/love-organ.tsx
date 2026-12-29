@@ -19,7 +19,7 @@ const NOTE_NAMES = [
   "B",
 ];
 
-function noteName(note: number) {
+export function noteName(note: number) {
   return `${NOTE_NAMES[note % 12]}${Math.floor(note / 12) - 1}`;
 }
 
@@ -66,7 +66,11 @@ function soundChord(engine: AudioEngine, chord: Chord) {
   });
 }
 
-export default function LoveOrgan() {
+interface LoveOrganProps {
+  onChordChange?: (chord: Chord | null) => void;
+}
+
+export default function LoveOrgan({ onChordChange }: LoveOrganProps = {}) {
   const [paletteIndex, setPaletteIndex] = useState(0);
   const [tempo, setTempo] = useState(76);
   const [volume, setVolume] = useState(60);
@@ -76,6 +80,12 @@ export default function LoveOrgan() {
   const engineRef = useRef<AudioEngine | null>(null);
   const mounted = useRef(true);
   const palette = PAL[paletteIndex];
+
+  useEffect(() => {
+    onChordChange?.(
+      current === null ? null : (palette.chords[current] ?? null),
+    );
+  }, [current, onChordChange, palette]);
 
   useEffect(() => {
     mounted.current = true;

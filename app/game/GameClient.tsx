@@ -4,6 +4,11 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import GameModeSwitcher, { type GameMode } from "./GameModeSwitcher";
 
+const PlayLoop = dynamic(() => import("./PlayLoop"), {
+  ssr: false,
+  loading: () => <EngineLoading label="Play Loop" />,
+});
+
 const Engine2D = dynamic(() => import("./Engine2D"), {
   ssr: false,
   loading: () => <EngineLoading label="2D Engine" />,
@@ -67,13 +72,15 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
   const changeMode = (next: GameMode) => {
     setMode(next);
     const url = new URL(window.location.href);
-    if (next === "3d") url.searchParams.delete("mode");
+    if (next === "loop") url.searchParams.delete("mode");
     else url.searchParams.set("mode", next);
     window.history.replaceState(null, "", url);
   };
 
   const renderMode = () => {
     switch (mode) {
+      case "loop":
+        return <PlayLoop />;
       case "kaivos":
         return <KaivosGame embedded />;
       case "logistics":

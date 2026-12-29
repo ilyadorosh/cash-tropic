@@ -21,6 +21,9 @@ const simCityDescription =
 const fieldTitle = "Dig Lab — Excavate the free-energy field";
 const fieldDescription =
   "Dig and seed a cellular automata lattice, explore energy and entropy, then send the resulting terrain into the main 3D city as a core sample.";
+const loopTitle = "Black Hole Slingshot — Action in Love Play Loop";
+const loopDescription =
+  "Start with Black Hole Slingshot, then move through live cellular automata, the love organ, and kind notes from the city.";
 
 function queryValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -28,24 +31,28 @@ function queryValue(value: string | string[] | undefined): string | undefined {
 
 function getMode(value: string | string[] | undefined): GameMode {
   const mode = queryValue(value);
-  return mode === "2d" ||
+  return mode === "loop" ||
+    mode === "2d" ||
+    mode === "3d" ||
     mode === "kaivos" ||
     mode === "logistics" ||
     mode === "simcity" ||
     mode === "field"
     ? mode
-    : "3d";
+    : "loop";
 }
 
 export function generateMetadata({ searchParams }: GamePageProps): Metadata {
   const mode = getMode(searchParams?.mode);
   const titles: Partial<Record<GameMode, string>> = {
+    loop: loopTitle,
     kaivos: kaivosTitle,
     logistics: logisticsTitle,
     simcity: simCityTitle,
     field: fieldTitle,
   };
   const descriptions: Partial<Record<GameMode, string>> = {
+    loop: loopDescription,
     kaivos: kaivosDescription,
     logistics: logisticsDescription,
     simcity: simCityDescription,
@@ -62,7 +69,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     openGraph: {
       title,
       description,
-      url: mode === "3d" ? "/game" : `/game?mode=${mode}`,
+      url: mode === "loop" ? "/game" : `/game?mode=${mode}`,
       siteName: "Action in Love",
       type: "website",
       locale: "en_US",

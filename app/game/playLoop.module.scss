@@ -1,0 +1,324 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100vh;
+  padding-top: 70px;
+  overflow: hidden;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 15% 0%, rgba(87, 38, 128, 0.28), transparent 38%),
+    radial-gradient(
+      circle at 90% 100%,
+      rgba(0, 229, 255, 0.1),
+      transparent 42%
+    ),
+    #06040d;
+  color: #f4efff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px 10px;
+}
+
+.eyebrow {
+  margin: 0 0 5px;
+  color: #b9a8ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.title {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(22px, 4vw, 38px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.progressSummary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  color: #ffd166;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.stageNav {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 0 20px 10px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.stageButton {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid rgba(185, 168, 255, 0.28);
+  border-radius: 8px;
+  background: rgba(15, 10, 28, 0.78);
+  color: #b9a8ff;
+  font:
+    800 10px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.stageButton:hover,
+.stageButton:focus-visible {
+  border-color: #ff9ad5;
+  outline: none;
+}
+
+.active {
+  border-color: #ff9ad5;
+  background: #ff9ad5;
+  color: #24102a;
+}
+
+.visited:not(.active) {
+  border-color: rgba(125, 255, 177, 0.55);
+  color: #7dffb1;
+}
+
+.stageNumber {
+  opacity: 0.65;
+  font-size: 9px;
+}
+
+.stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.frameWrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #06040d;
+}
+
+.frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #06040d;
+}
+
+.musicScroll,
+.notesScroll {
+  flex: 1;
+  min-height: 0;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.musicInner {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.chordReadout {
+  display: grid;
+  gap: 5px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 154, 213, 0.38);
+  border-radius: 12px;
+  background: rgba(15, 10, 28, 0.82);
+  color: #ff9ad5;
+
+  span {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+
+  strong {
+    color: #fff;
+    font-size: 20px;
+  }
+}
+
+.notesCard {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(18px, 4vw, 34px);
+  border: 1px solid rgba(185, 168, 255, 0.35);
+  border-radius: 18px;
+  background: rgba(15, 10, 28, 0.88);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.35);
+
+  h2 {
+    margin: 8px 0 12px;
+    color: #fff;
+    font-size: clamp(24px, 5vw, 38px);
+    letter-spacing: -0.04em;
+    line-height: 1.08;
+  }
+}
+
+.notesIntro,
+.noteStatus {
+  color: #b9a8ff;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.noteList {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.note,
+.generatedNote {
+  margin: 0;
+  padding: 14px 16px;
+  border-left: 3px solid #ff9ad5;
+  border-radius: 0 10px 10px 0;
+  background: rgba(255, 154, 213, 0.07);
+
+  p {
+    margin: 0 0 8px;
+    color: #f4efff;
+    font-family: system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  footer {
+    color: #b9a8ff;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+}
+
+.generatedNote {
+  margin-top: 16px;
+  border-left-color: #7dffb1;
+  background: rgba(125, 255, 177, 0.07);
+}
+
+.primaryButton,
+.nextButton {
+  border: 1px solid #ffd166;
+  border-radius: 9px;
+  background: #ffd166;
+  color: #24102a;
+  font:
+    800 11px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.primaryButton {
+  min-height: 44px;
+  padding: 10px 16px;
+}
+
+.primaryButton:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.noteStatus {
+  min-height: 1.5em;
+  margin-bottom: 0;
+}
+
+.footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 20px 14px;
+  border-top: 1px solid rgba(185, 168, 255, 0.16);
+  background: rgba(6, 4, 13, 0.9);
+}
+
+.footerText {
+  max-width: 720px;
+  color: #b9a8ff;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.nextButton {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 8px 13px;
+}
+
+@media (max-width: 600px) {
+  .root {
+    padding-top: 66px;
+  }
+
+  .header {
+    align-items: flex-start;
+    padding: 10px 12px 8px;
+  }
+
+  .progressSummary {
+    max-width: 130px;
+    gap: 5px;
+    font-size: 9px;
+  }
+
+  .stageNav {
+    padding: 0 12px 8px;
+  }
+
+  .stageButton {
+    min-height: 34px;
+    padding: 6px 9px;
+    font-size: 9px;
+  }
+
+  .musicScroll,
+  .notesScroll {
+    padding: 10px;
+  }
+
+  .footer {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 12px 12px;
+  }
+
+  .footerText {
+    font-size: 10px;
+  }
+
+  .nextButton {
+    width: 100%;
+  }
+}

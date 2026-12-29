@@ -17,8 +17,14 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d');
 const G=1.1e6,K=.095,D=1.2,R=[0,13,22,35];
-let W,H,stars,ship,hole,rocks,parts,score,lives,wave,state,drag=null,t=0,overAt=0,best=0;
+let W,H,stars,ship,hole,rocks,parts,score,lives,wave,state,drag=null,t=0,overAt=0,best=0,lastSignal='';
 try{best=+localStorage.getItem('bhs-best')||0}catch(e){}
+function signalLoop(){
+  const next=`${score}/${wave}/${state}/${best}`;
+  if(next===lastSignal||window.parent===window)return;
+  lastSignal=next;
+  parent.postMessage({type:'cash-tropic:black-hole',score,wave,state,best},location.origin);
+}
 
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const mod=(v,m)=>((v%m)+m)%m;
@@ -187,6 +193,7 @@ function draw(){
       text(s,W/2,H/2+(i-(L.length-1)/2)*34,big?30:16,last?'#ffb35c':big?'#fff':'#c9bfff');
     });
   }
+  signalLoop();
 }
 
 const move_=e=>{if(drag){drag.x=e.offsetX;drag.y=e.offsetY}};

@@ -1,6 +1,7 @@
 "use client";
 
 export type GameMode =
+  | "loop"
   | "2d"
   | "3d"
   | "kaivos"
@@ -14,6 +15,7 @@ interface GameModeSwitcherProps {
 }
 
 const modes: Array<{ id: GameMode; label: string }> = [
+  { id: "loop", label: "PLAY LOOP" },
   { id: "3d", label: "3D CITY" },
   { id: "field", label: "DIG LAB" },
   { id: "simcity", label: "SIM CITY" },
