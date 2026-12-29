@@ -41,6 +41,12 @@ export const PLAYER_SPAWN = {
   zone: "Südstadt",
 };
 
+export const CURATED_SPAWN = {
+  position: { x: 0, z: 200 },
+  rotation: 0,
+  zone: "Südstadt",
+};
+
 // ZONES - The districts of Nürnberg
 export const ZONES: Zone[] = [
   {
@@ -451,7 +457,8 @@ export const BUILDING_PLOTS: Array<{
 
 // NO-BUILD ZONES - Keep these areas clear!
 export const NO_BUILD_ZONES = [
-  { center: PLAYER_SPAWN.position, radius: 60 }, // Spawn area
+  { center: PLAYER_SPAWN.position, radius: 60 }, // OSM spawn area
+  { center: CURATED_SPAWN.position, radius: 60 }, // Curated spawn area
   { center: { x: -120, z: 150 }, radius: 40 }, // Church area
   { center: { x: 0, z: 0 }, radius: 30 }, // City center intersection
 ];

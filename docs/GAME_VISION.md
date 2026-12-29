@@ -8,11 +8,16 @@ The creative direction belongs to Illia. AI contributors propose and implement s
 
 Build one continuous, readable Nürnberg-inspired world where a city edited in 2D can be explored in 3D, physics experiments leave visible traces, and missions make energy, logistics, memory, and cooperation understandable through play.
 
-The main 3D game is the front door. Dig Lab, SimCity, Overclock, and Kaivos are laboratories that feed that world; they should not become unrelated demos with no way back.
+The play loop is the front door: Black Hole Slingshot leads into live cellular automata, the love organ, and kind notes. The 3D city remains one explicit branch of the same game. Dig Lab, SimCity, Overclock, and Kaivos are laboratories that feed that world; they should not become unrelated demos with no way back.
 
 ## Playable now
 
-- `/game` opens the main 3D engine by default.
+- `/game` opens the **Play Loop** with **Black Hole Slingshot** first. Drag back and release to fling the hole; recoil and gravity move the pod. The same-origin iframe reports score and wave changes to the loop.
+- The loop's **NEXT** control and stage tabs move through **BLACK HOLE → AUTOMATA → LOVE ORGAN → KIND NOTES**. Automata embeds the live `/nca?run=tiny-net-learns-to-breathe` run. Love Organ reuses the existing chord pads and shows the current chord and note names. Kind Notes clearly labels its built-in texts as local examples, not private messages.
+- **ASK THE CITY FOR A NOTE** calls the existing `/api/characterThink` route only after an explicit press. If the model is unavailable, a local example is shown instead. Loop progress is browser-local under `cash-tropic:play-loop-v1`; it is not shared progression.
+- `/game?mode=3d` opens the handcrafted 3D city at the curated Südstadt spawn `(0, 200)`. The default curated mode clears building plots around the courtyard, uses smaller actors and cars, increases ambient population, and makes traffic contact soft: vehicles push rather than causing traffic-contact damage, and pedestrians flee rather than being hit by traffic.
+- The 3D **OSM OFF · CURATED / OSM ON · REAL MAP** button rebuilds the world in the other mode. `/game?mode=3d&osm=1` opts into OpenStreetMap directly; `osm=0` selects curated mode. The preference is stored locally as `cash-tropic:osm-enabled`.
+- Curated mode does not load OSM districts, autobahn connectors, or Neon Grid, and its full map uses a readable core-city extent. OSM mode retains the real Aufseßplatz spawn, regional districts, connectors, full regional map, and Neon Grid mission.
 - `/game?mode=simcity` edits a small city with roads, homes, shops, factories, trucks, workers, congestion, and deliveries.
 - **PLAY IN 3D** converts that city into the existing `GameMap` and `Building` formats and saves it in the browser-local `cash-tropic:world-packet` packet.
 - Engine3D reads the local packet first. It uses `/api/game/map` and `/api/game/buildings` only as a fallback when no local city exists. This does not overwrite shared Redis maps or buildings.
@@ -23,11 +28,11 @@ The main 3D game is the front door. Dig Lab, SimCity, Overclock, and Kaivos are 
 - The map editor has named **Siemens Energy Transformer Factory** and **MAN Factory** presets in addition to generic building types. These are editable building presets, not surveyed real-world models.
 - On small screens the world packet starts as a compact summary with an explicit expand button, keeping the joystick and action controls clear.
 - The existing procedural city has a deterministic visual pass: colored neon signs, darker facades with trim/window bands, sidewalks, and lamp glow. Phone HUD text and notifications are smaller, and the large minimap is hidden while **M** still opens the full map. These changes still need visual review on a phone.
-- **Neon Grid is playable in main 3D:** a handcrafted Transformer 04 landmark sits north of the Aufseßplatz spawn. Follow the cyan beacon to the console, press **E** on foot, then connect **Café Neon** and **Markt Licht** in order. Cable pulses, shop windows, signs, and lights change with each connection; completion awards **$250 and 10 respect** once. Mobile uses the existing **E** action button. The mission HUD shows the current target, distance, and power percentage.
+- **Neon Grid is playable in explicit OSM 3D mode:** a handcrafted Transformer 04 landmark sits north of the Aufseßplatz spawn. Follow the cyan beacon to the console, press **E** on foot, then connect **Café Neon** and **Markt Licht** in order. Cable pulses, shop windows, signs, and lights change with each connection; completion awards **$250 and 10 respect** once. Mobile uses the existing **E** action button. The mission HUD shows the current target, distance, and power percentage. It is intentionally absent from the curated spawn rather than colliding with the handmade courtyard.
 
-## Playable Neon Grid slice
+## Playable OSM Neon Grid slice
 
-The slice is deliberately in the existing main world, not a new mode. Its origin is `PLAYER_SPAWN + (25, -35)` in world X/Z, with the console approximately 35 meters from the spawn marker. The factory, transformer hardware, console, two kiosks, technician, paths, and overhead cables are real Three.js geometry with colliders. It is a fictional playable landmark inspired by Nürnberg industry, not a surveyed Siemens Energy building.
+The slice is in the existing main world's opt-in OSM mode, not a new mode and not the curated spawn. Its origin is `PLAYER_SPAWN + (25, -35)` in world X/Z, with the console approximately 35 meters from the real spawn marker. The factory, transformer hardware, console, two kiosks, technician, paths, and overhead cables are real Three.js geometry with colliders. It is a fictional playable landmark inspired by Nürnberg industry, not a surveyed Siemens Energy building.
 
 The interaction sequence is explicit and tested:
 
@@ -48,34 +53,36 @@ The shared packet does **not** automatically create beautiful houses, pedestrian
 
 ## Next increments, in order
 
-1. **Mobile clarity and wayfinding.** Keep controls unobstructed, make the compact world summary readable, and verify the new gate and zone labels at phone size.
-2. **Next landmark.** Build a reference-based MAN or Siemens exterior with a recognizable silhouette and entrance. Transformer 04 is the first playable landmark, not the final architectural model.
-3. **Expand the mission.** Connect Neon Grid to the wider Altstadt simulation: persistent state, more shops, and a visible district-wide consequence.
-4. **Life and serendipity.** Add a small number of pedestrians or cars with clear routes and reactions before attempting a full traffic simulation.
-5. **Shareable worlds.** Add validated world-packet export/import and an explicit friend-progress format. Keep local-first behavior and ask before any shared database write.
-6. **4D exploration.** Treat the tesseract as a spatial puzzle and monument, not just a HUD effect. Connect its rotations to a place, clue, or mission reward.
+1. **Verify the new front door on real devices.** Play all four loop stages on a phone and desktop, including iframe touch input, chord audio, the explicit model-note button, and the curated/OSM rebuild. No interactive WebGL browser is available in the sandbox, so these checks remain pending.
+2. **Connect the loop's consequences.** Let black-hole runs, automata perturbations, chords, and notes produce an understandable shared reward or world change instead of only separate local counters. Keep model calls explicit and local-first.
+3. **Mobile clarity and wayfinding.** Keep controls unobstructed, make the compact world summary readable, and verify the curated courtyard, gate, and zone labels at phone size.
+4. **Next OSM landmark and mission.** Build a reference-based MAN or Siemens exterior with a recognizable silhouette and entrance, then connect Neon Grid to persistent state and a visible district-wide consequence.
+5. **Deeper life and serendipity.** The first curated density/scale/soft-contact pass exists; next give pedestrians and cars clearer routes, reactions, and optional social interactions without restoring constant collisions.
+6. **Shareable worlds.** Add validated world-packet export/import and an explicit friend-progress format. Keep local-first behavior and ask before any shared database write.
+7. **4D exploration.** Treat the tesseract as a spatial puzzle and monument, not just a HUD effect. Connect its rotations to a place, clue, or mission reward.
 
 ## Screenshot review and explicit backlog
 
 The latest phone capture shows the current problems clearly: a giant `SÜDSTADT` notification, a large dark minimap, several stacked HUD cards, and flat-colored buildings. The supplied reference image points toward neon storefront signs, warm street lamps, reflective-looking pavement, a visible character, and a concise mission prompt. It is a direction, not a claim that the current renderer already matches it.
 
-The current visual pass addresses the first layer: smaller phone HUD text and zone notifications, no phone minimap (the **M** control still opens the full map), colored neon signs, darker facade materials with trim and window bands, sidewalks, and lamp glow. It still needs an on-device visual review; no interactive WebGL renderer is available in the sandbox.
+The current visual pass addresses the first layer: smaller phone HUD text and zone notifications, no phone minimap (the **M** control still opens the full map), colored neon signs, darker facade materials with trim and window bands, sidewalks, and lamp glow. The newest pass makes the handmade courtyard the default spawn, moves OSM and Neon Grid behind an explicit switch, shrinks the player and ambient actors, and increases curated life with soft traffic contact. These newest spawn and play-loop changes still need on-device visual and interaction review; no interactive WebGL renderer is available in the sandbox.
 
 These requests remain explicitly tracked rather than being treated as finished:
 
-| Request                                                 | Current status                                                                     | Next acceptable evidence                                                                           |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Beautiful, readable street-level world                  | Neon Grid landmark and first street art pass implemented; visual review pending    | Phone and desktop captures with readable signs and unobstructed controls                           |
-| Siemens Energy transformer factory and MAN              | Fictional Transformer 04 is playable; MAN remains a named gray-box editor preset   | A reference-based MAN or Siemens exterior with an entrance and interaction                         |
-| Digging cellular automata connected to the main world   | Shared local field packet exists                                                   | A field change produces a visible, understandable main-world consequence                           |
-| SimCity roads playable in Engine3D                      | Rendering, colliders, and gate geometry exist                                      | Custom roads adopted by the intended traffic/driving system, without breaking the existing network |
-| Pedestrians, cars, serendipity, exploration with others | Existing pedestrian/traffic systems are not yet art-directed or socially connected | One small interaction loop with a visible reaction                                                 |
-| Missions                                                | Neon Grid transformer → café → market mission is playable and tested               | Persistent progression and a wider Altstadt district consequence                                   |
-| Share progress with friends                             | Not implemented                                                                    | Validated export/import and an explicit sharing action; no silent server writes                    |
-| Nürnberg tesseract / 4D monument                        | Roadmap only                                                                       | An approved place, puzzle, and visual reference                                                    |
-| Faster mobile iteration and deployment                  | Not measured in this pass; no Vercel or repo-split change made                     | Phase timings and a measured before/after comparison                                               |
-| Model settings, prompts, and HUD copy                   | Review requested; no provider, credential, or prompt defaults changed              | Illia approves the specific preset/copy change                                                     |
-| Overclocking and cooling fantasy                        | Playable game mode exists; real hardware claims are not validated                  | Keep game metrics separate from engineering claims                                                 |
+| Request                                                 | Current status                                                                               | Next acceptable evidence                                                                           |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Beautiful, readable street-level world                  | Curated spawn, OSM opt-in, and first street art pass implemented; visual review pending      | Phone and desktop captures with readable signs and unobstructed controls                           |
+| Black hole → automata → music → kind notes              | Default four-stage play loop and local progress are implemented                              | Real-device interaction review, then a shared consequence across stages                            |
+| Siemens Energy transformer factory and MAN              | Fictional Transformer 04 is playable in OSM mode; MAN remains a named gray-box editor preset | A reference-based MAN or Siemens exterior with an entrance and interaction                         |
+| Digging cellular automata connected to the main world   | Shared local field packet exists; the loop also embeds a separate live NCA run               | A field change produces a visible, understandable main-world consequence                           |
+| SimCity roads playable in Engine3D                      | Rendering, colliders, and gate geometry exist                                                | Custom roads adopted by the intended traffic/driving system, without breaking the existing network |
+| Pedestrians, cars, serendipity, exploration with others | Curated density, smaller scale, and soft traffic contact exist; social play does not         | Real-device review and one social interaction loop with a visible reaction                         |
+| Missions                                                | OSM-only Neon Grid transformer → café → market mission is playable and tested                | Persistent progression and a wider Altstadt district consequence                                   |
+| Share progress with friends                             | Not implemented                                                                              | Validated export/import and an explicit sharing action; no silent server writes                    |
+| Nürnberg tesseract / 4D monument                        | Roadmap only                                                                                 | An approved place, puzzle, and visual reference                                                    |
+| Faster mobile iteration and deployment                  | Not measured in this pass; no Vercel or repo-split change made                               | Phase timings and a measured before/after comparison                                               |
+| Model settings, prompts, and HUD copy                   | Review requested; no provider, credential, or prompt defaults changed                        | Illia approves the specific preset/copy change                                                     |
+| Overclocking and cooling fantasy                        | Playable game mode exists; real hardware claims are not validated                            | Keep game metrics separate from engineering claims                                                 |
 
 Each increment should have a small diff, a focused test where possible, and a phone-sized visual check. No new paid generation pass is required for the deterministic visual work.
 
@@ -128,6 +135,8 @@ Mistral Large, GLM, and other models can work on separate packets, but every pac
 
 ## Definition of done for the next visual pass
 
+- The default play loop is playable on a phone, and every stage has a working next action.
+- The player can tell whether the 3D city is curated or OSM, and how to switch modes.
 - The player can tell where the edited city is and how to enter it.
 - Text is readable in the 3D world, not only in a dashboard.
 - The phone joystick and action buttons are not covered by the world panel.

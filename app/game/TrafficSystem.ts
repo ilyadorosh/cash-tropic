@@ -63,15 +63,30 @@ function pickVehicleType(): TrafficVehicle["type"] {
   return "car";
 }
 
+export interface TrafficOptions {
+  maxVehicles: number;
+  initialVehicles: number;
+  populationBase: number;
+  vehicleScale: number;
+}
+
+const DEFAULT_TRAFFIC_OPTIONS: TrafficOptions = {
+  maxVehicles: 32,
+  initialVehicles: 6,
+  populationBase: 14,
+  vehicleScale: 1,
+};
+
 export class TrafficSystem {
   private scene: THREE.Scene;
   private nodes: TrafficNode[];
   private vehicles: TrafficVehicle[] = [];
-  private maxVehicles: number = 32;
+  private options: TrafficOptions;
   private spawnTimer = 0;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, options: Partial<TrafficOptions> = {}) {
     this.scene = scene;
+    this.options = { ...DEFAULT_TRAFFIC_OPTIONS, ...options };
     this.nodes = generateTrafficNetwork(NUERNBERG_STREETS);
     console.log(`Traffic network: ${this.nodes.length} nodes`);
   }
@@ -150,7 +165,7 @@ export class TrafficSystem {
   }
 
   spawnVehicle(playerPosition?: THREE.Vector3, viewDir?: THREE.Vector3) {
-    if (this.vehicles.length >= this.maxVehicles) return;
+    if (this.vehicles.length >= this.options.maxVehicles) return;
     if (this.nodes.length < 2) return;
 
     const startNode = this.pickNode(playerPosition, 260, undefined, viewDir);
@@ -161,6 +176,7 @@ export class TrafficSystem {
 
     const type = pickVehicleType();
     const mesh = this.createVehicleMesh(type);
+    mesh.scale.setScalar(this.options.vehicleScale);
     mesh.position.set(startNode.position.x, 0, startNode.position.z);
     this.scene.add(mesh);
 
@@ -349,11 +365,15 @@ export class TrafficSystem {
 
     // Seed the city with some traffic right away, then keep a steady flow.
     const targetPopulation = Math.min(
-      this.maxVehicles,
-      14 + Math.floor(Math.max(0, 240 - playerPosition.length()) / 45),
+      this.options.maxVehicles,
+      this.options.populationBase +
+        Math.floor(Math.max(0, 240 - playerPosition.length()) / 45),
     );
 
-    while (this.vehicles.length < Math.min(6, targetPopulation)) {
+    while (
+      this.vehicles.length <
+      Math.min(this.options.initialVehicles, targetPopulation)
+    ) {
       this.spawnVehicle(playerPosition, viewDir);
     }
 
@@ -431,7 +451,9 @@ export class TrafficSystem {
         const dx = a.mesh.position.x - b.mesh.position.x;
         const dz = a.mesh.position.z - b.mesh.position.z;
         const distSq = dx * dx + dz * dz;
-        const minDist = a.type === "bus" || b.type === "bus" ? 8 : 5.5;
+        const minDist =
+          (a.type === "bus" || b.type === "bus" ? 8 : 5.5) *
+          this.options.vehicleScale;
 
         if (distSq > 0.001 && distSq < minDist * minDist) {
           const dist = Math.sqrt(distSq);

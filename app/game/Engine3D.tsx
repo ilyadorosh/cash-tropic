@@ -6,6 +6,7 @@ import { initWorld, MAP_LAYOUT } from "./World";
 import { GameStats, Dialogue, DialogueOption } from "./types";
 import {
   PLAYER_SPAWN,
+  CURATED_SPAWN,
   ROADS,
   LOCATIONS,
   ZONES,
@@ -76,6 +77,11 @@ import {
   NEON_GRID_TARGET_LABELS,
   type NeonGridHudSnapshot,
 } from "./neonGridModel";
+import {
+  getWorldSettings,
+  OSM_STORAGE_KEY,
+  readOsmPreference,
+} from "./worldSettings";
 // the city remembers: per-NPC episodic memory across sessions
 import {
   loadNpcMemory,
@@ -88,8 +94,9 @@ import {
 // scratch vector for the traffic spawn view-cone check (no per-frame alloc)
 const _trafficViewDir = new THREE.Vector3();
 
-// region map extent: core city plus all real OSM districts, with margins
-const MAP_WORLD = { minX: -2400, maxX: 3200, minZ: -4200, maxZ: 800 };
+// region map extents: handcrafted core or core plus all real OSM districts
+const OSM_MAP_WORLD = { minX: -2400, maxX: 3200, minZ: -4200, maxZ: 800 };
+const CURATED_MAP_WORLD = { minX: -340, maxX: 400, minZ: -380, maxZ: 380 };
 
 type ModelWeather = "clear" | "rain" | "fog";
 
@@ -307,6 +314,9 @@ async function callLLM(
 }
 
 export default function GTAEngine3D() {
+  const [osmEnabled, setOsmEnabled] = useState(false);
+  const worldSpawn = osmEnabled ? PLAYER_SPAWN : CURATED_SPAWN;
+  const mapWorld = osmEnabled ? OSM_MAP_WORLD : CURATED_MAP_WORLD;
   const mountRef = useRef<HTMLDivElement>(null);
   // the living terrain: a neural cellular automaton rising out of the city
   const ncaLifeRef = useRef<NcaPlayer | null>(null);
@@ -316,6 +326,26 @@ export default function GTAEngine3D() {
   const [neonGridHud, setNeonGridHud] = useState<NeonGridHudSnapshot>(() =>
     createInitialNeonGridHudSnapshot(),
   );
+
+  useEffect(() => {
+    let storedValue: string | null = null;
+    try {
+      storedValue = window.localStorage.getItem(OSM_STORAGE_KEY);
+    } catch {}
+    setOsmEnabled(readOsmPreference(window.location.search, storedValue));
+  }, []);
+
+  const toggleOsm = () => {
+    const next = !osmEnabled;
+    setOsmEnabled(next);
+    setNeonGridHud(createInitialNeonGridHudSnapshot());
+    try {
+      window.localStorage.setItem(OSM_STORAGE_KEY, next ? "1" : "0");
+    } catch {}
+    const url = new URL(window.location.href);
+    url.searchParams.set("osm", next ? "1" : "0");
+    window.history.replaceState(null, "", url);
+  };
 
   const [stats, setStats] = useState<GameStats>({
     speed: "0",
@@ -391,14 +421,14 @@ export default function GTAEngine3D() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const s = Math.min(
-        cw / (MAP_WORLD.maxX - MAP_WORLD.minX),
-        ch / (MAP_WORLD.maxZ - MAP_WORLD.minZ),
+        cw / (mapWorld.maxX - mapWorld.minX),
+        ch / (mapWorld.maxZ - mapWorld.minZ),
       );
-      const ox = (cw - (MAP_WORLD.maxX - MAP_WORLD.minX) * s) / 2;
-      const oz = (ch - (MAP_WORLD.maxZ - MAP_WORLD.minZ) * s) / 2;
+      const ox = (cw - (mapWorld.maxX - mapWorld.minX) * s) / 2;
+      const oz = (ch - (mapWorld.maxZ - mapWorld.minZ) * s) / 2;
       mapProjRef.current = { s, ox, oz };
-      const X = (wx: number) => ox + (wx - MAP_WORLD.minX) * s;
-      const Z = (wz: number) => oz + (wz - MAP_WORLD.minZ) * s;
+      const X = (wx: number) => ox + (wx - mapWorld.minX) * s;
+      const Z = (wz: number) => oz + (wz - mapWorld.minZ) * s;
 
       // grass night
       ctx.fillStyle = "#0b1409";
@@ -407,17 +437,19 @@ export default function GTAEngine3D() {
       // autobahn connectors (drawn first, under everything)
       ctx.strokeStyle = "#6a6a6a";
       ctx.lineWidth = 3;
-      for (const road of connectorRoads()) {
-        ctx.beginPath();
-        road.pts.forEach(([x, z], i) =>
-          i === 0 ? ctx.moveTo(X(x), Z(z)) : ctx.lineTo(X(x), Z(z)),
-        );
-        ctx.stroke();
-        const mid = road.pts[Math.floor(road.pts.length / 2)];
-        ctx.fillStyle = "#8fb7d6";
-        ctx.font = "10px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(road.name, X(mid[0]), Z(mid[1]) - 4);
+      if (osmEnabled) {
+        for (const road of connectorRoads()) {
+          ctx.beginPath();
+          road.pts.forEach(([x, z], i) =>
+            i === 0 ? ctx.moveTo(X(x), Z(z)) : ctx.lineTo(X(x), Z(z)),
+          );
+          ctx.stroke();
+          const mid = road.pts[Math.floor(road.pts.length / 2)];
+          ctx.fillStyle = "#8fb7d6";
+          ctx.font = "10px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(road.name, X(mid[0]), Z(mid[1]) - 4);
+        }
       }
 
       // core city streets
@@ -511,8 +543,8 @@ export default function GTAEngine3D() {
       // spawn — home
       ctx.beginPath();
       ctx.arc(
-        X(PLAYER_SPAWN.position.x),
-        Z(PLAYER_SPAWN.position.z),
+        X(worldSpawn.position.x),
+        Z(worldSpawn.position.z),
         4,
         0,
         Math.PI * 2,
@@ -523,8 +555,8 @@ export default function GTAEngine3D() {
       ctx.font = "10px system-ui, sans-serif";
       ctx.fillText(
         "HOME",
-        X(PLAYER_SPAWN.position.x),
-        Z(PLAYER_SPAWN.position.z) + 14,
+        X(worldSpawn.position.x),
+        Z(worldSpawn.position.z) + 14,
       );
 
       // waypoint
@@ -563,15 +595,15 @@ export default function GTAEngine3D() {
     draw();
     const iv = setInterval(draw, 300);
     return () => clearInterval(iv);
-  }, [showMap]);
+  }, [showMap, worldSpawn, mapWorld, osmEnabled]);
 
   const onMapClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = mapCanvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     const { s, ox, oz } = mapProjRef.current;
-    const wx = MAP_WORLD.minX + (e.clientX - rect.left - ox) / s;
-    const wz = MAP_WORLD.minZ + (e.clientY - rect.top - oz) / s;
+    const wx = mapWorld.minX + (e.clientX - rect.left - ox) / s;
+    const wz = mapWorld.minZ + (e.clientY - rect.top - oz) / s;
     setWaypointFnRef.current?.(wx, wz);
   };
 
@@ -929,6 +961,10 @@ export default function GTAEngine3D() {
     const minimapElement = minimapRef.current;
 
     if (!mountElement) return;
+    const lowPower =
+      /Mobi|Android/i.test(navigator.userAgent) ||
+      (navigator as any).deviceMemory <= 4;
+    const worldSettings = getWorldSettings(osmEnabled, lowPower);
     let stopped = false;
     let animationFrameId = 0;
     let editorCityKeyHandler: ((event: KeyboardEvent) => void) | null = null;
@@ -1894,7 +1930,7 @@ export default function GTAEngine3D() {
     // ... restore other progress ...
 
     // === STREET GRID ===
-    trafficRef.current = new TrafficSystem(scene);
+    trafficRef.current = new TrafficSystem(scene, worldSettings.traffic);
     const streetsGroup = trafficRef.current.drawStreets();
     scene.add(streetsGroup);
 
@@ -1905,6 +1941,9 @@ export default function GTAEngine3D() {
     // Initialize buildings from plots (not random positions)
     cityBlocksRef.current.forEach((block) => {
       block.plots.forEach((plot) => {
+        if (!osmEnabled && isInNoBuildZone(plot.position.x, plot.position.z)) {
+          return;
+        }
         // Check if we have a saved building for this plot
         const savedBuilding = cityDbRef.current?.getBuildingForPlot(plot.id);
 
@@ -1930,9 +1969,11 @@ export default function GTAEngine3D() {
       portals: null as PortalPair | null,
       doubleSlit: null as DoubleSlit | null,
     };
-    scene.add(buildConnectors());
-    (async () => {
+    regionDataRef.current.districts = [];
+    regionDataRef.current.portals = null;
+    const loadOsmDistricts = async () => {
       const built = await Promise.all(DISTRICTS.map(loadDistrict));
+      if (stopped) return;
       let mpi: { x: number; z: number } | null = null;
       let berlin: { x: number; z: number } | null = null;
       for (const d of built) {
@@ -1981,7 +2022,11 @@ export default function GTAEngine3D() {
               }
             : null,
       };
-    })();
+    };
+    if (osmEnabled) {
+      scene.add(buildConnectors());
+      void loadOsmDistricts();
+    }
 
     // === WAYPOINT BEACON — set from the region map, visible across the world
     const waypointBeaconMat = new THREE.MeshBasicMaterial({
@@ -2331,11 +2376,12 @@ export default function GTAEngine3D() {
     // Your car waits at the curb beside the spawn, not on top of you —
     // parked parallel like everything else on this street.
     carGroup.position.set(
-      PLAYER_SPAWN.position.x + 14,
+      worldSpawn.position.x + 14,
       0,
-      PLAYER_SPAWN.position.z - 6,
+      worldSpawn.position.z - 6,
     );
     carGroup.rotation.y = 0; // nose north, along the curb line
+    carGroup.scale.setScalar(worldSettings.vehicleScale);
     scene.add(carGroup);
 
     // === THE HOOD: parked cars at spawn (GTA SA Grove Street energy) ===
@@ -2395,25 +2441,25 @@ export default function GTAEngine3D() {
         fallback: [...parked.children],
       });
       parked.position.set(
-        PLAYER_SPAWN.position.x + px,
+        worldSpawn.position.x + px,
         0,
-        PLAYER_SPAWN.position.z + pz,
+        worldSpawn.position.z + pz,
       );
       parked.rotation.y = 0;
+      parked.scale.setScalar(worldSettings.vehicleScale);
       scene.add(parked);
       parkedCars.push(parked);
     }
 
-    // The handmade courtyard remains as an offline fallback. The normal build
-    // starts on the real Aufseßplatz footprint instead.
-    if (!DISTRICTS.some((district) => district.id === "aufsessplatz")) {
+    // The handmade courtyard is the default; OSM has its own real spawn.
+    if (!osmEnabled) {
       // A compact home courtyard: enough visual structure to feel inhabited
       // without turning the spawn into another obstacle course.
       const homeCourt = new THREE.Group();
       homeCourt.position.set(
-        PLAYER_SPAWN.position.x + 7,
+        worldSpawn.position.x + 7,
         0.12,
-        PLAYER_SPAWN.position.z,
+        worldSpawn.position.z,
       );
       const courtPaving = new THREE.Mesh(
         new THREE.PlaneGeometry(24, 34),
@@ -2574,17 +2620,13 @@ export default function GTAEngine3D() {
     playerGroup.position.set(0, 0, 125);
 
     playerGroup.position.set(
-      PLAYER_SPAWN.position.x,
+      worldSpawn.position.x,
       0,
-      PLAYER_SPAWN.position.z + 5,
+      worldSpawn.position.z + 5,
     );
 
-    camera.position.set(
-      PLAYER_SPAWN.position.x,
-      20,
-      PLAYER_SPAWN.position.z + 30,
-    );
-    camera.lookAt(PLAYER_SPAWN.position.x, 0, PLAYER_SPAWN.position.z);
+    camera.position.set(worldSpawn.position.x, 20, worldSpawn.position.z + 30);
+    camera.lookAt(worldSpawn.position.x, 0, worldSpawn.position.z);
 
     const pBody = new THREE.Mesh(
       new THREE.BoxGeometry(1.2, 3.5, 0.8),
@@ -2599,34 +2641,37 @@ export default function GTAEngine3D() {
     );
     pHead.position.y = 4;
     playerGroup.add(pHead);
+    playerGroup.scale.setScalar(worldSettings.playerScale);
     playerGroup.visible = false;
     scene.add(playerGroup);
 
-    const neonGrid = new NeonGridWorld({
-      scene,
-      colliders,
-      onChange: setNeonGridHud,
-      onEvent: (event) => {
-        showNotification(
-          event.type === "complete"
-            ? "mission"
-            : event.type === "info"
-              ? "hint"
-              : "zone",
-          event.title,
-          event.detail,
-          4500,
-        );
-        if (event.reward) {
-          handleReward(event.reward, event.respect ?? 0);
-          setStats((current) => ({
-            ...current,
-            mission: current.mission + 1,
-          }));
-        }
-      },
-    });
-    neonGridRef.current = neonGrid;
+    if (osmEnabled) {
+      const neonGrid = new NeonGridWorld({
+        scene,
+        colliders,
+        onChange: setNeonGridHud,
+        onEvent: (event) => {
+          showNotification(
+            event.type === "complete"
+              ? "mission"
+              : event.type === "info"
+                ? "hint"
+                : "zone",
+            event.title,
+            event.detail,
+            4500,
+          );
+          if (event.reward) {
+            handleReward(event.reward, event.respect ?? 0);
+            setStats((current) => ({
+              ...current,
+              mission: current.mission + 1,
+            }));
+          }
+        },
+      });
+      neonGridRef.current = neonGrid;
+    }
 
     type AirplaneRuntime = {
       mesh: THREE.Group;
@@ -3224,9 +3269,9 @@ export default function GTAEngine3D() {
     bandana.position.y = 3.8;
     ogLocGroup.add(bandana);
     ogLocGroup.position.set(
-      PLAYER_SPAWN.position.x - 12,
+      worldSpawn.position.x - 12,
       0,
-      PLAYER_SPAWN.position.z + 13,
+      worldSpawn.position.z + 13,
     );
     scene.add(ogLocGroup);
 
@@ -3328,6 +3373,10 @@ export default function GTAEngine3D() {
       followingPlayer: false,
     });
 
+    storyNPCs.forEach((npc) => {
+      npc.mesh.scale.setScalar(worldSettings.pedestrianScale);
+    });
+
     // === GENERIC PEDESTRIANS ===
     interface Pedestrian {
       mesh: THREE.Group;
@@ -3362,11 +3411,7 @@ export default function GTAEngine3D() {
       null,
     ];
 
-    const pedestrianCount =
-      /Mobi|Android/i.test(navigator.userAgent) ||
-      (navigator as any).deviceMemory <= 4
-        ? 22
-        : 36;
+    const pedestrianCount = worldSettings.pedestrianCount;
     const spawnPedestrian = (
       personality: (typeof CHARACTERS)[keyof typeof CHARACTERS] | null,
       spawnPoint = getRandomSidewalkPoint(),
@@ -3385,6 +3430,7 @@ export default function GTAEngine3D() {
       );
       head.position.y = 3.5;
       ped.add(head);
+      ped.scale.setScalar(worldSettings.pedestrianScale);
       ped.position.set(spawnPoint.x, 0, spawnPoint.z);
       scene.add(ped);
 
@@ -3414,8 +3460,8 @@ export default function GTAEngine3D() {
 
     // The home block has actual neighbors, not anonymous ambient traffic.
     // Their small home radii keep them observable around the spawn courtyard.
-    const homeX = PLAYER_SPAWN.position.x;
-    const homeZ = PLAYER_SPAWN.position.z;
+    const homeX = worldSpawn.position.x;
+    const homeZ = worldSpawn.position.z;
     spawnPedestrian(
       CHARACTERS.EVA,
       { x: homeX + 5, z: homeZ - 7 },
@@ -3505,6 +3551,7 @@ export default function GTAEngine3D() {
         0,
         pPos.z + Math.sin(angle) * dist,
       );
+      pc.scale.setScalar(worldSettings.vehicleScale);
       scene.add(pc);
 
       return {
@@ -4625,7 +4672,9 @@ export default function GTAEngine3D() {
             for (const vehicle of trafficVehicles) {
               const dx = nextPos.x - vehicle.mesh.position.x;
               const dz = nextPos.z - vehicle.mesh.position.z;
-              const hitRadius = VEHICLE_STATS[vehicle.type].hitRadius;
+              const hitRadius =
+                VEHICLE_STATS[vehicle.type].hitRadius *
+                worldSettings.vehicleScale;
               if (dx * dx + dz * dz < hitRadius * hitRadius) {
                 const pushDir = new THREE.Vector3(dx, 0, dz);
                 if (pushDir.lengthSq() < 0.0001) {
@@ -4641,30 +4690,34 @@ export default function GTAEngine3D() {
                 );
                 vehicle.mesh.position.add(pushDir.clone().multiplyScalar(-1.2));
                 const impactSpeed = Math.abs(speed);
-                speed *= -0.35;
-                vehicle.speed *= 0.35;
-                health -= 1;
+                speed *= worldSettings.softTraffic ? -0.18 : -0.35;
+                vehicle.speed *= worldSettings.softTraffic ? 0.65 : 0.35;
+                if (!worldSettings.softTraffic) health -= 1;
                 collide = true;
                 if (now - lastCarImpact > 220) {
                   lastCarImpact = now;
-                  const dmgAmt = Math.min(0.4, impactSpeed * 0.6);
-                  applyVehicleDamage(activeCar, dmgAmt);
-                  applyVehicleDamage(vehicle.mesh, dmgAmt);
-                  vehicle.damage = vehicle.mesh.userData.damage || 0;
+                  if (!worldSettings.softTraffic) {
+                    const dmgAmt = Math.min(0.4, impactSpeed * 0.6);
+                    applyVehicleDamage(activeCar, dmgAmt);
+                    applyVehicleDamage(vehicle.mesh, dmgAmt);
+                    vehicle.damage = vehicle.mesh.userData.damage || 0;
+                  }
                   spawnImpactSparks(
                     vehicle.mesh.position.x,
                     1.3,
                     vehicle.mesh.position.z,
-                    9,
+                    worldSettings.softTraffic ? 3 : 9,
                     0xffcc55,
                   );
                 }
-                spawnMoneyDrop(
-                  vehicle.mesh.position.x,
-                  vehicle.mesh.position.z,
-                  6 + Math.floor(Math.random() * 14),
-                  pushDir.clone().multiplyScalar(0.2),
-                );
+                if (!worldSettings.softTraffic) {
+                  spawnMoneyDrop(
+                    vehicle.mesh.position.x,
+                    vehicle.mesh.position.z,
+                    6 + Math.floor(Math.random() * 14),
+                    pushDir.clone().multiplyScalar(0.2),
+                  );
+                }
                 break;
               }
             }
@@ -4845,7 +4898,14 @@ export default function GTAEngine3D() {
           const speedThreshold = 0.7; // Much higher - need to be going fast
 
           if (
-            hitDistance < 2.5 && // Smaller hitbox
+            worldSettings.softTraffic &&
+            drivingSpeed > 0.2 &&
+            hitDistance < 4
+          ) {
+            sendPedestrianAway(ped, playerPos);
+            ped.state = "fleeing";
+          } else if (
+            hitDistance < 2.5 * worldSettings.pedestrianScale &&
             drivingSpeed > speedThreshold
           ) {
             // Only count as hit if directly in front of car
@@ -5106,9 +5166,9 @@ export default function GTAEngine3D() {
             setOnFoot(true);
             void radio.setInVehicle(false);
             playerGroup.position.set(
-              PLAYER_SPAWN.position.x,
+              worldSpawn.position.x,
               0,
-              PLAYER_SPAWN.position.z,
+              worldSpawn.position.z,
             );
           }
           if (wantedLevel > 0 && distToPlayer < 250) {
@@ -5411,7 +5471,7 @@ export default function GTAEngine3D() {
       mountElement.replaceChildren();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [beginConversation, handleDialogue, handleReward]);
+  }, [beginConversation, handleDialogue, handleReward, osmEnabled]);
   const neonGridNearLabel = neonGridHud.near
     ? NEON_GRID_TARGET_LABELS[neonGridHud.near]
     : null;
@@ -5429,6 +5489,35 @@ export default function GTAEngine3D() {
         ref={mountRef}
         style={{ width: "100%", height: "100vh", position: "relative" }}
       />
+
+      <button
+        type="button"
+        onClick={toggleOsm}
+        aria-pressed={osmEnabled}
+        aria-label="Toggle OpenStreetMap world"
+        title={
+          osmEnabled
+            ? "Switch to the curated city with soft traffic"
+            : "Load the real OpenStreetMap districts and Neon Grid mission"
+        }
+        style={{
+          position: "absolute",
+          top: isMobile ? 72 : 20,
+          right: isMobile ? 12 : 20,
+          zIndex: 26,
+          border: "1px solid rgba(125, 231, 255, 0.55)",
+          borderRadius: 6,
+          background: "rgba(4, 10, 18, 0.82)",
+          color: osmEnabled ? "#ffd166" : "#7de7ff",
+          fontFamily: "monospace",
+          fontSize: isMobile ? 9 : 11,
+          fontWeight: 700,
+          padding: "7px 9px",
+          cursor: "pointer",
+        }}
+      >
+        {osmEnabled ? "OSM ON · REAL MAP" : "OSM OFF · CURATED"}
+      </button>
 
       {/* HUD */}
       {!stats.isCutscene && (
@@ -5621,8 +5710,10 @@ export default function GTAEngine3D() {
               textShadow: "1px 1px 0 #000",
             }}
           >
-            tap = waypoint beacon · M / ESC / ✕ = close · Map data ©
-            OpenStreetMap contributors
+            tap = waypoint beacon · M / ESC / ✕ = close ·{" "}
+            {osmEnabled
+              ? "Map data © OpenStreetMap contributors"
+              : "Curated city · OSM off"}
           </div>
           <button
             onClick={() => setShowMap(false)}
@@ -6122,6 +6213,7 @@ export default function GTAEngine3D() {
       </div>
       <aside
         aria-label="Neon grid mission"
+        hidden={!osmEnabled}
         style={{
           position: "absolute",
           left: "50%",
