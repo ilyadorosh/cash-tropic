@@ -70,6 +70,12 @@ import {
   type BuiltDistrict,
 } from "./RealDistricts";
 import { parseWorldPacket, WORLD_PACKET_KEY } from "./cityWorld";
+import { NeonGridWorld } from "./NeonGridWorld";
+import {
+  createInitialNeonGridHudSnapshot,
+  NEON_GRID_TARGET_LABELS,
+  type NeonGridHudSnapshot,
+} from "./neonGridModel";
 // the city remembers: per-NPC episodic memory across sessions
 import {
   loadNpcMemory,
@@ -306,6 +312,10 @@ export default function GTAEngine3D() {
   const ncaLifeRef = useRef<NcaPlayer | null>(null);
   const minimapRef = useRef<HTMLCanvasElement>(null);
   const cityRef = useRef<ProceduralCity | null>(null);
+  const neonGridRef = useRef<NeonGridWorld | null>(null);
+  const [neonGridHud, setNeonGridHud] = useState<NeonGridHudSnapshot>(() =>
+    createInitialNeonGridHudSnapshot(),
+  );
 
   const [stats, setStats] = useState<GameStats>({
     speed: "0",
@@ -2592,6 +2602,32 @@ export default function GTAEngine3D() {
     playerGroup.visible = false;
     scene.add(playerGroup);
 
+    const neonGrid = new NeonGridWorld({
+      scene,
+      colliders,
+      onChange: setNeonGridHud,
+      onEvent: (event) => {
+        showNotification(
+          event.type === "complete"
+            ? "mission"
+            : event.type === "info"
+              ? "hint"
+              : "zone",
+          event.title,
+          event.detail,
+          4500,
+        );
+        if (event.reward) {
+          handleReward(event.reward, event.respect ?? 0);
+          setStats((current) => ({
+            ...current,
+            mission: current.mission + 1,
+          }));
+        }
+      },
+    });
+    neonGridRef.current = neonGrid;
+
     type AirplaneRuntime = {
       mesh: THREE.Group;
       centerX: number;
@@ -3690,6 +3726,8 @@ export default function GTAEngine3D() {
           lastVehicleExit = performance.now();
           void radio.setInVehicle(false);
         } else {
+          if (neonGridRef.current?.interact(playerGroup.position)) return;
+
           const ncaStation = ncaStations.find(
             (station) =>
               playerGroup.position.distanceTo(station.mesh.position) < 6,
@@ -4187,6 +4225,11 @@ export default function GTAEngine3D() {
       money = moneyRef.current;
 
       updateAtmosphere(deltaTime);
+      if (!interiorRef.current?.isInside()) {
+        const gridActor =
+          playerState === "driving" ? activeCar.position : playerGroup.position;
+        neonGridRef.current?.update(gridActor, deltaTime);
+      }
 
       airplanes.forEach((plane) => {
         plane.phase += deltaTime * plane.speed;
@@ -5361,12 +5404,17 @@ export default function GTAEngine3D() {
         window.removeEventListener("keydown", editorCityKeyHandler);
       }
       onKeyDownRef.current = null;
+      neonGridRef.current?.dispose();
+      neonGridRef.current = null;
       renderer.dispose();
       renderer.forceContextLoss();
       mountElement.replaceChildren();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beginConversation, handleDialogue, handleReward]);
+  const neonGridNearLabel = neonGridHud.near
+    ? NEON_GRID_TARGET_LABELS[neonGridHud.near]
+    : null;
   return (
     <div
       style={{
@@ -5922,7 +5970,7 @@ export default function GTAEngine3D() {
       <div
         style={{
           position: "absolute",
-          bottom: isMobile ? "31%" : "25%",
+          bottom: isMobile ? "42%" : "25%",
           left: isMobile ? "16px" : "30px",
           right: isMobile ? "16px" : undefined,
           display: "flex",
@@ -6072,6 +6120,84 @@ export default function GTAEngine3D() {
           </div>
         ))}
       </div>
+      <aside
+        aria-label="Neon grid mission"
+        style={{
+          position: "absolute",
+          left: "50%",
+          bottom: isMobile ? 280 : 24,
+          transform: "translateX(-50%)",
+          zIndex: 25,
+          width: isMobile ? "min(360px, calc(100vw - 32px))" : 380,
+          padding: "12px 14px",
+          border: "1px solid rgba(0, 229, 255, 0.55)",
+          borderRadius: 12,
+          background:
+            "linear-gradient(135deg, rgba(5, 15, 28, 0.94), rgba(20, 8, 35, 0.88))",
+          boxShadow: "0 0 28px rgba(0, 229, 255, 0.16)",
+          color: "#e9f8ff",
+          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+          pointerEvents: "none",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            gap: 12,
+            color: "#8df4ff",
+            fontSize: isMobile ? 9 : 10,
+            letterSpacing: "0.08em",
+          }}
+        >
+          <span>NEON GRID // AUFSEßPLATZ</span>
+          <span>{Math.round(neonGridHud.power * 100)}%</span>
+        </div>
+        <div
+          style={{
+            marginTop: 6,
+            fontSize: isMobile ? 13 : 15,
+            fontWeight: 800,
+          }}
+        >
+          {neonGridHud.objective}
+        </div>
+        <div
+          style={{
+            marginTop: 4,
+            color: "#9be7f2",
+            fontSize: isMobile ? 10 : 11,
+            lineHeight: 1.45,
+          }}
+        >
+          {neonGridNearLabel
+            ? onFoot
+              ? `E // INTERACT WITH ${neonGridNearLabel}`
+              : "EXIT VEHICLE · THEN E"
+            : neonGridHud.detail}
+          {neonGridHud.distance !== null
+            ? ` · ${Math.round(neonGridHud.distance)}m`
+            : ""}
+        </div>
+        <div
+          style={{
+            height: 5,
+            marginTop: 9,
+            overflow: "hidden",
+            borderRadius: 3,
+            background: "#162536",
+          }}
+        >
+          <div
+            style={{
+              width: `${neonGridHud.power * 100}%`,
+              height: "100%",
+              background: "linear-gradient(90deg, #00e5ff, #ff4fd8, #ffd166)",
+              transition: "width 0.35s ease",
+            }}
+          />
+        </div>
+      </aside>
       {/* Mobile Controls */}
       {isMobile && (
         <MobileControls

@@ -23,6 +23,20 @@ The main 3D game is the front door. Dig Lab, SimCity, Overclock, and Kaivos are 
 - The map editor has named **Siemens Energy Transformer Factory** and **MAN Factory** presets in addition to generic building types. These are editable building presets, not surveyed real-world models.
 - On small screens the world packet starts as a compact summary with an explicit expand button, keeping the joystick and action controls clear.
 - The existing procedural city has a deterministic visual pass: colored neon signs, darker facades with trim/window bands, sidewalks, and lamp glow. Phone HUD text and notifications are smaller, and the large minimap is hidden while **M** still opens the full map. These changes still need visual review on a phone.
+- **Neon Grid is playable in main 3D:** a handcrafted Transformer 04 landmark sits north of the Aufseßplatz spawn. Follow the cyan beacon to the console, press **E** on foot, then connect **Café Neon** and **Markt Licht** in order. Cable pulses, shop windows, signs, and lights change with each connection; completion awards **$250 and 10 respect** once. Mobile uses the existing **E** action button. The mission HUD shows the current target, distance, and power percentage.
+
+## Playable Neon Grid slice
+
+The slice is deliberately in the existing main world, not a new mode. Its origin is `PLAYER_SPAWN + (25, -35)` in world X/Z, with the console approximately 35 meters from the spawn marker. The factory, transformer hardware, console, two kiosks, technician, paths, and overhead cables are real Three.js geometry with colliders. It is a fictional playable landmark inspired by Nürnberg industry, not a surveyed Siemens Energy building.
+
+The interaction sequence is explicit and tested:
+
+1. **Inspect:** E at the transformer console starts the grid.
+2. **Café:** E at Café Neon powers the first shop and activates the left cable.
+3. **Market:** E at Markt Licht powers the second shop, completes the mission, and pays the one-time reward.
+4. **Feedback:** the HUD, target rings, factory windows, shop materials, lights, and moving cable pulses reflect the same mission state. Wrong-order interactions give information instead of skipping ahead.
+
+No Redis write, paid generation call, or new infrastructure is involved. The mission is in-memory for the current engine session; persistent progression and sharing remain future work.
 
 ## What the 3D integration actually is
 
@@ -30,13 +44,13 @@ It is a **playable gray-box interoperability foundation**, not the final beautif
 
 The useful part is the shared data path: one edited city can feed both the 2D simulation and Engine3D. The current renderer turns roads into pavement and zones/buildings into boxes with colliders and labels.
 
-It does **not** yet automatically create beautiful houses, pedestrians, missions, multiplayer, shared progression, or custom traffic-AI behavior. The existing `NUERNBERG_STREETS` and `ROADS` traffic networks are separate from the custom SimCity road geometry. Driving feel and visual composition still need checking on a real device or interactive browser.
+The shared packet does **not** automatically create beautiful houses, pedestrians, missions, multiplayer, shared progression, or custom traffic-AI behavior. Neon Grid is explicit handcrafted content layered onto the main world, not an automatic conversion of every edited building. The existing `NUERNBERG_STREETS` and `ROADS` traffic networks are separate from the custom SimCity road geometry. Driving feel and visual composition still need checking on a real device or interactive browser.
 
 ## Next increments, in order
 
 1. **Mobile clarity and wayfinding.** Keep controls unobstructed, make the compact world summary readable, and verify the new gate and zone labels at phone size.
-2. **One beautiful landmark.** Improve one Siemens Energy or MAN landmark with a recognizable silhouette, readable sign, entrance, and a small interaction. Do not start five landmarks at once.
-3. **One legible mission.** Prototype restoring power/flow from a factory to Altstadt shops: inspect the factory, connect a route, deliver energy or goods, and show a visible result in the shop district.
+2. **Next landmark.** Build a reference-based MAN or Siemens exterior with a recognizable silhouette and entrance. Transformer 04 is the first playable landmark, not the final architectural model.
+3. **Expand the mission.** Connect Neon Grid to the wider Altstadt simulation: persistent state, more shops, and a visible district-wide consequence.
 4. **Life and serendipity.** Add a small number of pedestrians or cars with clear routes and reactions before attempting a full traffic simulation.
 5. **Shareable worlds.** Add validated world-packet export/import and an explicit friend-progress format. Keep local-first behavior and ask before any shared database write.
 6. **4D exploration.** Treat the tesseract as a spatial puzzle and monument, not just a HUD effect. Connect its rotations to a place, clue, or mission reward.
@@ -49,19 +63,19 @@ The current visual pass addresses the first layer: smaller phone HUD text and zo
 
 These requests remain explicitly tracked rather than being treated as finished:
 
-| Request                                                 | Current status                                                                                | Next acceptable evidence                                                                           |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Beautiful, readable street-level world                  | First neon/facade/street pass implemented; visual review pending                              | Phone and desktop captures with readable signs and unobstructed controls                           |
-| Siemens Energy transformer factory and MAN              | Named gray-box editor presets only                                                            | One reference-based landmark with an entrance and interaction                                      |
-| Digging cellular automata connected to the main world   | Shared local field packet exists                                                              | A field change produces a visible, understandable main-world consequence                           |
-| SimCity roads playable in Engine3D                      | Rendering, colliders, and gate geometry exist                                                 | Custom roads adopted by the intended traffic/driving system, without breaking the existing network |
-| Pedestrians, cars, serendipity, exploration with others | Existing pedestrian/traffic systems are not yet art-directed or socially connected            | One small interaction loop with a visible reaction                                                 |
-| Missions                                                | Existing markers and rewards exist; factory-to-Altstadt power/flow mission is not implemented | A real mission with state, instructions, and a visible reward                                      |
-| Share progress with friends                             | Not implemented                                                                               | Validated export/import and an explicit sharing action; no silent server writes                    |
-| Nürnberg tesseract / 4D monument                        | Roadmap only                                                                                  | An approved place, puzzle, and visual reference                                                    |
-| Faster mobile iteration and deployment                  | Not measured in this pass; no Vercel or repo-split change made                                | Phase timings and a measured before/after comparison                                               |
-| Model settings, prompts, and HUD copy                   | Review requested; no provider, credential, or prompt defaults changed                         | Illia approves the specific preset/copy change                                                     |
-| Overclocking and cooling fantasy                        | Playable game mode exists; real hardware claims are not validated                             | Keep game metrics separate from engineering claims                                                 |
+| Request                                                 | Current status                                                                     | Next acceptable evidence                                                                           |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Beautiful, readable street-level world                  | Neon Grid landmark and first street art pass implemented; visual review pending    | Phone and desktop captures with readable signs and unobstructed controls                           |
+| Siemens Energy transformer factory and MAN              | Fictional Transformer 04 is playable; MAN remains a named gray-box editor preset   | A reference-based MAN or Siemens exterior with an entrance and interaction                         |
+| Digging cellular automata connected to the main world   | Shared local field packet exists                                                   | A field change produces a visible, understandable main-world consequence                           |
+| SimCity roads playable in Engine3D                      | Rendering, colliders, and gate geometry exist                                      | Custom roads adopted by the intended traffic/driving system, without breaking the existing network |
+| Pedestrians, cars, serendipity, exploration with others | Existing pedestrian/traffic systems are not yet art-directed or socially connected | One small interaction loop with a visible reaction                                                 |
+| Missions                                                | Neon Grid transformer → café → market mission is playable and tested               | Persistent progression and a wider Altstadt district consequence                                   |
+| Share progress with friends                             | Not implemented                                                                    | Validated export/import and an explicit sharing action; no silent server writes                    |
+| Nürnberg tesseract / 4D monument                        | Roadmap only                                                                       | An approved place, puzzle, and visual reference                                                    |
+| Faster mobile iteration and deployment                  | Not measured in this pass; no Vercel or repo-split change made                     | Phase timings and a measured before/after comparison                                               |
+| Model settings, prompts, and HUD copy                   | Review requested; no provider, credential, or prompt defaults changed              | Illia approves the specific preset/copy change                                                     |
+| Overclocking and cooling fantasy                        | Playable game mode exists; real hardware claims are not validated                  | Keep game metrics separate from engineering claims                                                 |
 
 Each increment should have a small diff, a focused test where possible, and a phone-sized visual check. No new paid generation pass is required for the deterministic visual work.
 
