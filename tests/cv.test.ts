@@ -20,5 +20,10 @@ test("no LaTeX is left outside the formulas", () => {
 });
 
 test("commented-out drafts never reach the page or the download", () => {
-  assert.doesNotMatch(cv.latex + all, /Sehr geehrter|Marissa/);
+  assert.doesNotMatch(cv.latex, /^\s*%/m);
+  const { latex, sections } = parseCV(
+    "\\cvsection{A}\nshown\n% a private draft\n  % another\nalso shown",
+  );
+  assert.doesNotMatch(latex + sections[0].text, /private|another/);
+  assert.match(sections[0].text, /shown\nalso shown/);
 });
