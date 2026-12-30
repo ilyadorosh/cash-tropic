@@ -1,4 +1,14 @@
-import { forget, keep, load, type Place, stay } from "./keep";
+import { BED, RIDES, type Ride } from "./campus";
+import { createHill } from "./hill";
+import {
+  forget,
+  keep,
+  keepTown,
+  load,
+  loadTown,
+  type Place,
+  stay,
+} from "./keep";
 import { RING, ringAt, shape } from "./land";
 import { createLight, CROWD, LENS, type Light, type View } from "./light";
 import {
@@ -23,6 +33,7 @@ import {
   HOLD,
   inside,
   LAMP,
+  LEAF,
   NX,
   NY,
   NZ,
@@ -36,7 +47,30 @@ import {
   WATER,
 } from "./matter";
 import { invite, knock, type Line, MOST_GUESTS, pipe } from "./link";
-import { FELL, next, type Person, say, settle, stroll } from "./people";
+import {
+  agreed,
+  ask,
+  count as tally,
+  FEAST,
+  happy,
+  measure,
+  type Page,
+  type Plan,
+  waysTo,
+  WISHES,
+  YES,
+} from "./plan";
+import { drawMap } from "./map";
+import { type Sign, SIGNS, STOPS } from "./signs";
+import {
+  FELL,
+  type Line as LineOf,
+  next,
+  type Person,
+  say,
+  settle,
+  stroll,
+} from "./people";
 import { createHost, createVisit, type Host, type Visit } from "./together";
 
 export const MACHINES: Array<{
@@ -62,6 +96,7 @@ export const HAND = [
   { name: "Concrete", m: CONCRETE },
   { name: "Paving", m: ROAD },
   { name: "Lamp", m: LAMP },
+  { name: "Hedge", m: LEAF },
 ];
 /** How far from behind you look, so the working end is in sight. */
 const SIDE: Partial<Record<Kind, number>> = {
@@ -100,12 +135,28 @@ export interface Facts {
   parts: number;
   closed: boolean;
   under: boolean;
-  /** What you could climb into, or whom you could talk to. */
-  near: "" | "talk" | Kind;
+  /** What you could do right here: talk, read, get in, slide. */
+  near: string;
   /** Digging together: how many others are here, and whose land it is. */
   others: number;
   role: "alone" | "host" | "guest";
 }
+/** What the panel shows of a plan. */
+export interface Talk {
+  what: Plan["what"];
+  all: Array<{
+    name: string;
+    icon: string;
+    word: string;
+    en: string;
+    have: number;
+    need: number;
+    heard: boolean;
+    happy: boolean;
+  }>;
+}
+/** A sign, and the pages if it is the town's book. */
+export type Reading = Sign & { pages?: Page[] };
 /** Somebody else on this land, as their browser last told us. */
 interface Other {
   m: Machine;
@@ -123,6 +174,8 @@ export function createSite(
     facts(f: Facts): void;
     kind(k: Kind): void;
     say(text: string): void;
+    read(sign: Reading | null): void;
+    plan(p: Talk | null): void;
     broken(why: string): void;
   },
 ) {
@@ -152,6 +205,15 @@ export function createSite(
   let to: Line | null = null;
   let myId = 0;
   let sendAt = 0;
+  /** What you and others wrote, what was built, and what is planned. */
+  let signs: Sign[] = [];
+  let book: Page[] = [];
+  let plan: Plan | null = null;
+  let reading: Sign | null = null;
+  let ride: { r: Ride; t: number } | null = null;
+  const hill = createHill(e);
+  /** Who speaks next. One after the other, so everybody can be read. */
+  let turns: Array<{ at: number; who: number; line: LineOf }> = [];
   const others = new Map<number, Other>();
   const lines = new Map<number, Line>();
   let piece: Piece = PIECES[0].piece;
@@ -288,6 +350,212 @@ export function createSite(
     }
     return best;
   }
+  /** The nearest thing that you could do something with. */
+  function nearby(): { label: string; go(): void } | null {
+    const all: Array<{ far: number; label: string; go(): void }> = [];
+    const far = (p: { x: number; y: number; z: number }) =>
+      Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z);
+    // Whoever still wants to be heard comes before whoever is closer.
+    const p =
+      plan?.who
+        .filter((_, k) => !plan!.heard[k])
+        .map((i) => people[i])
+        .find((q) => q && far(q.m) < 4) ?? someone();
+    if (p) {
+      const k = plan ? plan.who.indexOf(people.indexOf(p)) : -1;
+      const open = k >= 0 && !plan!.heard[k];
+      all.push({
+        // Whoever came to be heard comes first.
+        far: far(p.m) - (open ? 3 : 0),
+        label: open ? `Listen to ${p.name}` : `Talk to ${p.name}`,
+        go: () =>
+          k >= 0 && plan ? hear(k, p) : next(p, clock, clock - lastBuilt < 90),
+      });
+    }
+    for (const s of [...SIGNS, ...signs])
+      if (far(s) < 3.4)
+        all.push({ far: far(s), label: `Read: ${s.title}`, go: () => read(s) });
+    for (const r of RIDES) {
+      const d = far({ x: r.from[0], y: r.from[1], z: r.from[2] });
+      if (d < 3)
+        all.push({ far: d, label: r.label, go: () => (ride = { r, t: 0 }) });
+    }
+    const seed = { x: BED.x + BED.n / 2 + 6, y: SIGNS[0].y, z: BED.z - 3 };
+    seed.y = e.top(seed.x, seed.z, me.y + 2);
+    if (far(seed) < 3)
+      all.push({
+        far: far(seed),
+        label: "Next creature",
+        go: () => {
+          if (role === "guest") send({ t: "grow" });
+          else tell.say(`${hill.next()} grows from a single cell.`);
+        },
+      });
+    const m = nearest();
+    if (m)
+      all.push({
+        far: far(m) + 1,
+        label: `Get in: ${MACHINES.find((k) => k.id === m.kind)!.name}`,
+        go: () => sit(m),
+      });
+    return all.sort((a, b) => a.far - b.far)[0] ?? null;
+  }
+  function read(s: Sign | null) {
+    reading = s;
+    tell.read(s && (s.book ? { ...s, pages: book } : s));
+  }
+  /** To whoever owns the ground you stand on. */
+  const send = (what: object) => to && pipe(to.sure).send(JSON.stringify(what));
+
+  // ── What people agree on ──────────────────────────────────────────────────
+
+  /** Everybody has to know: the panel, the friends, and tomorrow. */
+  function publish() {
+    show();
+    if (role === "guest") return;
+    host?.tell(town());
+    keepTown({ signs, book, plan }).catch(() => {});
+  }
+  const town = () => ({
+    t: "town",
+    signs,
+    book,
+    plan: plan && { ...plan, old: [] },
+  });
+  function show() {
+    tell.plan(
+      plan && {
+        what: plan.what,
+        all: plan.wishes.map((w, k) => ({
+          ...WISHES[w],
+          name: people[plan!.who[k]]?.name ?? "",
+          have: plan!.have[k] ?? 0,
+          heard: !!plan!.heard[k],
+          happy: happy(plan!, k),
+        })),
+      },
+    );
+    if (reading?.book) tell.read({ ...reading, pages: book });
+  }
+  /** You tell the neighbours what you are up to, and they come. */
+  function propose(hit: number[], from: Plan["at"]) {
+    const [x, y, z] = from;
+    const ways = waysTo(e, x, y, z);
+    const near = people
+      .map((p, i) => ({ i, far: ways.far(p.m.x, p.m.z), p }))
+      .sort(
+        (a, b) =>
+          (a.far < 0 ? 999 : a.far) - (b.far < 0 ? 999 : b.far) ||
+          Math.hypot(a.p.m.x - x, a.p.m.z - z) -
+            Math.hypot(b.p.m.x - x, b.p.m.z - z),
+      )
+      // Nobody by the same name twice, so it is clear who is who.
+      .filter((n, k, all) => all.findIndex((o) => o.p.name === n.p.name) === k)
+      .slice(0, 5);
+    if (!ways.spot(4, 1))
+      return tell.say("Nobody can get here on foot. Just build.");
+    plan = ask(
+      e,
+      hit[0],
+      hit[1],
+      hit[2],
+      near.map((n) => n.i),
+      from,
+    );
+    gather();
+    publish();
+  }
+  /** Those who live here come to the meeting. Whoever lives far takes a train. */
+  function gather() {
+    people.forEach((p) => (p.goal = undefined));
+    if (!plan) return;
+    const ways = waysTo(e, ...plan.at);
+    plan.who.forEach((i, k) => {
+      const p = people[i];
+      if (!p) return;
+      const far = ways.far(p.m.x, p.m.z);
+      if (far < 0 || far > 60) {
+        const spot = ways.spot(12 + k * 2, i + k) ?? ways.spot(4, i + k);
+        if (spot)
+          Object.assign(p.m, {
+            x: spot[0] + 0.5,
+            y: spot[1],
+            z: spot[2] + 0.5,
+            fall: 0,
+          });
+      }
+      p.goal = { ways, near: 3 + (k % 3) };
+    });
+  }
+  function inTurn(who: number[], lines: LineOf[], from: number) {
+    turns = who.map((w, k) => ({
+      at: clock + from + k * 2.2,
+      who: w,
+      line: lines[k % lines.length],
+    }));
+  }
+  const hush = () =>
+    people.forEach((p) => {
+      p.until = Math.min(p.until, clock);
+    });
+  function hear(k: number, p?: Person) {
+    if (!plan) return;
+    if (p) hush();
+    const all = plan.heard.filter(Boolean).length;
+    if (p) say(p, WISHES[plan.wishes[k]].line, clock, 7);
+    if (plan.heard[k]) return;
+    if (role === "guest") return send({ t: "heard", k });
+    plan.heard[k] = true;
+    if (all === plan.heard.length - 1) {
+      tell.say("Everybody has been heard. Now build it, your way.");
+      inTurn(
+        plan.who.filter((_, q) => q !== k),
+        YES,
+        4,
+      );
+    }
+    publish();
+  }
+  function check() {
+    if (!plan || role === "guest") return;
+    const have = measure(e, plan);
+    if (have.some((v, k) => v !== plan!.have[k])) {
+      plan.have = have;
+      publish();
+    }
+    if (!agreed(plan)) return;
+    book.unshift({
+      when: new Date().toISOString().slice(0, 10),
+      what: plan.what,
+      wishes: plan.wishes,
+      from: plan.base.built,
+      to: tally(e, plan.box).built,
+    });
+    book = book.slice(0, 50);
+    const { who } = plan;
+    plan = null;
+    feast(who);
+    host?.tell({ t: "feast", who });
+    publish();
+  }
+  function feast(who: number[]) {
+    hush();
+    who.forEach((i) => {
+      if (people[i])
+        Object.assign(people[i], { goal: undefined, glad: clock + 12 });
+    });
+    inTurn(who, FEAST, 0.3);
+    tell.say("Everybody got their wish! It is in the town's book now.");
+  }
+  function post(s: Pick<Sign, "x" | "y" | "z" | "title" | "de">) {
+    signs = [...signs, tidy(s)].slice(-60);
+    publish();
+  }
+  function unpost(x: number, z: number) {
+    signs = signs.filter((s) => Math.hypot(s.x - x, s.z - z) > 0.01);
+    publish();
+  }
+
   /** Changes over, and looks the same way as before. */
   function sit(m: Machine) {
     if (m === me) return;
@@ -307,7 +575,18 @@ export function createSite(
   function moment() {
     const h = hands();
     stroll(people, e, me, clock, STEP);
-    if (me.kind === "foot") {
+    if (role !== "guest") {
+      const watched = (m: Machine) => hill.near(m.x, m.z);
+      if (watched(me) || Array.from(others.values()).some((o) => watched(o.m)))
+        hill.tick();
+      if (plan && count % 40 === 0) check();
+    }
+    while (turns.length && turns[0].at <= clock) {
+      const { who, line } = turns.shift()!;
+      if (people[who]) say(people[who], line, clock, 2.1);
+    }
+    if (ride && me === walker) slideOn();
+    else if (me.kind === "foot") {
       run(me, e, onFoot(h), STEP);
       byHand(h);
     } else if (me.kind === "lifter") {
@@ -332,6 +611,20 @@ export function createSite(
     clock += STEP;
     if (e.load >= HOLD && (h.dig || me.kind === "borer") && count % 60 === 0)
       tell.say("Your load is full. It has to go somewhere.");
+  }
+
+  /** Down the parabola, or up in the lift. */
+  function slideOn() {
+    const { r } = ride!;
+    ride!.t = Math.min(1, ride!.t + STEP / 1.5);
+    const t = r.curve ? ride!.t ** 1.4 : ride!.t;
+    const way = (k: number) => r.from[k] + (r.to[k] - r.from[k]) * t;
+    const high = r.from[1] - r.to[1];
+    // h · x² / d², measured from below.
+    const y = r.curve ? r.to[1] + high * (1 - t) ** 2 : way(1);
+    Object.assign(me, { x: way(0), y, z: way(2), speed: 0, fall: 0 });
+    if (r.curve) me.yaw = Math.atan2(r.to[0] - r.from[0], r.to[2] - r.from[2]);
+    if (ride!.t === 1) ride = null;
   }
 
   // ── Digging together ──────────────────────────────────────────────────────
@@ -442,9 +735,20 @@ export function createSite(
           if (data instanceof ArrayBuffer) return h.receive(id, data);
           try {
             const what = JSON.parse(data);
-            if (what.t !== "call") return;
-            called(id, what.k);
-            h.tell({ t: "call", id, k: Number(what.k) }, id);
+            if (what.t === "call") {
+              called(id, what.k);
+              h.tell({ t: "call", id, k: Number(what.k) }, id);
+            } else if (what.t === "grow") hill.next();
+            else if (what.t === "ask") {
+              const [hit, from] = [triple(what.hit), triple(what.from)];
+              if (hit && from) propose(hit, from);
+            } else if (what.t === "heard") {
+              const k = Number(what.k);
+              if (plan && k in plan.heard) hear(k);
+            } else if (what.t === "sign") post(what);
+            else if (what.t === "unsign")
+              unpost(Number(what.x), Number(what.z));
+            else if (what.t === "drop") drop();
           } catch {
             // Not for us.
           }
@@ -453,6 +757,7 @@ export function createSite(
         id = await h.join(pipe(l.sure));
         if (l.sure.readyState !== "open") return h.leave(id);
         lines.set(id, l);
+        pipe(l.sure).send(JSON.stringify(town()));
         tell.say("A friend is here!");
       },
       () => h.size() < MOST_GUESTS,
@@ -488,6 +793,8 @@ export function createSite(
         () => {
           role = "guest";
           begin();
+          gather();
+          show();
           tell.kind("foot");
           done();
         },
@@ -510,7 +817,15 @@ export function createSite(
             v.expect(Number(what.bytes));
           } else if (what.t === "call") called(Number(what.id), what.k);
           else if (what.t === "bye") others.delete(Number(what.id));
-          else if (what.t === "fall")
+          else if (what.t === "feast")
+            feast(Array.isArray(what.who) ? what.who : []);
+          else if (what.t === "town") {
+            const was = JSON.stringify(plan?.at);
+            ({ signs, book, plan } = trusted(what));
+            // It may arrive before the people do.
+            if (role === "guest" && JSON.stringify(plan?.at) !== was) gather();
+            show();
+          } else if (what.t === "fall")
             crash({
               x: Number(what.x) || 0,
               y: Number(what.y) || 0,
@@ -539,6 +854,62 @@ export function createSite(
     await restore();
     tell.kind(me.kind);
     if (why) tell.say(why);
+  }
+
+  /** What a host sends is only taken as far as it makes sense. */
+  function trusted(v: any) {
+    const list = (a: unknown): any[] => (Array.isArray(a) ? a : []);
+    const wise = (w: unknown) =>
+      list(w).filter((k): k is Plan["wishes"][number] => k in WISHES);
+    const p = v.plan;
+    const box = list(p?.box).map(Number);
+    const meet = triple(p?.at);
+    return {
+      signs: list(v.signs).slice(0, 60).map(tidy),
+      book: list(v.book)
+        .slice(0, 50)
+        .map((q) => ({
+          when: String(q.when).slice(0, 10),
+          what: q.what === "house" ? ("house" as const) : ("land" as const),
+          wishes: wise(q.wishes),
+          from: Number(q.from) || 0,
+          to: Number(q.to) || 0,
+        })),
+      plan:
+        p && meet && box.length === 6 && box.every(Number.isFinite)
+          ? ({
+              ...p,
+              box,
+              at: meet,
+              what: p.what === "house" ? "house" : "land",
+              wishes: wise(p.wishes),
+              heard: list(p.heard).map(Boolean),
+              who: list(p.who).map(Number),
+              have: list(p.have).map(Number),
+              old: [],
+            } as Plan)
+          : null,
+    };
+  }
+  const tidy = (s: any): Sign => ({
+    x: clamp(Number(s.x) || 0, 1, NX - 1),
+    y: clamp(Number(s.y) || 0, 0, NY),
+    z: clamp(Number(s.z) || 0, 1, NZ - 1),
+    title: String(s.title).slice(0, 60),
+    de: String(s.de).slice(0, 600),
+    en: "",
+    own: true,
+  });
+  const triple = (v: unknown): Plan["at"] | null =>
+    Array.isArray(v) &&
+    v.length === 3 &&
+    inside(Math.floor(v[0]), Math.floor(v[1]), Math.floor(v[2]))
+      ? [Math.floor(v[0]), Math.floor(v[1]), Math.floor(v[2])]
+      : null;
+  function drop() {
+    plan = null;
+    gather();
+    publish();
   }
 
   function rest(m: Machine) {
@@ -749,6 +1120,47 @@ export function createSite(
         pen.fillText(o.call, q.x, q.y - 26 - Math.sin(clock * 7) * 4);
       }
     });
+    if (plan) {
+      const [x0, y0, z0, x1, y1, z1] = plan.box;
+      const c = (i: number, j: number, k: number): [number, number, number] => [
+        i ? x1 + 1.1 : x0 - 0.1,
+        j ? y1 + 1.1 : y0,
+        k ? z1 + 1.1 : z0 - 0.1,
+      ];
+      pen.strokeStyle = "rgba(255,255,255,.85)";
+      pen.lineWidth = 1.5;
+      pen.setLineDash([7, 6]);
+      for (const j of [0, 1])
+        line([c(0, j, 0), c(1, j, 0), c(1, j, 1), c(0, j, 1)], true);
+      for (const [i, k] of [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ])
+        line([c(i, 0, k), c(i, 1, k)]);
+      pen.setLineDash([]);
+      plan.who.forEach((i, k) => {
+        const p = people[i];
+        if (!p || (p.shout && p.until > clock)) return;
+        const q = flat(p.m.x, p.m.y + 1.5, p.m.z);
+        if (!q) return;
+        const done = happy(plan!, k);
+        pen.fillStyle = done ? "#3fae6a" : "rgba(255,252,246,.96)";
+        pen.beginPath();
+        pen.arc(q.x, q.y - 16, 15, 0, 7);
+        pen.fill();
+        pen.fillStyle = done ? "#fff" : "#1d1a18";
+        pen.textAlign = "center";
+        pen.textBaseline = "middle";
+        pen.font = "600 17px sans-serif";
+        pen.fillText(
+          done ? "✓" : plan!.heard[k] ? WISHES[plan!.wishes[k]].icon : "?",
+          q.x,
+          q.y - 15,
+        );
+      });
+    }
     for (const p of people) {
       if (!p.shout || p.until < clock) continue;
       const q = flat(p.m.x, p.m.y + 1.25, p.m.z);
@@ -854,6 +1266,11 @@ export function createSite(
       if (m !== me && far < (slim(m.kind) ? 150 : 420))
         all.push([far, () => boxes(m, paint(m))]);
     });
+    [...SIGNS, ...signs].forEach((s) => {
+      const far = Math.hypot(s.x - v.eye[0], s.y - v.eye[1], s.z - v.eye[2]);
+      // Signs matter more than people who are just as far.
+      if (far < 55) all.push([far * 0.6, () => lectern(s)]);
+    });
     people.forEach((p) => {
       const far = away(p.m);
       if (far < 90) all.push([far, () => boxes(p.m, p.coat)]);
@@ -864,6 +1281,14 @@ export function createSite(
       .slice(0, (touch ? 11 : CROWD - 1) - others.size)
       .forEach(([, make]) => list.push(make()));
     return list;
+  }
+  function lectern(s: Sign): Box[] {
+    const y = e.top(s.x, s.z, s.y + 2);
+    const [r, g, b] = s.own ? [0.95, 0.62, 0.2] : [0.93, 0.9, 0.84];
+    return [
+      [s.x, y + 0.3, s.z, 0.05, 0.3, 0.05, 0, 0, 0.1, 0.1, 0.12, 0],
+      [s.x, y + 0.64, s.z, 0.34, 0.03, 0.26, 0, 0, r, g, b, 0.35],
+    ];
   }
   const paint = (m: Machine) => COLOURS[fleet.indexOf(m) % COLOURS.length];
 
@@ -989,8 +1414,12 @@ export function createSite(
       saved = -1;
       tell.say("The ring is closed. Protons are on their way.");
     }
-    near =
-      me.kind === "foot" ? (someone() ? "talk" : (nearest()?.kind ?? "")) : "";
+    near = me.kind === "foot" && !ride ? (nearby()?.label ?? "") : "";
+    if (
+      reading &&
+      Math.hypot(reading.x - me.x, reading.y - me.y, reading.z - me.z) > 6
+    )
+      read(null);
     tell.facts({
       load: e.load,
       parts,
@@ -1041,10 +1470,10 @@ export function createSite(
     fleet = [
       at("car", 318, 183.5, Math.PI / 2),
       at("drone", 313, 178, 1.6),
-      at("wheel", 290, 208, 2.2),
-      at("dozer", 330, 210, 1.2),
+      at("wheel", 282, 206, 2.2),
+      at("dozer", 300, 220, 1.2),
       at("borer", 270, 186, -1.8),
-      at("lifter", 330, 172, 1.4),
+      at("lifter", 322, 168, 1.4),
       // Parked in the streets, and yours to take.
       at("car", 398, 150, 0),
       at("car", 440, 184.6, Math.PI / 2),
@@ -1061,6 +1490,9 @@ export function createSite(
     seen = { x: me.x, y: me.y + 1, z: me.z };
     aim = null;
     dust = [];
+    ride = null;
+    if (reading) read(null);
+    if (role !== "guest") hill.again();
   }
 
   const hide = () => {
@@ -1086,6 +1518,13 @@ export function createSite(
     if (gone) return;
     if (!kept) shape(e);
     begin();
+    const agreed = await loadTown().catch(() => undefined);
+    if (gone) return;
+    signs = agreed?.signs ?? [];
+    book = agreed?.book ?? [];
+    plan = agreed?.plan ?? null;
+    gather();
+    show();
     if (kept) {
       closed = kept.closed;
       const left = [...fleet];
@@ -1179,10 +1618,76 @@ export function createSite(
     /** In, out, or a word with whoever stands there. */
     act() {
       if (me !== walker) return sit(walker);
-      const p = someone();
-      if (p) return next(p, clock, clock - lastBuilt < 90);
-      const m = nearest();
-      if (m) sit(m);
+      if (reading) return read(null);
+      if (!ride) nearby()?.go();
+    },
+    close: () => read(null),
+    /** Asks those who live here about what you are looking at. */
+    ask() {
+      const from: Plan["at"] = [
+        Math.floor(walker.x),
+        Math.floor(walker.y),
+        Math.floor(walker.z),
+      ];
+      const hit =
+        me.kind === "foot" && aim
+          ? aim.hit
+          : [
+              Math.floor(me.x + Math.sin(look.yaw) * 10),
+              Math.floor(me.y),
+              Math.floor(me.z + Math.cos(look.yaw) * 10),
+            ];
+      if (role === "guest") send({ t: "ask", hit, from });
+      else propose(hit, from);
+    },
+    drop() {
+      if (role === "guest") send({ t: "drop" });
+      else drop();
+    },
+    /** Puts up a sign right in front of you. */
+    write(title: string, de: string) {
+      const x = walker.x + Math.sin(look.yaw) * 1.6;
+      const z = walker.z + Math.cos(look.yaw) * 1.6;
+      const s = { x, y: e.top(x, z, walker.y + 2), z, title, de };
+      if (role === "guest") send({ t: "sign", ...s });
+      else post(s);
+    },
+    erase(s: Sign) {
+      if (role === "guest") send({ t: "unsign", x: s.x, z: s.z });
+      else unpost(s.x, s.z);
+      read(null);
+    },
+    /** By U-Bahn. Whatever you were driving stays where it is. */
+    travel(id: string) {
+      const stop = STOPS.find((s) => s.id === id);
+      if (!stop) return false;
+      if (me !== walker) sit(walker);
+      ride = null;
+      Object.assign(walker, {
+        x: stop.x + 0.5,
+        z: stop.z + 0.5,
+        y: e.top(stop.x, stop.z),
+        yaw: stop.yaw,
+        speed: 0,
+        fall: 0,
+      });
+      look.yaw = stop.yaw;
+      look.tilt = 0.12;
+      seen = { x: me.x, y: me.y + 1, z: me.z };
+      return true;
+    },
+    /** Draws the land, and says where you and your friends are. */
+    map(to: HTMLCanvasElement) {
+      drawMap(e, to);
+      return [
+        { x: me.x, z: me.z, yaw: look.yaw, you: true },
+        ...Array.from(others.values()).map(({ m }) => ({
+          x: m.x,
+          z: m.z,
+          yaw: m.yaw,
+          you: false,
+        })),
+      ];
     },
     block(m: number) {
       block = m;
@@ -1219,7 +1724,12 @@ export function createSite(
       e.load = 0;
       shape(e);
       closed = false;
+      signs = [];
+      book = [];
+      plan = null;
       begin();
+      gather();
+      show();
       tell.kind("foot");
       await forget().catch(() => {});
     },
@@ -1243,6 +1753,10 @@ export function createSite(
       fleet,
       walker,
       dust,
+      hill,
+      plan,
+      signs,
+      book,
     }),
     free() {
       if (role === "host") closeUp();

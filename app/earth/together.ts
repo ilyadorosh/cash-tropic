@@ -6,7 +6,7 @@ import {
   BZ,
   type Earth,
   HOLD,
-  LAMP,
+  LAST,
   NX,
   NY,
   NZ,
@@ -171,7 +171,7 @@ export function createHost(e: Earth, closed: () => boolean): Host {
         const i = view.getUint32(5 + k * 6);
         const was = view.getUint8(9 + k * 6);
         const m = view.getUint8(10 + k * 6);
-        if (i >= e.cells.length || m > LAMP) continue;
+        if (i >= e.cells.length || m > LAST) continue;
         const take = !open(was) && open(m);
         const give = open(was) && !open(m);
         const fine =

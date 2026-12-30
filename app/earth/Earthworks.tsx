@@ -3,7 +3,7 @@
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { RING } from "./land";
 import type { Kind } from "./machines";
-import { HOLD, type Piece, STONE } from "./matter";
+import { HOLD, NX, NZ, type Piece, STONE } from "./matter";
 import {
   CALLS,
   createSite,
@@ -11,8 +11,12 @@ import {
   type Facts,
   HAND,
   MACHINES,
+  type Reading,
   type Site,
+  type Talk,
 } from "./site";
+import { WISHES } from "./plan";
+import { STOPS } from "./signs";
 import { ALL_PIECES } from "./town";
 import styles from "./earth.module.scss";
 
@@ -50,6 +54,10 @@ export default function Earthworks() {
   const [going, setGoing] = useState("");
   const [meeting, setMeeting] = useState(false);
   const [link, setLink] = useState("");
+  const [reading, setReading] = useState<Reading | null>(null);
+  const [plan, setPlan] = useState<Talk | null>(null);
+  const [map, setMap] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [said, setSaid] = useState("");
   const [touch, setTouch] = useState(false);
   const [facts, setFacts] = useState<Facts>({
@@ -81,6 +89,12 @@ export default function Earthworks() {
               : f,
           ),
         say: setSaid,
+        plan: setPlan,
+        read: (sign) => {
+          setReading(sign);
+          // There are links to click on.
+          if (sign) document.exitPointerLock?.();
+        },
         kind: (k) => {
           setKind(k);
           if (k !== "foot") document.exitPointerLock?.();
@@ -100,6 +114,12 @@ export default function Earthworks() {
       if (!k) return;
       setKind(k);
       setReady(true);
+      // A link can lead straight to a place.
+      const at = new URLSearchParams(location.search).get("at");
+      if (at && s.travel(at)) {
+        setKind("foot");
+        history.replaceState(null, "", "/game?mode=earth");
+      }
     });
     const typing = (e: KeyboardEvent) =>
       (e.target as HTMLElement).closest?.("input, textarea, select");
@@ -113,7 +133,19 @@ export default function Earthworks() {
         if (!e.repeat) s.hold(what, true);
       } else if (/^[1-7]$/.test(key)) choose(MACHINES[Number(key) - 1].id);
       else if (key === "e") s.act();
-      else if (key === "q") {
+      else if (key === "m") {
+        document.exitPointerLock?.();
+        setMap((on) => !on);
+      } else if (key === "g") s.ask();
+      else if (key === "t") {
+        document.exitPointerLock?.();
+        e.preventDefault();
+        setWriting(true);
+      } else if (key === "escape") {
+        s.close();
+        setMap(false);
+        setWriting(false);
+      } else if (key === "q") {
         if (s.mode() !== "foot") return s.turn();
         // The next thing to build with.
         setBlock((old) => {
@@ -290,7 +322,7 @@ export default function Earthworks() {
     </button>
   );
   const goals: Record<Kind, string> = {
-    foot: "Follow the road into town, or take one of the machines. Everything here is yours to change.",
+    foot: "Look around in the museum next door, or take the U-Bahn from the map. Everything here is yours to change.",
     car: "Drive up to the castle, or out to the village.",
     drone:
       "It fits through windows and tunnels. Copy takes the house next to it along.",
@@ -305,11 +337,9 @@ export default function Earthworks() {
     lifter: "Place floors on floors, or copy what already stands.",
   };
   const act = foot
-    ? facts.near === "talk"
-      ? "Talk"
+    ? reading
+      ? "Close"
       : facts.near
-        ? `Get in: ${MACHINES.find((m) => m.id === facts.near)!.name}`
-        : ""
     : kind === "drone"
       ? "Land"
       : "Get out";
@@ -343,7 +373,7 @@ export default function Earthworks() {
         onPointerUp={lift}
         onPointerCancel={lift}
         onWheel={(e) => site.current?.zoom(Math.exp(e.deltaY * 0.001))}
-        aria-label="A valley and an old town you can walk, dig and build in"
+        aria-label="A valley with an old town, a museum and a campus you can walk, dig and build in"
       />
       <canvas ref={over} className={styles.over} />
       {!ready && <p className={styles.wait}>{broken || "Shaping the land…"}</p>}
@@ -375,6 +405,30 @@ export default function Earthworks() {
             {facts.role === "alone"
               ? "Dig together"
               : `${facts.others + 1} here`}
+          </button>
+          <button
+            type="button"
+            className="ui-btn"
+            title="Where is what? (M)"
+            onClick={() => setMap(true)}
+          >
+            🗺️ Map
+          </button>
+          <button
+            type="button"
+            className="ui-btn"
+            title="Ask the neighbours about what you look at (G)"
+            onClick={() => site.current?.ask()}
+          >
+            📣 Ask
+          </button>
+          <button
+            type="button"
+            className="ui-btn"
+            title="Write a sign (T)"
+            onClick={() => setWriting(true)}
+          >
+            ✍️ Sign
           </button>
           {facts.others > 0 &&
             CALLS.map((c, i) => (
@@ -458,7 +512,10 @@ export default function Earthworks() {
             )}
           </div>
         )}
-        <div className={styles.facts} hidden={meeting}>
+        {plan && !meeting && (
+          <Agree plan={plan} drop={() => site.current?.drop()} />
+        )}
+        <div className={styles.facts} hidden={meeting || !!plan}>
           <span
             className={styles.load}
             data-full={facts.load >= HOLD || undefined}
@@ -499,6 +556,35 @@ export default function Earthworks() {
             </div>
           </div>
         </div>
+      )}
+      {reading && (
+        <Card
+          sign={reading}
+          close={() => site.current?.close()}
+          erase={() => site.current?.erase(reading)}
+        />
+      )}
+      {map && (
+        <Atlas
+          site={site.current!}
+          close={() => setMap(false)}
+          go={(id) => {
+            site.current?.travel(id);
+            setKind("foot");
+            setMap(false);
+          }}
+          say={setSaid}
+        />
+      )}
+      {writing && (
+        <Write
+          close={() => setWriting(false)}
+          save={(title, text) => {
+            site.current?.write(title, text);
+            setWriting(false);
+            setSaid("Your sign stands. Everybody here can read it.");
+          }}
+        />
       )}
       <p className={styles.said} role="status" data-on={!!said || undefined}>
         {said}
@@ -610,6 +696,272 @@ export default function Earthworks() {
           {facts.role === "alone" && fresh}
         </p>
       )}
+    </div>
+  );
+}
+
+/** Who wants what, and how much of it is there. */
+function Agree({ plan, drop }: { plan: Talk; drop(): void }) {
+  const heard = plan.all.filter((w) => w.heard).length;
+  const glad = plan.all.filter((w) => w.happy).length;
+  return (
+    <div className={styles.facts}>
+      <b>📣 {plan.what === "house" ? "This house" : "This place"}</b>{" "}
+      {heard < plan.all.length
+        ? `Listen to everybody: ${heard} of ${plan.all.length}`
+        : `${glad} of ${plan.all.length} have their wish`}
+      <ul className={styles.wishes}>
+        {plan.all.map((w, k) => (
+          <li key={k} data-done={w.happy || undefined} title={w.en}>
+            {w.heard ? (
+              <>
+                {w.happy ? "✓" : w.icon} {w.word}{" "}
+                {w.need > 1 && !w.happy && (
+                  <small>
+                    {w.have}/{w.need}
+                  </small>
+                )}
+              </>
+            ) : (
+              <>❔ {w.name}</>
+            )}
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="ui-link" onClick={drop}>
+        Drop the plan
+      </button>
+    </div>
+  );
+}
+
+function aloud(text: string) {
+  speechSynthesis.cancel();
+  const words = new SpeechSynthesisUtterance(text);
+  words.lang = "de-DE";
+  words.rate = 0.85;
+  speechSynthesis.speak(words);
+}
+function Card({
+  sign,
+  close,
+  erase,
+}: {
+  sign: Reading;
+  close(): void;
+  erase(): void;
+}) {
+  return (
+    <article className={`ui-win ${styles.card}`}>
+      <button
+        type="button"
+        className="ui-btn"
+        aria-label="Close"
+        onClick={close}
+      >
+        ✕
+      </button>
+      <h2>{sign.title}</h2>
+      <p className={sign.own ? undefined : styles.german} lang="de">
+        {sign.de}{" "}
+        {!sign.own && "speechSynthesis" in window && (
+          <button
+            type="button"
+            className="ui-link"
+            aria-label="Listen"
+            onClick={() => aloud(sign.de)}
+          >
+            🔊
+          </button>
+        )}
+      </p>
+      {sign.en && <p>{sign.en}</p>}
+      {sign.more && <p className={styles.more}>{sign.more}</p>}
+      {sign.pages &&
+        (sign.pages.length ? (
+          <ul className={styles.pages}>
+            {sign.pages.map((p, i) => (
+              <li key={i}>
+                <b>{p.when}</b> {p.what === "house" ? "🏚️ → 🏡" : "🌱 → 🏡"}{" "}
+                {p.wishes.map((w) => WISHES[w].icon).join(" ")}
+                <small>
+                  {" "}
+                  {cubic(p.from)} → {cubic(p.to)}
+                </small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.more}>
+            It is still empty. Look at a house, press 📣 Ask, listen to
+            everybody, and build it so that they all get their wish. Then it is
+            written down here.
+          </p>
+        ))}
+      {!sign.own && sign.links && (
+        <p className={styles.friends}>
+          {sign.links.map(([name, url]) => (
+            <a
+              key={url}
+              className="ui-link"
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {name} ↗
+            </a>
+          ))}
+        </p>
+      )}
+      {sign.own && (
+        <button type="button" className="ui-link" onClick={erase}>
+          Take it down
+        </button>
+      )}
+    </article>
+  );
+}
+
+function Atlas({
+  site,
+  go,
+  close,
+  say,
+}: {
+  site: Site;
+  go(id: string): void;
+  close(): void;
+  say(text: string): void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [who, setWho] = useState<ReturnType<Site["map"]>>([]);
+  useEffect(() => setWho(site.map(canvas.current!)), [site]);
+  const at = (x: number, z: number) => ({
+    left: `${(x / NX) * 100}%`,
+    top: `${(z / NZ) * 100}%`,
+  });
+  const here = async () => {
+    const me = who.find((w) => w.you)!;
+    const far = (s: { x: number; z: number }) =>
+      Math.hypot(s.x - me.x, s.z - me.z);
+    const stop = [...STOPS].sort((a, b) => far(a) - far(b))[0];
+    const url = `${location.origin}/game?mode=earth&at=${stop.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      say(`Copied: a link straight to ${stop.name}.`);
+    } catch {
+      say(url);
+    }
+  };
+  return (
+    <div className={styles.invited} onClick={close}>
+      <div
+        className={`ui-win ${styles.map}`}
+        role="dialog"
+        aria-label="Map"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className={styles.paper}>
+          <canvas ref={canvas} />
+          {STOPS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              style={at(...(s.pin ?? ([s.x, s.z] as const)))}
+              title={s.name}
+              aria-label={`Go to ${s.name}`}
+              onClick={() => go(s.id)}
+            >
+              {s.icon}
+            </button>
+          ))}
+          {who.map((w, i) => (
+            <i
+              key={i}
+              data-you={w.you || undefined}
+              style={{
+                ...at(w.x, w.z),
+                transform: `translate(-50%, -50%) rotate(${Math.PI - w.yaw}rad)`,
+              }}
+            />
+          ))}
+        </div>
+        <div className={styles.friends} role="group" aria-label="U-Bahn stops">
+          {STOPS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className="ui-btn"
+              onClick={() => go(s.id)}
+            >
+              {s.icon} {s.name}
+            </button>
+          ))}
+        </div>
+        <p>
+          The U-Bahn takes you there at once.{" "}
+          <button type="button" className="ui-link" onClick={() => void here()}>
+            Copy a link to this place
+          </button>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Write({
+  save,
+  close,
+}: {
+  save(title: string, text: string): void;
+  close(): void;
+}) {
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  return (
+    <div className={styles.invited}>
+      <form
+        className="ui-win"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (title.trim()) save(title.trim(), text.trim());
+        }}
+      >
+        <h2>Write a sign</h2>
+        <input
+          className={styles.link}
+          value={title}
+          maxLength={60}
+          autoFocus
+          placeholder="What is this?"
+          aria-label="Title"
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <textarea
+          className={styles.link}
+          value={text}
+          maxLength={600}
+          rows={4}
+          placeholder="Tell its story."
+          aria-label="Text"
+          onChange={(e) => setText(e.target.value)}
+        />
+        <p>
+          It stands right in front of you. Friends who dig here can read it.
+        </p>
+        <div className={styles.friends}>
+          <button
+            type="submit"
+            className="ui-btn ui-go"
+            disabled={!title.trim()}
+          >
+            Put it up
+          </button>
+          <button type="button" className="ui-btn" onClick={close}>
+            Cancel
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

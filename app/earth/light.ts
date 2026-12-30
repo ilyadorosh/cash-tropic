@@ -128,6 +128,7 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
     return c * mix(1., (.88 + .2 * k) * mix(.72, 1., bricks(u, vec2(.62, .34), .03)), close);
   }
   if (m == 26) return vec3(1., .72, .36);
+  if (m == 27) return vec3(.09, .22, .52) * (.9 + .16 * h) * mix(1., .72 + .28 * bricks(u, vec2(1., .5), .05), close);
   bool window = m >= 20;
   int kind = window ? m - 20 : m - 15;
   vec3 wall = kind == 0 ? vec3(.80, .73, .58) : kind == 1 ? vec3(.80, .55, .25) : kind == 2 ? vec3(.72, .40, .33) : kind == 3 ? vec3(.50, .58, .42) : vec3(.84, .80, .70);

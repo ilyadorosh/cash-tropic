@@ -1,6 +1,8 @@
 import { shape } from "./land";
-import { type Earth, HOLD, NX, NY, NZ, OLD } from "./matter";
+import { type Earth, HOLD, NX, NY, NZ, OLD, OLD_Z } from "./matter";
 import type { Kind } from "./machines";
+import type { Page, Plan } from "./plan";
+import type { Sign } from "./signs";
 
 /** The whole land, squeezed, in this browser's own database. */
 interface Kept {
@@ -17,6 +19,12 @@ export interface Place {
   y: number;
   z: number;
   yaw: number;
+}
+/** What people wrote and agreed on. */
+export interface Town {
+  signs: Sign[];
+  book: Page[];
+  plan: Plan | null;
 }
 const STORE = "land";
 
@@ -65,6 +73,11 @@ export async function keep(
 export const stay = (me: Place, rest: Place[]) =>
   run("readwrite", (s) => s.put({ me, rest }, "where"));
 
+export const keepTown = (town: Town) =>
+  run("readwrite", (s) => s.put(town, "town"));
+export const loadTown = (): Promise<Town | undefined> =>
+  run("readonly", (s) => s.get("town"));
+
 /** Fills the land with what was kept. Null when there is nothing. */
 export async function load(e: Earth) {
   const kept: Kept | undefined = await run("readonly", (s) => s.get("mine"));
@@ -81,11 +94,15 @@ export async function load(e: Earth) {
   const cells = new Uint8Array(
     await through(kept.cells, new DecompressionStream("deflate-raw")),
   );
-  if (cells.length === OLD * NY * NZ) {
+  if (cells.length === OLD * NY * OLD_Z) {
     // From before the town. It becomes the western part of the new land.
     shape(e);
-    for (let i = 0; i < NY * NZ; i++)
+    for (let i = 0; i < NY * OLD_Z; i++)
       e.cells.set(cells.subarray(i * OLD, i * OLD + OLD), i * NX);
+  } else if (cells.length === NX * NY * OLD_Z) {
+    // From before the campus, which lies further south.
+    shape(e);
+    e.cells.set(cells);
   } else if (cells.length !== NX * NY * NZ) return null;
   else e.cells.set(cells);
   e.load = Math.max(0, Math.min(HOLD, Number(kept.load) || 0));

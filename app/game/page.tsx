@@ -79,7 +79,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     ukraine:
       "Truskavets, Lviv, Rivne, Kyiv and Odesa: dig through five towns, one summer around 2011, down to the sea.",
     earth:
-      "Move mountains with huge machines, build with what you dug, and close a collider ring under a meadow.",
+      "Walk an old German town, a museum and a campus. Dig, build, and ask the neighbours first.",
     sort: "Sort sand by hand, race six algorithms, and feel what twice as much costs.",
     cosmos:
       "You are a small round planet. Fly by throwing mass away, lend it to black holes, and grow into a star.",

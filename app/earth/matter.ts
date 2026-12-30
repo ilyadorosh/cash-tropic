@@ -1,5 +1,5 @@
 /**
- * A block of ground, 1152 by 640 metres and 192 high, in cells of 2 metres.
+ * A block of ground, 1152 by 928 metres and 192 high, in cells of 2 metres.
  * Nothing is ever made or lost: what you dig is in your load until you put it
  * somewhere, and what you build is made from it.
  */
@@ -7,7 +7,9 @@ export const NX = 576;
 /** The first lands ended here. The town begins behind it. */
 export const OLD = 320;
 export const NY = 96;
-export const NZ = 320;
+export const NZ = 464;
+/** And here, before there was a campus. */
+export const OLD_Z = 320;
 /** One cell holds eight cubic metres. */
 export const CUBIC = 8;
 /** Work is done, and sent to the graphics card, in blocks of 8 cells. */
@@ -41,6 +43,9 @@ export const TIMBER = 19;
 export const WINDOW = 5;
 export const COPPER = 25;
 export const LAMP = 26;
+export const BLUE = 27;
+/** The highest number that means something. */
+export const LAST = BLUE;
 
 /** The most the machines can carry between them. */
 export const HOLD = 45_000;

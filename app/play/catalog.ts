@@ -51,7 +51,7 @@ export const CATALOG: CatalogSection[] = [
       },
       {
         title: "Earthworks",
-        note: "Move mountains, walk an old town, dig with friends.",
+        note: "An old town, a museum and a campus to walk, dig and rebuild together.",
         href: "/game?mode=earth",
       },
       {

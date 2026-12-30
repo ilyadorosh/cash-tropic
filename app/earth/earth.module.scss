@@ -108,6 +108,120 @@
   margin-top: 8px;
 }
 
+.wishes,
+.pages {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wishes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  li {
+    padding: 4px 10px;
+    border: 1px solid var(--ui-line);
+    border-radius: 99px;
+    background: var(--ui-floor);
+
+    &[data-done] {
+      border-color: transparent;
+      background: #3fae6a;
+      color: #fff;
+    }
+  }
+}
+
+.pages li {
+  padding: 6px 0;
+  border-top: 1px solid var(--ui-line);
+}
+
+.card {
+  position: absolute;
+  top: 66px;
+  right: 14px;
+  z-index: 4;
+  width: min(400px, calc(100% - 28px));
+  max-height: calc(100% - 240px);
+  padding: 18px 20px;
+  overflow-y: auto;
+
+  > button:first-child {
+    float: right;
+    margin: -6px -8px 0 8px;
+  }
+
+  h2 {
+    margin: 0 0 8px;
+  }
+
+  p {
+    margin: 0 0 10px;
+    line-height: 1.5;
+  }
+}
+
+.german {
+  font-size: 1.25em;
+  font-weight: 600;
+}
+
+.more {
+  color: var(--ui-soft);
+}
+
+.map {
+  width: min(760px, 100%);
+  max-width: none !important;
+  padding: 14px !important;
+
+  p {
+    margin: 10px 0 0;
+    color: var(--ui-soft);
+  }
+}
+
+.paper {
+  position: relative;
+  max-width: 72vh;
+  margin: 0 auto 10px;
+
+  canvas {
+    display: block;
+    width: 100%;
+    border-radius: min(var(--ui-r), 10px);
+  }
+
+  button {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: clamp(17px, 3.4vw, 26px);
+    line-height: 1;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+  }
+
+  // An arrow, pointing where they look.
+  i {
+    position: absolute;
+    border: 7px solid transparent;
+    border-top: 0;
+    border-bottom: 16px solid #2b8fd6;
+    filter: drop-shadow(0 0 2px #fff);
+    pointer-events: none;
+
+    &[data-you] {
+      border-bottom-color: #e0561d;
+    }
+  }
+}
+
 .invited {
   position: absolute;
   inset: 0;
@@ -271,6 +385,18 @@
     justify-items: stretch;
   }
 
+  // It lies over the panels, and leaves the hands free.
+  .card {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: calc(100% - 330px);
+  }
+
+  .friends button {
+    padding-inline: 11px;
+  }
+
   .machines button {
     flex: 1;
     min-width: 0;
@@ -286,9 +412,27 @@
   }
 
   // Two rows of two, next to the thumb.
+  // Each button keeps its place under the thumb. What you can do right here
+  // comes above them, and never reaches over to the stick.
   .main {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    flex-wrap: wrap;
+    align-content: flex-end;
+    width: 226px;
+    min-height: 104px;
+
+    button {
+      flex: 1 1 48px;
+      min-width: 0;
+      padding-inline: 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    :global(.ui-go) {
+      flex-basis: 100%;
+      padding-inline: 12px;
+    }
   }
 
   // One row that slides, so the picture stays free.

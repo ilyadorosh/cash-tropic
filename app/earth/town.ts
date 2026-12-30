@@ -53,6 +53,8 @@ const RIVER = [
   [408, 232],
   [384, 270],
   [388, 330],
+  [374, 390],
+  [386, 480],
 ];
 function river(x: number, z: number) {
   let near = Infinity;
@@ -180,11 +182,22 @@ const church = (): Piece =>
     return z === 39 ? STONE : AIR;
   });
 
+/** A round tree, as they stand along streets. */
+export const tree = (h: number): Piece =>
+  piece(5, h, 5, (x, y, z) =>
+    x === 2 && z === 2 && y < h - 2
+      ? WOOD
+      : Math.hypot(x - 2, y - h + 2.6, z - 2) < 2.4
+        ? LEAF
+        : AIR,
+  );
+
 /** What the lifter knows from the town. */
 export const ALL_PIECES: typeof PIECES = [
   ...PIECES.filter((p) => p.name !== "House"),
   { name: "Old house", piece: house(9, 11, 2, CREAM, TIMBER) },
   { name: "Tower", piece: tower(4, 20) },
+  { name: "Tree", piece: tree(6) },
 ];
 
 interface Block {
@@ -194,13 +207,8 @@ interface Block {
   z1: number;
 }
 
-/** Streets first, then houses along them, then the wall around it all. */
-export function town(
-  cells: Uint8Array,
-  high: Uint8Array,
-  hash: Dice,
-  seed: number,
-) {
+/** Hands to build with, before there is anybody. */
+export function builder(cells: Uint8Array, high: Uint8Array) {
   const ground = (x: number, z: number) => high[x + NX * z];
   const set = (x: number, y: number, z: number, m: number) => {
     if (x >= 0 && z >= 0 && y > 0 && x < NX && y < NY && z < NZ)
@@ -223,6 +231,17 @@ export function town(
         }
       }
   };
+  return { ground, set, put };
+}
+
+/** Streets first, then houses along them, then the wall around it all. */
+export function town(
+  cells: Uint8Array,
+  high: Uint8Array,
+  hash: Dice,
+  seed: number,
+) {
+  const { ground, set, put } = builder(cells, high);
   const castle = (x: number, z: number) =>
     Math.hypot(x - CASTLE.x, z - CASTLE.z);
   /** One cell of street. Over the river it is a bridge. */

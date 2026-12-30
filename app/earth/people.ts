@@ -1,5 +1,7 @@
 import { run, start, type Hands, type Machine, wrap } from "./machines";
 import { type Earth, inside, ROAD } from "./matter";
+import { CAMPUS, MUSEUM } from "./campus";
+import type { Ways } from "./plan";
 import { CASTLE, MARKET, TOWN } from "./town";
 
 /** Someone who lives here. They speak simple German, as in a first lesson. */
@@ -14,6 +16,10 @@ export interface Person {
   /** A word they call out, and until when. */
   shout?: Line;
   until: number;
+  /** The way to a meeting, and how close to come. */
+  goal?: { ways: Ways; near: number };
+  /** Until when they jump for joy. */
+  glad?: number;
 }
 export type Line = readonly [german: string, english: string];
 
@@ -77,12 +83,38 @@ const NEAR: Array<{ x: number; z: number; r: number; lines: Line[] }> = [
       ["Was kostet das?", "How much is that?"],
     ],
   },
+  {
+    x: MUSEUM.x + 14,
+    z: MUSEUM.z + 16,
+    r: 24,
+    lines: [
+      ["Der Eintritt ist frei.", "Admission is free."],
+      ["Bitte nicht anfassen! Ach, doch.", "Please don't touch! Oh, go on."],
+      ["Das Nashorn gefällt mir.", "I like the rhinoceros."],
+      ["Lies mal das Schild!", "Have a look at the sign!"],
+      ["Danach gehen wir etwas essen.", "Afterwards we'll go and eat."],
+    ],
+  },
+  {
+    x: (CAMPUS.x0 + CAMPUS.x1) / 2,
+    z: 390,
+    r: 130,
+    lines: [
+      ["Ich studiere Informatik.", "I study computer science."],
+      ["Morgen habe ich eine Prüfung.", "I have an exam tomorrow."],
+      ["Die Mensa ist heute voll.", "The canteen is full today."],
+      ["Wo ist der Hörsaal?", "Where is the lecture hall?"],
+      ["Hast du das Tier gesehen?", "Have you seen the creature?"],
+      ["Von oben ist es noch schöner.", "From above it is even nicer."],
+    ],
+  },
 ];
 export const FELL: Line[] = [
   ["Oh! Was machst du da?", "Oh! What are you doing there?"],
   ["Bauen wir es wieder auf?", "Shall we build it up again?"],
   ["Alles gut. Niemand war zu Hause.", "All is well. Nobody was at home."],
   ["Jetzt ist hier Platz. Wofür?", "Now there is room here. What for?"],
+  ["Mich hat niemand gefragt.", "Nobody asked me."],
 ];
 const BUILT: Line[] = [
   ["Das ist schön geworden!", "That turned out beautiful!"],
@@ -102,19 +134,32 @@ const WAYS = [
 ] as const;
 const QUIET: Hands = { gas: 0, steer: 0, lift: 0, dig: false, dump: false };
 
-/** Everybody starts on a street, near the market first. */
-export function settle(e: Earth, many = 36): Person[] {
+/** Around here so many people start out, on whatever is paved. */
+const HOMES = [
+  { x: MARKET.x - 12, z: MARKET.z, many: 36, wide: 95, y: 0 },
+  { x: MUSEUM.x + 14, z: MUSEUM.z + 14, many: 6, wide: 24, y: MUSEUM.y + 3 },
+  { x: 232, z: 380, many: 20, wide: 105, y: CAMPUS.y + 2 },
+];
+/** Everybody starts on a street, or in a hall with a floor like one. */
+export function settle(e: Earth): Person[] {
   const list: Person[] = [];
-  for (let i = 0; i < many * 30 && list.length < many; i++) {
+  HOMES.forEach((h) => some(e, h, list));
+  return list;
+}
+function some(e: Earth, home: (typeof HOMES)[number], list: Person[]) {
+  const many = home.many + list.length;
+  for (let i = 0; i < home.many * 30 && list.length < many; i++) {
     // Spread like the seeds of a sunflower.
-    const r = Math.sqrt((i + 1) / (many * 12)) * 95;
-    const x = Math.floor(MARKET.x - 12 + Math.cos(i * 2.39996) * r);
-    const z = Math.floor(MARKET.z + Math.sin(i * 2.39996) * r);
+    const r = Math.sqrt((i + 1) / (home.many * 12)) * home.wide;
+    const x = Math.floor(home.x + Math.cos(i * 2.39996) * r);
+    const z = Math.floor(home.z + Math.sin(i * 2.39996) * r);
     if (!inside(x, 0, z)) continue;
-    const y = e.top(x, z);
+    const y = e.top(x, z, home.y || undefined);
     if (e.get(x, y - 1, z) !== ROAD) continue;
-    if (list.some((p) => Math.hypot(p.m.x - x, p.m.z - z) < 7)) continue;
+    const near = home.wide < 40 ? 4 : 7;
+    if (list.some((p) => Math.hypot(p.m.x - x, p.m.z - z) < near)) continue;
     const m = start("foot", x + 0.5, z + 0.5, e);
+    m.y = y;
     list.push({
       m,
       name: NAMES[list.length % NAMES.length],
@@ -125,7 +170,6 @@ export function settle(e: Earth, many = 36): Person[] {
       until: 0,
     });
   }
-  return list;
 }
 
 /** Could somebody walk on from here, in this direction? */
@@ -157,8 +201,9 @@ export function stroll(
     const dx = m.x - you.x;
     const dz = m.z - you.z;
     const far = Math.hypot(dx, dz) || 1;
-    if (far > 150) continue;
+    if (far > 150 && !p.goal) continue;
     let go: [number, number] = [0, 0];
+    let jump = false;
     const wide = you.kind === "wheel" ? 16 : 7;
     if (
       heavy &&
@@ -171,7 +216,13 @@ export function stroll(
       const s = side || 1;
       go = [Math.cos(you.yaw) * s, -Math.sin(you.yaw) * s];
       if (time > p.until + 3) say(p, CAREFUL[p.line++ % 2], time, 2);
-    } else if (you.kind === "foot" && far < 2.6) {
+    } else if (p.glad && p.glad > time) {
+      jump = Math.sin(time * 2.4 + m.x * 3) > 0;
+      m.yaw += dt * 3;
+    } else if (p.goal && p.goal.ways.far(m.x, m.z) > p.goal.near) {
+      const [ax, az] = p.goal.ways.next(m.x, m.z);
+      go = [ax * 0.62, az * 0.62];
+    } else if (p.goal || (you.kind === "foot" && far < 2.6)) {
       // They stop and look at you.
       m.yaw += wrap(Math.atan2(-dx, -dz) - m.yaw) * 0.12;
     } else if (p.rest > 0) p.rest -= dt;
@@ -187,7 +238,7 @@ export function stroll(
       const [ax, az] = WAYS[p.way];
       go = [ax * 0.32, az * 0.32];
     }
-    run(m, e, { ...QUIET, go }, dt);
+    run(m, e, { ...QUIET, go, jump }, dt);
   }
 }
 
