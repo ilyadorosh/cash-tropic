@@ -466,6 +466,22 @@ export const MAKERS: Record<string, Maker> = {
     const eye = k.ball(0.45, "light", 0, 6.4);
     return k.done((t) => (eye.position.y = 6.4 + Math.sin(t * 1.4) * 0.2));
   },
+  foundry: (k) => {
+    k.box(4.4, 2.6, 3, "ink", -0.8);
+    k.box(3.2, 0.9, 0.1, "light", -0.8, 0.9, 1.5);
+    for (const x of [-2.2, -0.8, 0.6])
+      k.box(1, 0.9, 3, "coral", x, 2.6).rotation.x = 0.12;
+    k.cyl(0.35, 0.5, 5.4, "stone", 2.2, 0, -0.9, 8);
+    k.box(7, 0.35, 1, "stone", 0, 0.3, 2.7);
+    const crates = (["amber", "pink", "blue"] as const).map((c, i) =>
+      k.box(0.8, 0.8, 0.8, c, i * 2.3 - 3, 0.65, 2.7),
+    );
+    return k.done((t) =>
+      crates.forEach((c, i) => {
+        c.position.x = ((t * 0.7 + i * 2.2) % 6.4) - 3.2;
+      }),
+    );
+  },
   "needs-as-control": (k) => {
     (["stone", "teal", "blue", "amber"] as const).forEach((c, i) => {
       const w = 5.6 - i * 1.3;

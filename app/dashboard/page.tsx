@@ -616,6 +616,11 @@ export default function DashboardPage() {
               Add
             </button>
           </form>
+          <p className={styles.sectionDesc}>
+            <Link href="/foundry">Sort these in the Foundry</Link>: build the
+            belts that decide what fades, what is kept and what is carved in
+            stone.
+          </p>
 
           <div className={styles.todoList}>
             {isLoading ? (

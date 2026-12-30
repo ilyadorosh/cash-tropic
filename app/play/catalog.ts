@@ -126,6 +126,11 @@ export const CATALOG: CatalogSection[] = [
         href: "/lab/causal-market-map.html",
       },
       {
+        title: "Foundry",
+        note: "To-dos on conveyor belts, from fleeting to forever.",
+        href: "/foundry",
+      },
+      {
         title: "Needs as Control",
         note: "Human needs seen as control systems.",
         href: "/lab/needs-as-control.html",
