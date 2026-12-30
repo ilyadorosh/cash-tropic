@@ -143,7 +143,7 @@ export const MAKERS: Record<string, Maker> = {
     k.box(0.35, 4.2, 0.9, "teal", 0, 5.2, 1.1);
     return k.done();
   },
-  "kaivos-4d": (k) => {
+  kaivos: (k) => {
     k.cyl(2.4, 2.8, 0.8, "ink", 0, 0, 0, 8);
     const spin = new THREE.Group();
     spin.position.y = 4.4;

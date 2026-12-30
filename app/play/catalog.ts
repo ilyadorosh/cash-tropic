@@ -26,7 +26,7 @@ export const CATALOG: CatalogSection[] = [
       },
       {
         title: "Kaivos",
-        note: "Slide between slices of a four-dimensional world.",
+        note: "Slide between stacked worlds.",
         href: "/game?mode=kaivos",
       },
       {

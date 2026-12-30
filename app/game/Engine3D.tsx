@@ -3301,11 +3301,7 @@ export default function GTAEngine3D() {
 
     // The well: a way down into Heaven, open to feet and wheels.
     const well = new THREE.Group();
-    well.position.set(
-      worldSpawn.position.x - 19,
-      0,
-      worldSpawn.position.z + 22,
-    );
+    well.position.set(worldSpawn.position.x + 1, 0, worldSpawn.position.z + 29);
     {
       const stone = new THREE.MeshLambertMaterial({ color: 0xb9aec9 });
       for (let i = 0; i < 14; i++) {

@@ -29,7 +29,9 @@ test("every cave has a gate that can be reached by digging", () => {
       h.hero.x = h.portal.x;
       h.hero.y += 50;
     }
-    assert.equal(h.type[h.portal.y * W + h.portal.x], 0);
+    // Air or a liquid: nothing the hero could get stuck on.
+    const at = h.type[h.portal.y * W + h.portal.x];
+    assert.ok(![1, 2, 8, 11, 13, 14].includes(at), `material ${at}`);
   }
 });
 

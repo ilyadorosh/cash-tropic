@@ -1537,7 +1537,7 @@ export function createHeaven({ calm = false } = {}) {
     let y = hero.y + 4;
     for (let n = 0; n < length; n++) {
       const d = Math.hypot(portal.x - x, portal.y - y);
-      if (d < 10) return;
+      if (d < 2) return;
       x += (portal.x - x) / d + Math.sin(n * 0.12) * 0.5;
       y += (portal.y - y) / d;
       for (let dy = -4; dy <= 4; dy++)
