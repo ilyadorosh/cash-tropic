@@ -228,7 +228,30 @@ export const MAKERS: Record<string, Maker> = {
     k.box(0.06, 2.6, 0.06, "ink", -3.6, -2.6, 0, arm);
     return k.done((t) => (arm.rotation.y = -0.6 + Math.sin(t * 0.4) * 0.5));
   },
-  heaven: (k) => {
+  undercity: (k) => {
+    for (let i = 0; i < 4; i++)
+      k.box(6 - i, 0.5, 6 - i, i % 2 ? "stone" : "amber", 0, i * 0.5);
+    k.box(1.8, 0.1, 1.8, "ink", 0, 2);
+    for (const x of [-1.2, 1.2]) k.box(0.3, 4.2, 0.3, "stone", x, 2);
+    k.box(3.2, 0.35, 0.5, "coral", 0, 6.2);
+    const wheel = k.ring(0.75, 0.12, "light", 0, 5.4);
+    return k.done((t) => (wheel.rotation.z = t));
+  },
+  "black-hole-slingshot": (k) => {
+    k.cyl(0.4, 0.7, 2.4, "stone");
+    for (const s of [-1, 1]) {
+      const arm = k.box(0.4, 2.8, 0.4, "coral", s * 0.9, 2.2);
+      arm.rotation.z = -s * 0.45;
+    }
+    const hole = k.ball(0.75, "ink", 0, 5, 0, 2);
+    const glow = k.ring(1.15, 0.12, "light", 0, 5);
+    return k.done((t) => {
+      hole.position.z = Math.sin(t * 1.3) * 0.8;
+      glow.position.z = hole.position.z;
+      glow.rotation.set(1.2, 0, t);
+    });
+  },
+  "slingshot-cosmos": (k) => {
     for (let i = 0; i < 16; i++) {
       const a = i * 0.45;
       const step = k.box(1.5, 0.22, 0.7, i % 4 ? "cream" : "light");

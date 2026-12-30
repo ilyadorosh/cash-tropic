@@ -1,8 +1,7 @@
 import * as THREE from "three";
-import { BASE, H, type Heaven, LB, LG, LR, SPELLS, W } from "./sim";
+import { BASE, type Cave, H, LB, LG, LR, SPELLS, W } from "./sim";
+import { DEEP, type Frame, FRONT, Sheets, skin } from "./skin";
 
-/** How far the cave reaches back from the glass, in cells. */
-const DEEP = 13;
 /** Cells across the shorter side of the screen. */
 const ACROSS = 84;
 /** Cells per light cell. */
@@ -10,168 +9,109 @@ const L = 8;
 const LW = W / L;
 const LH = H / L;
 const MOST = 1200;
+/** Rows of cells the graphics chip gets to see. */
+const ROWS = 288;
+/** What stops the light. */
+const DIM = new Uint8Array(16);
+for (const t of [1, 2, 6, 8, 11, 12, 13, 14]) DIM[t] = 1;
+/** Cells per step of the light that falls from your wand. */
+const R = 4;
+const RW = W / R;
+const RH = H / R;
 
-/** Rock behind the glass, and the air in front of it, for each gate. */
-const AIR = [
-  { wall: 0x3a2c5c, fog: 0x0b0814 },
-  { wall: 0x1f4a58, fog: 0x061016 },
-  { wall: 0x9a6a5a, fog: 0x2a1420 },
-];
+/** The rock at the back, for each gate. */
+const WALL = [0x3a2c5c, 0x1f4a58, 0x9a6a5a];
 
-const RAY = /* glsl */ `
-  varying vec3 vFar;
+const SHAPE = /* glsl */ `
+  attribute vec4 at;
+  varying vec3 vAt;
+  varying float vLook;
   void main() {
-    vec4 far = inverse(projectionMatrix * viewMatrix) * vec4(position.xy, 1.0, 1.0);
-    vFar = far.xyz / far.w;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
+    vAt = at.xyz;
+    vLook = at.w;
+    gl_Position = projectionMatrix * viewMatrix * vec4(at.x, -at.y, -at.z, 1.0);
   }`;
 
-/** Both passes walk the same grid: each cell is a bar running into the screen. */
-const WALK = /* glsl */ `
+const COMMON = /* glsl */ `
   precision highp float;
-  uniform mat4 projectionMatrix;
-  uniform sampler2D uCells, uLight;
+  uniform sampler2D uCells, uLight, uReach;
   uniform vec3 uTones[15];
-  uniform vec3 uHero, uWall, uFog;
-  uniform float uTime, uGlow;
-  varying vec3 vFar;
-  const float DEEP = ${DEEP.toFixed(1)};
+  uniform vec3 uHero, uWall;
+  uniform float uTime, uGlow, uTop;
+  varying vec3 vAt;
+  varying float vLook;
   const vec2 SIZE = vec2(${W}.0, ${H}.0);
 
+  /** Material, grain, and whether the cell above is open. */
   vec3 cell(vec2 c) {
-    if (c.x < 0.0 || c.y < 0.0 || c.x >= SIZE.x || c.y >= SIZE.y) return vec3(13.0, 90.0, 0.0);
-    return floor(texture2D(uCells, (c + 0.5) / SIZE).rgb * 255.0 + 0.5);
-  }
-  bool stops(float t) {
-    return (t > 0.5 && t < 2.5) || (t > 5.5 && t < 6.5) || (t > 7.5 && t < 8.5) || t > 10.5;
+    if (c.x < 0.0 || c.y < 0.0 || c.x >= SIZE.x || c.y >= SIZE.y) return vec3(13.0, 0.35, 0.0);
+    vec2 v = texelFetch(uCells, ivec2(c.x, c.y - uTop), 0).rg;
+    float t = floor(v.r * 255.0 + 0.5);
+    return vec3(mod(t, 16.0), v.g, floor(t / 16.0));
   }
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float depthOf(vec2 g, float z) {
-    vec4 c = projectionMatrix * viewMatrix * vec4(g.x, -g.y, -z, 1.0);
-    return 0.5 * c.z / c.w + 0.5;
-  }
   vec3 glow(vec2 g) { return texture2D(uLight, g / SIZE).rgb; }
+  float reach(vec2 g) { return texture2D(uReach, g / SIZE).r * uGlow; }
 `;
 
 const WALLS = /* glsl */ `
-  /** Light from the wand, dimmed by what stands between. */
-  float reach(vec2 g, float z) {
-    vec2 to = uHero.xy - g;
-    float d = length(to), f = max(0.0, 1.0 - d * d / 6400.0);
-    if (f <= 0.0) return 0.0;
-    float shade = 0.0;
-    vec2 pace = to / 20.0;
-    for (int i = 1; i < 19; i++) {
-      float t = cell(floor(g + pace * (float(i) + 0.3))).r;
-      if (stops(t)) shade += length(pace);
-    }
-    return f * f * exp(-shade * 0.16) * uGlow;
-  }
-
   void main() {
-    vec3 rd = vFar - cameraPosition;
-    vec3 front = cameraPosition - rd * cameraPosition.z / rd.z;
-    vec2 g = vec2(front.x, -front.y), run = vec2(rd.x, -rd.y) / -rd.z;
-    run += vec2(equal(run, vec2(0.0))) * 1e-5;
-    vec2 c = floor(g), way = sign(run), gap = abs(1.0 / run);
-    vec2 next = vec2(way.x > 0.0 ? c.x + 1.0 - g.x : g.x - c.x, way.y > 0.0 ? c.y + 1.0 - g.y : g.y - c.y) * gap;
-    vec3 n = vec3(0.0, 0.0, 1.0), it = cell(c);
-    float z = 0.0;
-    bool wall = false;
-    if (!stops(it.r)) {
-      for (int i = 0; i < 48; i++) {
-        if (next.x < next.y) { z = next.x; next.x += gap.x; c.x += way.x; n = vec3(-way.x, 0.0, 0.0); }
-        else { z = next.y; next.y += gap.y; c.y += way.y; n = vec3(0.0, -way.y, 0.0); }
-        if (z > DEEP) { wall = true; z = DEEP; n = vec3(0.0, 0.0, 1.0); break; }
-        it = cell(c);
-        if (stops(it.r)) break;
-      }
-    }
-    vec2 at = g + run * z;
-    float t = it.r, grain = it.g / 255.0, own = 0.0;
+    vec2 n = vLook < 0.5 ? vec2(0.0) : vLook < 1.5 ? vec2(-1.0, 0.0) : vLook < 2.5 ? vec2(1.0, 0.0) : vec2(0.0, -1.0);
+    vec2 at = vAt.xy, c = floor(at - n * 0.5);
+    float z = vAt.z, own = 0.0, face, back = z / ${DEEP.toFixed(1)};
+    bool front = vLook < 0.5, wall = front && z > 0.5;
     vec3 col;
     if (wall) {
       vec2 b = floor(at / 2.0);
-      col = uWall * (0.55 + 0.35 * hash(b) + 0.2 * hash(floor(at / vec2(11.0, 5.0) + hash(floor(at.yy / 5.0)))));
+      col = uWall * 0.94 * (0.55 + 0.35 * hash(b) + 0.2 * hash(floor(at / vec2(11.0, 5.0) + hash(floor(at.yy / 5.0)))));
+      face = 0.75;
     } else {
-      col = uTones[int(t + 0.5)];
-      col += (grain - 0.5) * (t < 1.5 ? 0.09 : 0.13);
-      if (t > 7.5 && t < 8.5) col *= mod(c.y, 3.0) < 1.0 ? 0.72 : 1.0;
-      if (t > 0.5 && t < 1.5) col *= mod(c.y + floor(grain * 3.0), 9.0) < 1.0 ? 0.78 : 1.0;
-      if (t > 11.5 && t < 12.5) { own = 0.35; col += step(0.985, fract(grain + uTime * 0.31)) * 0.7; }
-      if (t > 5.5 && t < 6.5) {
+      vec3 it = cell(c);
+      float t = it.r, grain = it.g;
+      col = uTones[int(t + 0.5)] + (grain - 0.5) * (t < 1.5 ? 0.09 : 0.13);
+      if (t < 1.5) col *= mod(c.y + floor(grain * 3.0), 9.0) < 1.0 ? 0.78 : 1.0;
+      else if (t > 7.5 && t < 8.5) col *= mod(c.y, 3.0) < 1.0 ? 0.72 : 1.0;
+      else if (t > 11.5 && t < 12.5) { own = 0.35; col += step(0.985, fract(grain + uTime * 0.31)) * 0.7; }
+      else if (t > 5.5 && t < 6.5) {
         float f = 0.5 + 0.5 * sin(uTime * 1.4 + grain * 6.28 + at.x * 0.2);
         col = mix(vec3(1.0, 0.26, 0.05), vec3(1.0, 0.72, 0.2), f * f);
         own = 1.0;
       }
-      // A thin bright lip where a front face ends in the open.
-      if (z == 0.0 && t < 12.5) {
-        vec2 f = fract(g);
-        float up = stops(cell(c - vec2(0.0, 1.0)).r) ? 0.0 : 1.0;
-        col *= 0.93 + 0.12 * up * step(f.y, 0.5) + 0.07 * step(0.12, min(f.x, f.y));
-        col += up * step(f.y, 0.55) * 0.12;
-      }
+      if (front) {
+        // A thin bright lip where a face ends in the open.
+        vec2 f = fract(at);
+        if (t < 12.5) {
+          col *= 0.93 + 0.12 * it.b * step(f.y, 0.5) + 0.07 * step(0.12, min(f.x, f.y));
+          col += it.b * step(f.y, 0.55) * 0.12;
+        }
+        face = 0.62;
+      } else face = 0.35 + 0.95 * max(0.0, dot(n, normalize(uHero.xy - at + vec2(0.0001))));
     }
-    float back = z / DEEP;
-    vec3 ray = vec3(uHero.x - at.x, uHero.y - at.y, uHero.z + z);
-    float face = wall ? 0.75 : z == 0.0 ? 0.62 : 0.35 + 0.95 * max(0.0, dot(n, normalize(vec3(ray.xy, 0.001))));
     float sky = 0.33 + max(0.0, 0.32 - at.y * 0.006) + (n.y < -0.5 ? 0.14 : 0.0);
-    vec3 lit = vec3(sky) + glow(at) * (wall ? 0.75 : 1.0) + vec3(1.0, 0.94, 0.86) * reach(at + n.xy * 0.6, z) * face * 1.7;
-    if (wall) lit *= 0.8; else lit *= 1.0 - 0.4 * back;
-    col *= max(lit, vec3(own));
-    col = mix(col, uFog, wall ? 0.12 : 0.0);
-    gl_FragColor = vec4(col, 1.0);
-    gl_FragDepth = depthOf(at, z + 0.02);
+    vec3 lit = vec3(sky) + glow(at) * (wall ? 0.75 : 1.0) + vec3(1.0, 0.94, 0.86) * reach(at + n * 2.0) * face * 1.7;
+    lit *= wall ? 0.8 : 1.0 - 0.4 * back;
+    gl_FragColor = vec4(col * max(lit, vec3(own)), 1.0);
   }`;
 
-const AIRS = /* glsl */ `
-  /** What one cell of water, fire or smoke adds, per cell of thickness. */
-  vec4 stuff(vec3 it, vec2 at, bool top) {
-    float t = it.r, s = it.g / 255.0;
-    if (t < 3.5) return vec4(vec3(0.16, 0.45, 0.92) + (top ? 0.45 : 0.0) + 0.06 * sin(uTime * 2.0 + at.x * 0.5 + s * 5.0), top ? 0.4 : 0.13);
-    if (t < 4.5) return vec4(vec3(0.27, 0.18, 0.12) + (top ? 0.18 : 0.0), 0.5);
-    if (t < 5.5) {
-      float l = it.b / 60.0;
-      vec3 hot = l > 0.7 ? vec3(1.0, 0.9, 0.55) : l > 0.3 ? vec3(1.0, 0.6, 0.16) : vec3(0.9, 0.28, 0.08);
-      return vec4(hot * (0.9 + 0.3 * sin(uTime * 17.0 + s * 40.0)) * 1.25, 0.2);
-    }
-    if (t < 7.5) return vec4(vec3(0.42, 0.95, 0.2) + (top ? 0.3 : 0.0), top ? 0.4 : 0.22);
-    if (t < 9.5) return vec4(0.78, 0.82, 0.9, 0.035);
-    return vec4(0.2, 0.18, 0.23, 0.07);
-  }
+const FLUIDS = /* glsl */ `
   void main() {
-    vec3 rd = vFar - cameraPosition;
-    vec3 front = cameraPosition - rd * cameraPosition.z / rd.z;
-    vec2 g = vec2(front.x, -front.y), run = vec2(rd.x, -rd.y) / -rd.z;
-    run += vec2(equal(run, vec2(0.0))) * 1e-5;
-    vec2 c = floor(g), way = sign(run), gap = abs(1.0 / run);
-    vec2 next = vec2(way.x > 0.0 ? c.x + 1.0 - g.x : g.x - c.x, way.y > 0.0 ? c.y + 1.0 - g.y : g.y - c.y) * gap;
-    float z = 0.0, first = -1.0, clear = 1.0;
-    vec3 sum = vec3(0.0);
-    bool fell = false;
-    for (int i = 0; i < 48; i++) {
-      vec3 it = cell(c);
-      if (stops(it.r)) break;
-      float till = min(min(next.x, next.y), DEEP);
-      if (it.r > 0.5) {
-        vec2 at = g + run * z;
-        bool top = (fell || fract(at.y) < 0.4) && cell(c - vec2(0.0, 1.0)).r < 0.5;
-        vec4 m = stuff(it, at, top);
-        float a = 1.0 - pow(1.0 - m.a, max(till - z, 0.15));
-        bool fire = it.r > 4.5 && it.r < 5.5;
-        vec3 lit = fire ? vec3(1.0) : min(vec3(1.2), 0.3 + glow(at) + uGlow * 0.9 * exp(-distance(at, uHero.xy) / 34.0));
-        sum += clear * a * m.rgb * lit;
-        clear *= 1.0 - a;
-        if (first < 0.0) first = z;
-      }
-      if (till >= DEEP) break;
-      z = till;
-      if (next.x < next.y) { next.x += gap.x; c.x += way.x; fell = false; }
-      else { next.y += gap.y; c.y += way.y; fell = way.y > 0.0; }
+    bool lid = vLook > 2.5;
+    vec2 at = vAt.xy, c = lid ? floor(at + vec2(0.0, 0.5)) : floor(at);
+    vec3 it = cell(c);
+    float t = it.r, s = it.g, a;
+    bool top = lid || (it.b > 0.5 && fract(at.y) < 0.4);
+    vec3 col, lit = min(vec3(1.2), 0.3 + glow(at) + uGlow * 0.9 * exp(-distance(at, uHero.xy) / 34.0));
+    if (t < 3.5) { col = vec3(0.16, 0.45, 0.92) + (top ? 0.4 : 0.0) + 0.06 * sin(uTime * 2.0 + at.x * 0.5 + s * 5.0); a = top ? 0.85 : 0.72; }
+    else if (t < 4.5) { col = vec3(0.27, 0.18, 0.12) + (top ? 0.18 : 0.0); a = 0.96; }
+    else if (t < 5.5) {
+      col = s > 0.7 ? vec3(1.0, 0.9, 0.55) : s > 0.3 ? vec3(1.0, 0.6, 0.16) : vec3(0.9, 0.28, 0.08);
+      col *= 1.1 + 0.3 * sin(uTime * 17.0 + hash(c) * 40.0);
+      a = 0.72; lit = vec3(1.0);
     }
-    if (first < 0.0) discard;
-    gl_FragColor = vec4(sum, 1.0 - clear);
-    gl_FragDepth = depthOf(g + run * first, first);
+    else if (t < 7.5) { col = vec3(0.42, 0.95, 0.2) + (top ? 0.3 : 0.0); a = 0.86; }
+    else if (t < 9.5) { col = vec3(0.78, 0.82, 0.9); a = 0.2; }
+    else { col = vec3(0.2, 0.18, 0.23); a = 0.34; }
+    gl_FragColor = vec4(col * lit, a);
   }`;
 
 /** A small person with a tall hat. Feet at zero, six cells high. */
@@ -220,7 +160,7 @@ function makeHero() {
   return { root, body, feet, wand, tip };
 }
 
-export function createView(mount: HTMLElement, heaven: Heaven) {
+export function createView(mount: HTMLElement, cave: Cave) {
   const renderer = new THREE.WebGLRenderer({
     powerPreference: "high-performance",
   });
@@ -229,8 +169,8 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
   const camera = new THREE.PerspectiveCamera(34, 1, 10, 900);
 
   // Material, grain and life of every cell, and a small blurred map of light.
-  const cells = new Uint8Array(W * H * 4);
-  const cellMap = new THREE.DataTexture(cells, W, H);
+  const cells = new Uint8Array(W * ROWS * 2);
+  const cellMap = new THREE.DataTexture(cells, W, ROWS, THREE.RGFormat);
   const light = new Float32Array(LW * LH * 3);
   const spare = new Float32Array(LW * LH * 3);
   const half = new Uint16Array(LW * LH * 4);
@@ -243,6 +183,10 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
   );
   lightMap.minFilter = lightMap.magFilter = THREE.LinearFilter;
 
+  const reach = new Uint8Array(RW * RH);
+  const reachMap = new THREE.DataTexture(reach, RW, RH, THREE.RedFormat);
+  reachMap.minFilter = reachMap.magFilter = THREE.LinearFilter;
+
   const uniforms = {
     uCells: { value: cellMap },
     uLight: { value: lightMap },
@@ -253,40 +197,51 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
     },
     uHero: { value: new THREE.Vector3() },
     uWall: { value: new THREE.Vector3() },
-    uFog: { value: new THREE.Vector3() },
+    uReach: { value: reachMap },
+    uTop: { value: 0 },
     uTime: { value: 0 },
     uGlow: { value: 1 },
   };
-  const sheet = new THREE.BufferGeometry();
-  sheet.setAttribute(
-    "position",
-    new THREE.BufferAttribute(
-      new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]),
-      3,
-    ),
-  );
-  const pass = (fragment: string, air: boolean) => {
+  const layer = (most: number, fragment: string, order: number) => {
+    const sheets = new Sheets(most);
+    const shape = new THREE.BufferGeometry();
+    const at = new THREE.BufferAttribute(sheets.at, 4);
+    at.setUsage(THREE.DynamicDrawUsage);
+    shape.setAttribute("at", at);
+    const corners = new Uint16Array(most * 6);
+    for (let q = 0; q < most; q++)
+      corners.set(
+        [0, 1, 2, 0, 2, 3].map((k) => q * 4 + k),
+        q * 6,
+      );
+    shape.setIndex(new THREE.BufferAttribute(corners, 1));
     const m = new THREE.Mesh(
-      sheet,
+      shape,
       new THREE.ShaderMaterial({
-        vertexShader: RAY,
-        fragmentShader: WALK + fragment,
+        vertexShader: SHAPE,
+        fragmentShader: COMMON + fragment,
         uniforms,
-        transparent: air,
-        depthWrite: !air,
-        ...(air && {
-          blending: THREE.CustomBlending,
-          blendSrc: THREE.OneFactor,
-          blendDst: THREE.OneMinusSrcAlphaFactor,
-        }),
+        side: THREE.DoubleSide,
+        transparent: order > 0,
+        depthWrite: order === 0,
       }),
     );
     m.frustumCulled = false;
-    m.renderOrder = air ? 2 : -1;
+    m.renderOrder = order;
     scene.add(m);
-    return m;
+    return {
+      sheets,
+      send() {
+        shape.setDrawRange(0, sheets.count * 6);
+        at.clearUpdateRanges();
+        at.addUpdateRange(0, sheets.count * 16);
+        at.needsUpdate = true;
+      },
+    };
   };
-  const passes = [pass(WALLS, false), pass(AIRS, true)];
+  const solid = layer(14000, WALLS, 0);
+  const airy = layer(6000, FLUIDS, 2);
+  const wet = layer(6000, FLUIDS, 3);
 
   scene.add(new THREE.HemisphereLight(0xe8dcff, 0x50406a, 1.7));
   const key = new THREE.DirectionalLight(0xfff0dc, 1.8);
@@ -378,9 +333,48 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
     light[k + 1] += g;
     light[k + 2] += b;
   };
+  const frameNow = () => {
+    const { x, y } = cave.cam;
+    return {
+      x0: Math.floor(x - size.w * 0.62),
+      x1: Math.ceil(x + size.w * 0.62),
+      y0: Math.floor(y - size.h * 0.62),
+      y1: Math.ceil(y + size.h * 0.62),
+    };
+  };
+  /** Light from the wand, dimmed by what stands between. */
+  const shine = (view: Frame, hx: number, hy: number) => {
+    const { type } = cave;
+    const y1 = Math.min(RH, Math.ceil(view.y1 / R) + 1);
+    const x1 = Math.min(RW, Math.ceil(view.x1 / R) + 1);
+    for (let y = Math.max(0, Math.floor(view.y0 / R) - 1); y < y1; y++)
+      for (let x = Math.max(0, Math.floor(view.x0 / R) - 1); x < x1; x++) {
+        const gx = (x + 0.5) * R;
+        const gy = (y + 0.5) * R;
+        const dx = hx - gx;
+        const dy = hy - gy;
+        const d2 = dx * dx + dy * dy;
+        let v = 0;
+        if (d2 < 6400) {
+          const steps = Math.max(1, Math.ceil(Math.sqrt(d2) / 3));
+          let shade = 0;
+          for (let k = 0; k < steps; k++) {
+            const f = (k + 0.3) / steps;
+            const cx = (gx + dx * f) | 0;
+            const cy = (gy + dy * f) | 0;
+            if (cx >= 0 && cy >= 0 && cx < W && cy < H)
+              shade += DIM[type[cy * W + cx]];
+          }
+          const f = 1 - d2 / 6400;
+          v = f * f * Math.exp(-shade * 0.48);
+        }
+        reach[y * RW + x] = v * 255;
+      }
+    reachMap.needsUpdate = true;
+  };
   /** Everything that shines, gathered and blurred. */
   const gather = () => {
-    const { type, cam } = heaven;
+    const { type, cam } = cave;
     light.fill(0);
     const x0 = Math.max(0, Math.floor(cam.x - size.w * 0.6));
     const x1 = Math.min(W, Math.ceil(cam.x + size.w * 0.6));
@@ -391,13 +385,13 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
         const t = type[y * W + x];
         if (LR[t]) lamp(x, y, LR[t], LG[t], LB[t]);
       }
-    lamp(heaven.portal.x, heaven.portal.y, 3, 1.8, 4.6);
-    for (const p of heaven.shots) {
+    lamp(cave.portal.x, cave.portal.y, 3, 1.8, 4.6);
+    for (const p of cave.shots) {
       if (p.k === "spark") lamp(p.x, p.y, 1.6, 1.3, 0.7);
       else if (p.k === "fire") lamp(p.x, p.y, 0.5, 0.25, 0.05);
       else if (p.k === "dig") lamp(p.x, p.y, 0.6, 0.35, 1.3);
     }
-    for (const f of heaven.flashes) {
+    for (const f of cave.flashes) {
       const s = (f.s * f.t) / 5;
       lamp(f.x, f.y, s, s * 0.7, s * 0.35);
     }
@@ -429,22 +423,16 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
   };
 
   const draw = (seconds: number) => {
-    const { type, shade, life, cam, frame } = heaven;
-    const h = heaven.hero;
-    for (let i = 0, o = 0; i < W * H; i++, o += 4) {
-      cells[o] = type[i];
-      cells[o + 1] = shade[i];
-      cells[o + 2] = life[i];
-    }
-    cellMap.needsUpdate = true;
+    const { type, shade, life, cam, frame } = cave;
+    const h = cave.hero;
     gather();
 
-    const shake = heaven.shake > 0.3 ? heaven.shake * 0.5 : 0;
+    const shake = cave.shake > 0.3 ? cave.shake * 0.5 : 0;
     // The camera leans towards what you aim at, so the depth moves.
     lean.lerp(
       new THREE.Vector2(
-        THREE.MathUtils.clamp((heaven.aim.x - cam.x) / size.w, -0.6, 0.6),
-        THREE.MathUtils.clamp((heaven.aim.y - cam.y) / size.h, -0.6, 0.6),
+        THREE.MathUtils.clamp((cave.aim.x - cam.x) / size.w, -0.6, 0.6),
+        THREE.MathUtils.clamp((cave.aim.y - cam.y) / size.h, -0.6, 0.6),
       ),
       0.06,
     );
@@ -458,11 +446,38 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
     camera.lookAt(cam.x + jolt(), -cam.y, -DEEP / 2);
     camera.updateMatrixWorld();
 
-    const air = AIR[heaven.depth - 1];
-    const wall = tint.set(air.wall).convertLinearToSRGB();
+    const view = frameNow();
+    const top = Math.max(0, Math.min(H - ROWS, view.y0));
+    for (let i = top * W, o = 0; o < cells.length; i++, o += 2) {
+      const t = type[i];
+      cells[o] = i >= W && type[i - W] ? t : t + 16;
+      cells[o + 1] = t === 5 ? Math.min(255, life[i] * 4) : shade[i];
+    }
+    cellMap.needsUpdate = true;
+    uniforms.uTop.value = top;
+    skin(
+      type,
+      view,
+      { x: camera.position.x, y: -camera.position.y },
+      solid.sheets,
+      wet.sheets,
+      airy.sheets,
+    );
+    solid.sheets.add(
+      view.x0 - 9,
+      view.y0 - 9,
+      DEEP,
+      view.x1 + 9,
+      view.y1 + 9,
+      DEEP,
+      FRONT,
+    );
+    solid.send();
+    wet.send();
+    airy.send();
+
+    const wall = tint.set(WALL[cave.depth - 1]).convertLinearToSRGB();
     uniforms.uWall.value.set(wall.r, wall.g, wall.b);
-    const fog = tint.set(air.fog).convertLinearToSRGB();
-    uniforms.uFog.value.set(fog.r, fog.g, fog.b);
     uniforms.uTime.value = seconds % 1000;
     uniforms.uGlow.value = h.dead ? 0.25 : 1;
 
@@ -470,6 +485,7 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
     const cx = h.x + h.w / 2;
     const cy = h.y + h.h / 2;
     uniforms.uHero.value.set(cx, cy - 0.5, 3);
+    shine(view, cx, cy - 0.5);
     hero.root.visible = !h.dead && !(h.inv > 0 && (frame >> 2) & 1);
     hero.root.position.set(cx, -(h.y + h.h), -DEEP * 0.4);
     const walk = h.ground ? Math.min(1, Math.abs(h.vx)) : 0;
@@ -482,16 +498,16 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
         (i ? 0.6 : -0.6) + Math.sin(frame * 0.28 + i * Math.PI) * 0.7 * walk;
     });
     hero.wand.rotation.z = Math.atan2(
-      -(heaven.aim.y - (h.y + 3.5)),
-      heaven.aim.x - cx,
+      -(cave.aim.y - (h.y + 3.5)),
+      cave.aim.x - cx,
     );
     (hero.tip.material as THREE.MeshBasicMaterial).color.set(
-      SPELLS[heaven.spell].col,
+      SPELLS[cave.spell].col,
     );
     hero.tip.rotation.y = seconds * 3;
 
     // The way on
-    gate.position.set(heaven.portal.x, -heaven.portal.y, -DEEP * 0.45);
+    gate.position.set(cave.portal.x, -cave.portal.y, -DEEP * 0.45);
     rings.forEach((r, i) => {
       r.rotation.set(
         Math.sin(seconds * 0.7 + i) * 0.5,
@@ -501,7 +517,7 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
     });
 
     // Everybody else
-    heaven.enemies.forEach((e, i) => {
+    cave.enemies.forEach((e, i) => {
       const s = slime(i);
       s.visible = true;
       const squash = THREE.MathUtils.clamp(e.vy * 0.16, -0.3, 0.3);
@@ -511,11 +527,11 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
       (s.children[0] as THREE.Mesh).material =
         skins[e.hurtT > 0 ? 2 : e.acid ? 1 : 0];
     });
-    for (let i = heaven.enemies.length; i < slimes.length; i++)
+    for (let i = cave.enemies.length; i < slimes.length; i++)
       slimes[i].visible = false;
 
     used = 0;
-    for (const p of heaven.shots) {
+    for (const p of cave.shots) {
       tint.set(
         p.k === "bomb"
           ? (p.l >> 2) & 1
@@ -531,7 +547,7 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
         seconds * 9,
       );
     }
-    heaven.parts.forEach((q, i) => {
+    cave.parts.forEach((q, i) => {
       const f = Math.min(1, (q.l / q.ml) * 1.4);
       tint.setRGB(q.r / 255, q.g / 255, q.b / 255, THREE.SRGBColorSpace);
       bit(
@@ -583,9 +599,9 @@ export function createView(mount: HTMLElement, heaven: Heaven) {
         m.geometry?.dispose();
         for (const mat of [m.material].flat()) mat?.dispose();
       });
-      for (const p of passes) p.geometry.dispose();
       cellMap.dispose();
       lightMap.dispose();
+      reachMap.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },

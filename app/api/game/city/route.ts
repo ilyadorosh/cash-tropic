@@ -2,6 +2,10 @@
 import { NextResponse } from "next/server";
 import { Redis } from "@upstash/redis";
 
+/** Room for one player, not for somebody's warehouse. */
+const MOST = 200_000;
+const YEAR = 60 * 60 * 24 * 365;
+
 export async function GET(req: Request) {
   const redis = Redis.fromEnv();
   const { searchParams } = new URL(req.url);
@@ -17,7 +21,22 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   const redis = Redis.fromEnv();
-  const { userId, cityData } = await req.json();
+  const text = await req.text();
+  if (text.length > MOST)
+    return NextResponse.json({ error: "Too big" }, { status: 413 });
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = null;
+  }
+  const { userId, cityData } = body ?? {};
+  if (
+    !/^[\w-]{1,64}$/.test(userId ?? "") ||
+    typeof cityData !== "object" ||
+    !cityData
+  )
+    return NextResponse.json({ error: "Nothing to save" }, { status: 400 });
 
   try {
     await redis.set(
@@ -26,6 +45,7 @@ export async function POST(req: Request) {
         ...cityData,
         updatedAt: new Date().toISOString(),
       }),
+      { ex: YEAR },
     );
 
     // Also update global stats

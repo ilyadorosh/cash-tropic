@@ -80,7 +80,7 @@ export const OSM_MAP_WORLD: MapWorldBounds = {
 export const CURATED_MAP_WORLD: MapWorldBounds = {
   minX: -340,
   maxX: 400,
-  minZ: -380,
+  minZ: -600,
   maxZ: 380,
 };
 

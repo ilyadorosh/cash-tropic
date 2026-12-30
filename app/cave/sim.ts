@@ -1,5 +1,5 @@
 /**
- * Heaven's falling sand: the rules, the creatures and the caves, with nothing
+ * The cave's falling sand: the rules, the creatures and the caves, with nothing
  * about how it looks. Taken over from public/heaven/index.html, rule for rule.
  * One cell is one byte of material; y grows downwards.
  */
@@ -141,7 +141,7 @@ export const SPELLS: {
   { id: "fire", name: "Fire", cost: 1.6, cd: 2, col: "#ff9a2e", icon: "🔥" },
 ];
 
-export function createHeaven({ calm = false } = {}) {
+export function createCave({ calm = false } = {}) {
   const input = { mx: 0, up: false, fire: false, aiming: false };
   const view = { w: 200, h: 120 };
   const type = new Uint8Array(N),
@@ -1459,7 +1459,10 @@ export function createHeaven({ calm = false } = {}) {
     envApply(h, true);
     if (h.hp <= 0) die();
   }
-  function tick(VW: number, VH: number) {
+  function tick(width: number, height: number) {
+    // Whole cells only: half a cell is no cell, and looking it up is slow.
+    const VW = Math.ceil(width);
+    const VH = Math.ceil(height);
     frameN++;
     view.w = VW;
     view.h = VH;
@@ -1609,4 +1612,4 @@ export function createHeaven({ calm = false } = {}) {
     },
   };
 }
-export type Heaven = ReturnType<typeof createHeaven>;
+export type Cave = ReturnType<typeof createCave>;

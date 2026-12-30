@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Black Hole Slingshot</title>
+<meta name="claude:search" content="A touch arcade game in the spirit of Asteroids: drag back and release to slingshot a black hole that shreds and swallows space rocks. You are a tiny round pet-like pod: tap for a fusion burst, mine rocks gently for mass, and never cross a horizon. Neon vector look on a starfield with gravitational lensing, with waves and a best score.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#06040d;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Black Hole Slingshot: drag back and release to fling a black hole"></canvas>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const G=1.1e6,K=.095,D=1.2,Q=.08,R=[0,13,22,35],cl=(v,a,b)=>Math.max(a,Math.min(b,v)),MR=[0,.3,.7,1.5],SAFE=130,podR=()=>11*Math.cbrt(ship.m);
+let cause='';
+let W,H,stars,ship,holes,quanta,rings,rocks,parts,score,lives,wave,state,drag=null,t=0,overAt=0,best=0;
+try{best=+localStorage.getItem('bhs-best')||0}catch(e){}
+
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const mod=(v,m)=>((v%m)+m)%m;
+const near=(d,m)=>mod(d+m/2,m)-m/2;              // periodic space: shortest way round
+const dist=(a,b)=>Math.hypot(near(a.x-b.x,W),near(a.y-b.y,H));
+
+function resize(){
+  const d=Math.min(devicePixelRatio||1,2);
+  W=cv.clientWidth||360;H=cv.clientHeight||640;
+  cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
+  stars=Array.from({length:160},()=>({x:rnd(0,W),y:rnd(0,H),s:rnd(.5,2)}));
+}
+resize();new ResizeObserver(resize).observe(cv);
+
+function rock(x,y,n,vx,vy){
+  return{x,y,n,r:R[n],vx,vy,a:rnd(0,7),w:rnd(-1,1),safe:0,in:false,pts:Array.from({length:10},()=>rnd(.72,1.18))};
+}
+function spawnWave(){
+  wave++;
+  for(let i=0;i<Math.min(2+wave,8);i++){ // arrive from outside, never materialise on screen
+    const side=(i+wave)%4,out=35+rnd(0,140),
+      x=side===1?W+out:side===3?-out:rnd(0,W),y=side===0?-out:side===2?H+out:rnd(0,H),
+      a=Math.atan2(rnd(H*.3,H*.7)-y,rnd(W*.3,W*.7)-x),s=45+wave*4+rnd(0,15);
+    const o=rock(x,y,3,Math.cos(a)*s,Math.sin(a)*s);o.in=true;rocks.push(o);
+  }
+}
+function reset(){
+  ship={x:W/2,y:H/2,vx:0,vy:0,inv:2,ouch:0,m:3};
+  holes=[];quanta=[];rings=[];rocks=[];parts=[];score=0;wave=0;spawnWave();state='play';
+}
+function boom(x,y,c,n=10){
+  for(let i=0;i<n;i++){const a=rnd(0,7),s=rnd(40,200);parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:rnd(.3,.8),c})}
+}
+function emit(x,y,m,s=90){ // Hawking light carrying mass m
+  for(;m>=Q/2;m-=Q){const a=rnd(0,7),v=s*rnd(.7,1.3);quanta.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:5})}
+}
+// Paczyński–Wiita: a = GM/(r − rs)², summed over every hole
+function pull(o,dt,f){
+  for(const h of holes){
+    if(o===ship&&h.age<.5)continue;
+    const dx=near(h.x-o.x,W),dy=near(h.y-o.y,H),r=Math.hypot(dx,dy)||1,d=Math.max(r-h.rs,25),a=f*G*h.M/(d*d);
+    o.vx+=dx/r*a*dt;o.vy+=dy/r*a*dt;
+  }
+}
+function move(o,dt,k,max){
+  const v=Math.hypot(o.vx,o.vy),f=Math.exp(-k*dt)*(v>max?max/v:1);
+  o.vx*=f;o.vy*=f;o.x=mod(o.x+o.vx*dt,W);o.y=mod(o.y+o.vy*dt,H);
+}
+function ripple(x,y){
+  rings.push({x,y,r:10,l:.8});
+  for(const o of rocks){const dx=near(o.x-x,W),dy=near(o.y-y,H),r=Math.hypot(dx,dy)||1;if(!o.in&&r<170){o.vx+=dx/r*140;o.vy+=dy/r*140}}
+}
+function orbit(dt){
+  for(let i=0;i<holes.length;i++)for(let j=holes.length-1;j>i;j--){
+    const a=holes[i],b=holes[j],dx=near(b.x-a.x,W),dy=near(b.y-a.y,H),r=Math.hypot(dx,dy)||1;
+    if(r<a.rs+b.rs+6){ // merger: Mf = 0.95 (M1+M2), the rest leaves as gravitational waves
+      const m=a.M+b.M,M=.95*m;
+      a.x=mod(a.x+dx*b.M/m,W);a.y=mod(a.y+dy*b.M/m,H);
+      a.vx=(a.vx*a.M+b.vx*b.M)/m;a.vy=(a.vy*a.M+b.vy*b.M)/m;
+      a.M=Math.min(2,M);a.rs=9*a.M;a.age=Math.max(a.age,b.age);emit(a.x,a.y,M-a.M,140);
+      holes.splice(j,1);ripple(a.x,a.y);score+=Math.round(50*a.M);
+    }else{
+      const d=Math.max(r-a.rs-b.rs,25),k=.6*G*dt/(d*d*r);
+      a.vx+=dx*k*b.M;a.vy+=dy*k*b.M;b.vx-=dx*k*a.M;b.vy-=dy*k*a.M;
+    }
+  }
+}
+function end(why){
+  state='over';cause=why;overAt=t;ship.m=Math.max(0,ship.m);boom(ship.x,ship.y,'#ff9ad5',30);best=Math.max(best,score);
+  try{localStorage.setItem('bhs-best',best)}catch(e){}
+}
+function touch(o){ // soft contact mines, hard contact hurts; true = rock used up
+  const nx=near(o.x-ship.x,W),ny=near(o.y-ship.y,H),d=Math.hypot(nx,ny)||1,ux=nx/d,uy=ny/d,
+    vx=o.vx-ship.vx,vy=o.vy-ship.vy,v=Math.hypot(vx,vy),mr=MR[o.n],mu=ship.m*mr/(ship.m+mr);
+  o.cd=.6;
+  if(v<SAFE){
+    ship.m=Math.min(8,ship.m+mr-MR[o.n-1]);score+=5;boom(o.x,o.y,'#8dffb0',8);
+    if(o.n===1)return true;
+    o.r=R[--o.n];o.vx+=ux*50;o.vy+=uy*50;
+  }else{ // damage ∝ ½μv²
+    ship.m-=mu*v*v/120000;ship.ouch=.8;boom(ship.x,ship.y,'#ff9ad5',14);
+  }
+  const rel=vx*ux+vy*uy;
+  if(rel<0){ // elastic bounce, momentum conserved
+    const j=2*rel/(ship.m+mr);
+    o.vx-=j*ship.m*ux;o.vy-=j*ship.m*uy;ship.vx+=j*mr*ux;ship.vy+=j*mr*uy;
+  }
+  return false;
+}
+function burn(x,y){ // fusion burst: throw mass back, go forward
+  if(ship.m<.6)return;
+  const dx=x-ship.x,dy=y-ship.y,r=Math.hypot(dx,dy)||1,ux=dx/r,uy=dy/r,
+    dv=5500*Math.log(ship.m/(ship.m-.06)); // Tsiolkovsky: Δv = ve ln(m0/m1)
+  ship.m-=.06;ship.vx+=ux*dv;ship.vy+=uy*dv;
+  for(let i=0;i<10;i++){const s=rnd(140,320);parts.push({x:ship.x,y:ship.y,vx:-ux*s+rnd(-60,60),vy:-uy*s+rnd(-60,60),l:rnd(.2,.5),c:'#9fe8ff'})}
+  for(const o of rocks){ // exhaust shoves rocks behind you
+    const ex=near(o.x-ship.x,W),ey=near(o.y-ship.y,H),d=Math.hypot(ex,ey)||1;
+    if(!o.in&&d<120&&(ex*ux+ey*uy)/d<-.7){o.vx-=ux*40/MR[o.n];o.vy-=uy*40/MR[o.n]}
+  }
+}
+function update(dt){
+  ship.inv-=dt;ship.ouch-=dt;
+  // no free mass: gather it
+  orbit(dt);
+  for(let i=holes.length-1;i>=0;i--){
+    const h=holes[i],dM=K/(h.M*h.M)*dt; // Hawking: dM/dt = −κ/M²
+    h.age+=dt;h.M-=dM;h.rad+=dM;h.rs=9*h.M;
+    if(h.rad>=Q){emit(h.x,h.y,Q);h.rad-=Q}
+    move(h,dt,D,900);
+    if(h.M<.35){emit(h.x,h.y,h.M+h.rad,170);ripple(h.x,h.y);boom(h.x,h.y,'#fff3d6',30);holes.splice(i,1)}
+  }
+  for(let i=quanta.length-1;i>=0;i--){
+    const q=quanta[i],dx=near(ship.x-q.x,W),dy=near(ship.y-q.y,H),r=Math.hypot(dx,dy)||1;
+    if(r<75){q.vx+=dx/r*900*dt;q.vy+=dy/r*900*dt}
+    move(q,dt,.8,320);q.l-=dt;
+    if(r<podR()+4){ship.m=Math.min(8,ship.m+Q);quanta.splice(i,1)}else if(q.l<0)quanta.splice(i,1);
+  }
+  pull(ship,dt,1);move(ship,dt,.15,450);
+  for(let i=rocks.length-1;i>=0;i--){
+    const o=rocks[i];o.a+=o.w*dt;o.safe-=dt;
+    if(o.in){
+      o.x+=o.vx*dt;o.y+=o.vy*dt;
+      if(o.x>o.r&&o.x<W-o.r&&o.y>o.r&&o.y<H-o.r)o.in=false;
+      else if(Math.abs(o.x-W/2)>W/2+400||Math.abs(o.y-H/2)>H/2+400){o.vx*=-1;o.vy*=-1}
+      continue;
+    }
+    pull(o,dt,1);move(o,dt,Math.hypot(o.vx,o.vy)>100?.6:0,380);
+    let gone=false;
+    for(const h of holes){
+      const r=dist(o,h);
+      if(r<h.rs+o.r*.6){ // swallowed; overflow above the cap radiates away
+        const m=MR[o.n],M=h.M+.58*m;h.M=Math.min(2,M);emit(h.x,h.y,.42*m+M-h.M,140); // Kerr disk: up to 42% radiates
+        score+=Math.round(10*o.n*h.M);boom(o.x,o.y,'#ffb35c',14);gone=true;break;
+      }
+      if(o.n>1&&o.safe<=0&&r<h.rs+o.r+18*Math.cbrt(h.M)){ // tidal shredding
+        const v=Math.hypot(o.vx,o.vy)||1,px=-o.vy/v*80,py=o.vx/v*80;
+        for(const k of[-1,1]){
+          const c=rock(mod(o.x+px*k*.2,W),mod(o.y+py*k*.2,H),o.n-1,o.vx+px*k,o.vy+py*k);
+          c.safe=.5;rocks.push(c);
+        }
+        score+=5*o.n;boom(o.x,o.y,'#b9a8ff');gone=true;break;
+      }
+    }
+    if(gone){rocks.splice(i,1);continue}
+    o.cd=(o.cd||0)-dt;if(o.cd<=0&&dist(o,ship)<o.r*.85+podR()&&touch(o))rocks.splice(i,1);
+  }
+  for(const h of holes)if(h.age>.7&&dist(h,ship)<h.rs*1.15+podR()*.4)end('Past the horizon');
+  if(ship.m<.5)end('Ablated to dust');
+  rings=rings.filter(n=>{n.r+=320*dt;return(n.l-=dt)>0});
+  if(!rocks.length){spawnWave();ship.inv=Math.max(ship.inv,1)}
+}
+
+function disc(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function text(s,x,y,size,c,al='center'){
+  g.font=`bold ${size}px ui-rounded,"SF Pro Rounded",system-ui,sans-serif`;
+  g.textAlign=al;g.textBaseline='middle';g.fillStyle=c;g.fillText(s,x,y);
+}
+function aim(){
+  const dx=drag.x0-drag.x,dy=drag.y0-drag.y,L=Math.hypot(dx,dy);
+  if(L<18)return null;
+  const l=Math.min(L,140);
+  return{ux:dx/L,uy:dy/L,L:l,p:l*4.5};
+}
+function wrapped(x,y,r,fn){ // draw every periodic copy so nothing pops at an edge
+  for(const X of[x-W,x,x+W])for(const Y of[y-H,y,y+H])if(X>-r&&X<W+r&&Y>-r&&Y<H+r)fn(X,Y);
+}
+function drawRock(o,x,y){
+  g.save();g.translate(x,y);
+  for(const h of holes){ // spaghettification
+    const dx=near(h.x-o.x,W),dy=near(h.y-o.y,H),a=Math.atan2(dy,dx),q=Math.min(.6,1800*h.M/(dx*dx+dy*dy+1));
+    g.rotate(a);g.scale(1+q,1/(1+q));g.rotate(-a);
+  }
+  g.rotate(o.a);g.beginPath();
+  o.pts.forEach((p,i)=>g.lineTo(Math.cos(i*.6283)*o.r*p,Math.sin(i*.6283)*o.r*p));
+  g.closePath();g.fillStyle='#1c1538';g.fill();g.strokeStyle='#b9a8ff';g.stroke();g.restore();
+}
+function drawHole(h,x,y){
+  const rs=h.rs*Math.min(1,.2+h.age*4),gr=g.createRadialGradient(x,y,rs,x,y,rs*4.5); // grows out of the pod
+  gr.addColorStop(0,'#ffb35cdd');gr.addColorStop(.3,'#ff3ca055');gr.addColorStop(1,'#ff3ca000');
+  disc(x,y,rs*4.5,gr);
+  g.strokeStyle='#ffd9a0';
+  for(let i=0;i<3;i++){const a=t*(7-i*1.6)+i*2;g.beginPath();g.ellipse(x,y,rs*(1.8+i*.55),rs*(.65+i*.2),-.35,a,a+2.6);g.stroke()}
+  disc(x,y,rs*1.15,'#000');
+  g.strokeStyle='#fff3d6';g.beginPath();g.arc(x,y,rs*1.22,0,7);g.stroke();
+  text(`τ ${Math.max(0,(h.M**3-.043)/(3*K)).toFixed(0)}s`,x,y-rs*2-10,11,'#ffd9a0');
+}
+function draw(){
+  g.fillStyle='#06040d';g.fillRect(0,0,W,H);
+  g.fillStyle='#cfd6ff';
+  for(const s of stars){
+    let x=s.x,y=s.y;
+    for(const h of holes){ // point lens: θ = (β + √(β² + 4θE²)) / 2
+      const dx=x-h.x,dy=y-h.y,b=Math.hypot(dx,dy)||1,E=40*Math.sqrt(h.M),k=(b+Math.sqrt(b*b+4*E*E))/(2*b);
+      x=h.x+dx*k;y=h.y+dy*k;
+    }
+    g.fillRect(x,y,s.s,s.s);
+  }
+  g.lineWidth=1.8;
+  for(const o of rocks){
+    if(o.in){ // incoming: warning dot at the edge
+      disc(cl(o.x,6,W-6),cl(o.y,44,H-52),3+Math.sin(t*8),'#b9a8ff');drawRock(o,o.x,o.y);
+    }else wrapped(o.x,o.y,o.r*2,(x,y)=>drawRock(o,x,y));
+  }
+  for(const h of holes)wrapped(h.x,h.y,h.rs*4.5,(x,y)=>drawHole(h,x,y));
+  for(const n of rings){
+    g.globalAlpha=n.l;g.strokeStyle='#9fe8ff';
+    wrapped(n.x,n.y,n.r,(x,y)=>{g.beginPath();g.arc(x,y,n.r,0,7);g.stroke()});
+  }
+  for(const q of quanta){g.globalAlpha=Math.min(1,q.l);disc(q.x,q.y,2.6,'#9fe8ff')}
+  for(const p of parts){g.globalAlpha=Math.min(1,p.l*2);g.fillStyle=p.c;g.fillRect(p.x,p.y,3,3)}
+  g.globalAlpha=1;
+  if(state==='play'&&drag){
+    const a=aim();
+    if(a){ // rubber band + predicted path, grey when out of mass
+      const c=ship.m>=1.5?'#ffb35c':'#6b6480',bx=ship.x-a.ux*a.L*.5,by=ship.y-a.uy*a.L*.5;
+      g.strokeStyle=c;g.beginPath();g.moveTo(ship.x,ship.y);g.lineTo(bx,by);g.stroke();
+      disc(bx,by,8,c);disc(bx,by,6,'#000');
+      for(let k=1;k<=14;k++){
+        const d=30+a.p*(1-Math.exp(-D*k*.1))/D;
+        disc(mod(ship.x+a.ux*d,W),mod(ship.y+a.uy*d,H),2.3,c);
+      }
+    }
+  }
+  if(state!=='over'&&(ship.inv<=0||Math.sin(t*22)>-.4)){
+    const face=ship.ouch>0?'>_<':holes.some(h=>dist(h,ship)<95)?'°□°':'•ᴗ•';
+    wrapped(ship.x,ship.y,30,(x,y)=>{disc(x,y,podR(),'#ff9ad5');text(face,x,y,podR()*.72,'#2a0a22')});
+  }
+  text(`★ ${score}`,14,22,17,'#fff','left');
+  text(`wave ${wave}`,W/2,22,13,'#8d84b8');
+  text(`m ${ship.m.toFixed(1)}`,W-14,22,17,'#9fe8ff','right');
+  text('tap: burst    drag: cast',W/2,H-38,11,'#8d84b8');
+  g.fillStyle='#2a2148';g.fillRect(W/2-70,H-26,140,9);
+  g.fillStyle=ship.m>=1.5?'#9fe8ff':'#ff6fb5';g.fillRect(W/2-70,H-26,140*cl(ship.m/8,0,1),9);
+  if(state!=='play'){
+    g.fillStyle='#06040dd9';g.fillRect(0,0,W,H);
+    const over=state==='over';
+    const L=over?[cause,`score ${score}, best ${best}`,'tap to hatch again']
+      :['Black Hole','Slingshot','\\(•ᴗ•)/','tap: fusion burst toward finger','drag back: cast a black hole','mine rocks with a soft touch','fast impacts burn you away','never cross a horizon','tap to hatch'];
+    L.forEach((s,i)=>{
+      const big=over?i===0:i<2,last=i===L.length-1;
+      text(s,W/2,H/2+(i-(L.length-1)/2)*34,big?30:16,last?'#ffb35c':big?'#fff':'#c9bfff');
+    });
+  }
+}
+
+const move_=e=>{if(drag){drag.x=e.offsetX;drag.y=e.offsetY}};
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);drag={x0:e.offsetX,y0:e.offsetY,x:e.offsetX,y:e.offsetY}});
+cv.addEventListener('pointermove',move_);
+cv.addEventListener('pointercancel',()=>drag=null);
+cv.addEventListener('pointerup',e=>{
+  if(!drag)return;
+  move_(e);
+  if(state==='play'){
+    const a=aim();
+    if(!a)burn(drag.x,drag.y);
+    else if(ship.m>=1.5){ // the hole is made of your own mass
+      ship.m-=1;
+      holes.push({x:mod(ship.x+a.ux*30,W),y:mod(ship.y+a.uy*30,H),vx:a.ux*a.p,vy:a.uy*a.p,M:1,rs:9,age:0,rad:0});
+      ship.vx-=a.ux*a.p*.35/ship.m;ship.vy-=a.uy*a.p*.35/ship.m; // recoil ∝ 1/m
+    }
+  }else if(state==='title'||t-overAt>.8)reset();
+  drag=null;
+});
+
+let prev=performance.now();
+function frame(now){
+  const dt=Math.max(0,Math.min((now-prev)/1000,.033));prev=now;t+=dt;
+  if(state==='play')update(dt);
+  parts=parts.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;return(p.l-=dt)>0});
+  draw();requestAnimationFrame(frame);
+}
+reset();state='title';requestAnimationFrame(frame);
+</script>
+</body>
+</html>

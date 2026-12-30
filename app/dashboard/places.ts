@@ -14,8 +14,8 @@ export const PLAY: Place[] = [
   { href: "/game?mode=vice", icon: "🌆", name: "Vice Mitte" },
   { href: "/kaivos", icon: "🌀", name: "Kaivos" },
   { href: "/nca", icon: "🧬", name: "NCA TV" },
-  { href: "/game?mode=heaven", icon: "⏳", name: "Heaven" },
-  { href: "/game", icon: "🕳️", name: "Black Hole" },
+  { href: "/game?mode=cave", icon: "⛏️", name: "Undercity" },
+  { href: "/game?mode=cosmos", icon: "🕳️", name: "Cosmos" },
   { href: "/kam", icon: "🪐", name: "KAM Flow" },
   { href: "/play", icon: "🎲", name: "Everything" },
 ];

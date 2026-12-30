@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GROQ_BASE_URL, GROQ_DEFAULT_MODEL } from "@/app/constant";
 import { CHANGE_SCHEMA, type Reason, tidy } from "@/app/game/mind/levers";
-import { tidyWish, WISH_RULES, WISH_SCHEMA } from "@/app/heaven/wish";
+import { tidyWish, WISH_RULES, WISH_SCHEMA } from "@/app/cave/wish";
 
 export const dynamic = "force-dynamic";
 
@@ -62,11 +62,11 @@ const facts = (v: unknown) =>
 /**
  * The city hears something, or notices something, and answers with a change.
  * With `who`, one of its people answers instead, with the same powers.
- * In the cave called Heaven the mountain answers, with powers of its own.
+ * In the cave under the city the mountain answers, with powers of its own.
  */
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
-  const cave = body?.place === "heaven";
+  const cave = body?.place === "cave";
   const say = clip(body?.say, 400);
   const why = WHY[body?.why as Reason] ?? "";
   if (!say && !why) {

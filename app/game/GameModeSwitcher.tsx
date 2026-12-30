@@ -8,7 +8,8 @@ export type GameMode =
   | "loop"
   | "2d"
   | "3d"
-  | "heaven"
+  | "cave"
+  | "cosmos"
   | "kaivos"
   | "logistics"
   | "simcity"
@@ -23,7 +24,12 @@ interface GameModeSwitcherProps {
 
 const modes: Array<{ id: GameMode; label: string; what: string }> = [
   { id: "3d", label: "3D City", what: "Drive, and talk to the city" },
-  { id: "heaven", label: "Heaven", what: "Falling sand, and wishes that work" },
+  { id: "cave", label: "Undercity", what: "Dig down through falling sand" },
+  {
+    id: "cosmos",
+    label: "Slingshot Cosmos",
+    what: "Be a planet, throw black holes",
+  },
   { id: "vice", label: "Vice Mitte", what: "Neon night in Nürnberg" },
   { id: "simcity", label: "Sim City", what: "Build it, then drive it" },
   { id: "field", label: "Dig Lab", what: "Dig into an energy field" },

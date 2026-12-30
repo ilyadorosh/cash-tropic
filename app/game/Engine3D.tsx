@@ -1,6 +1,9 @@
 "use client";
 
-import { FOUND, TRAVEL } from "../heaven/found";
+import { FOUND, TRAVEL } from "../cave/found";
+import { AIRPORT, AIRPORT_ROADS, ARRIVALS, createAirport } from "./airport";
+import { easePixels } from "./ease";
+import { NO_STATS, type OwnStats, playerId, stepAlong, turnTo } from "./player";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
 import { initWorld, MAP_LAYOUT } from "./World";
@@ -369,6 +372,8 @@ export default function GTAEngine3D() {
     relationship: 50,
     gamma: 1,
   });
+  const [own, setOwn] = useState<OwnStats>(NO_STATS);
+  const [saved, setSaved] = useState(false);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [activeConversation, setActiveConversation] =
     useState<ActiveConversation | null>(null);
@@ -473,7 +478,7 @@ export default function GTAEngine3D() {
       if (!localOsm) {
         ctx.strokeStyle = "rgba(220,220,220,0.75)";
         ctx.lineWidth = 1;
-        for (const st of NUERNBERG_STREETS) {
+        for (const st of [...NUERNBERG_STREETS, ...AIRPORT_ROADS]) {
           ctx.beginPath();
           ctx.moveTo(X(st.start.x), Z(st.start.z));
           ctx.lineTo(X(st.end.x), Z(st.end.z));
@@ -483,6 +488,7 @@ export default function GTAEngine3D() {
         ctx.font = "700 13px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText("NÜRNBERG — deine Stadt", X(0), Z(320));
+        ctx.fillText("✈️ Airport", X(AIRPORT.x), Z(AIRPORT.z) - 6);
       }
 
       // real OSM districts
@@ -1000,6 +1006,14 @@ export default function GTAEngine3D() {
     let speed = 0;
     let steering = 0;
     let lastVehicleExit = 0;
+    // On foot the camera has its own heading, and you walk where it looks.
+    let view = 0;
+    let wasOnFoot = false;
+    let tally: OwnStats = { ...NO_STATS };
+    const count = (kind: keyof OwnStats, by: number) => {
+      tally = { ...tally, [kind]: tally[kind] + by };
+      setOwn(tally);
+    };
     let health = 100;
     let wantedLevel = 0;
     let missionIndex = 0;
@@ -1272,6 +1286,7 @@ export default function GTAEngine3D() {
       },
       change(change: Change) {
         mind = applyChange(mind, change);
+        if (change.say) count("tokens", Math.ceil(change.say.length / 4));
         if (change.reset) garden.clear();
         if (change.hour !== undefined) hourAsked = change.hour;
         if (change.tint && tintMix < 0.05) tintColor.set(change.tint);
@@ -1292,6 +1307,7 @@ export default function GTAEngine3D() {
           );
         }
         if (change.forgive) {
+          count("trust", 1);
           wantedLevel = 0;
           health = 100;
           setShowSurrenderPrompt(false);
@@ -2142,8 +2158,14 @@ export default function GTAEngine3D() {
     // === CITY DATABASE ===
     let money = 500;
     cityDbRef.current = new CityDatabase();
-    const savedProgress = cityDbRef.current.getProgress();
-    money = savedProgress.money;
+    const player = playerId();
+    const before = GameManager.peek(player);
+    money = before?.money ?? cityDbRef.current.getProgress().money;
+    const startedWith = money;
+    if (before?.own) {
+      tally = { ...NO_STATS, ...before.own };
+      setOwn(tally);
+    }
     moneyRef.current = money;
     // ... restore other progress ...
 
@@ -2267,25 +2289,32 @@ export default function GTAEngine3D() {
       waypointBeacon.visible = true;
     };
 
-    gameManagerRef.current = new GameManager();
+    const manager = new GameManager();
+    gameManagerRef.current = manager;
+    let savedTimer = 0;
+    manager.onSaved = () => {
+      if (stopped) return;
+      setSaved(true);
+      window.clearTimeout(savedTimer);
+      savedTimer = window.setTimeout(() => setSaved(false), 1600);
+    };
 
     (async () => {
       // Load saved game (or create new)
-      const userId = "player_1"; // TODO: Get from auth
-      const { progress, world } =
-        await gameManagerRef.current!.loadGame(userId);
+      const { progress } = await manager.loadGame(player);
       if (stopped) return;
 
       // Restore player state
       const gold = goldFromBelow();
       if (gold) {
-        gameManagerRef.current!.updateMoney(gold);
-        void gameManagerRef.current!.saveGame();
+        manager.updateMoney(gold);
+        void manager.saveGame();
       }
-      money = progress.money;
+      // Whatever you earned while this was loading counts too.
+      money = Math.max(0, progress.money + moneyRef.current - startedWith);
       moneyRef.current = money;
       setStats((s) => ({ ...s, money }));
-      health = progress.health;
+      health = progress.health > 0 ? progress.health : 100;
       wantedLevel = progress.wantedLevel;
 
       // Place NPCs based on lessons
@@ -2293,14 +2322,15 @@ export default function GTAEngine3D() {
       lessons.forEach((lesson) => {
         // Create mission marker at lesson location
         const marker = createLessonMarker(lesson);
-        scene.add(marker);
+        const done = progress.learning[
+          lesson.subject
+        ].lessonsCompleted.includes(lesson.id);
+        if (!done) scene.add(marker);
         markers.push({
           mesh: marker,
           id: lesson.id,
           name: lesson.titleDe,
-          active: !progress.learning[lesson.subject].lessonsCompleted.includes(
-            lesson.id,
-          ),
+          active: !done,
           lesson: lesson,
         });
       });
@@ -3099,7 +3129,7 @@ export default function GTAEngine3D() {
       });
     }
 
-    /** Whatever you carried out of Heaven is paid out once. */
+    /** Whatever you carried out of the cave is paid out once. */
     function goldFromBelow() {
       try {
         const gold = Math.floor(Number(localStorage.getItem(FOUND))) || 0;
@@ -3304,7 +3334,7 @@ export default function GTAEngine3D() {
 
     const ncaStations = [createNcaStation([58, 0, 188])];
 
-    // The well: a way down into Heaven, open to feet and wheels.
+    // The well: a way down into the Undercity, open to feet and wheels.
     const well = new THREE.Group();
     well.position.set(worldSpawn.position.x + 1, 0, worldSpawn.position.z + 29);
     {
@@ -3335,12 +3365,21 @@ export default function GTAEngine3D() {
         ring.userData.turns = 0.5 + i * 0.35;
         well.add(ring);
       });
-      const sign = makeTextSprite("HEAVEN", "#f3ecff");
+      const sign = makeTextSprite("UNDERCITY", "#f3ecff");
       sign.position.y = 9.6;
       well.add(sign);
     }
     scene.add(well);
     let wellNear = false;
+
+    // Everybody arrives somewhere. Here it is the airport.
+    const airport = osmEnabled ? null : createAirport(makeTextSprite);
+    if (airport) {
+      scene.add(airport.group);
+      airport.group.updateMatrixWorld(true);
+      colliders.push(...airport.colliders);
+    }
+    let gateNear = false;
 
     function modelZoneIsActive(zone: ModelZoneDefinition) {
       const config = readActiveGameModelConfig();
@@ -3967,6 +4006,7 @@ export default function GTAEngine3D() {
           setStats((s) => ({ ...s, wanted: 0 }));
           money -= fine;
           moneyRef.current = money;
+          count("stamps", 1);
           setStats((s) => ({ ...s, money }));
 
           if (playerState === "driving") {
@@ -4033,7 +4073,12 @@ export default function GTAEngine3D() {
         const you =
           playerState === "driving" ? activeCar.position : playerGroup.position;
         if (you.distanceTo(well.position) < 9) {
-          window.dispatchEvent(new CustomEvent(TRAVEL, { detail: "heaven" }));
+          window.dispatchEvent(new CustomEvent(TRAVEL, { detail: "cave" }));
+          return;
+        }
+
+        if (airport && you.distanceTo(airport.gate) < 9) {
+          window.dispatchEvent(new CustomEvent(TRAVEL, { detail: "cosmos" }));
           return;
         }
 
@@ -4537,6 +4582,7 @@ export default function GTAEngine3D() {
     // === GAME LOOP ===
     let frame = 0;
     let lastFrameTime = performance.now();
+    const fewerPixels = easePixels(renderer, 0.75);
 
     function animate() {
       if (stopped) return;
@@ -4668,13 +4714,28 @@ export default function GTAEngine3D() {
           wellNear = true;
           showNotification(
             "zone",
-            "Heaven",
+            "Undercity",
             window.matchMedia("(pointer: coarse)").matches
               ? "Press Use to climb down"
               : "Press E to climb down",
             4000,
           );
         } else if (toWell > 13) wellNear = false;
+        if (airport) {
+          airport.update(deltaTime);
+          const toGate = modelActor.distanceTo(airport.gate);
+          if (toGate < 9 && !gateNear) {
+            gateNear = true;
+            showNotification(
+              "zone",
+              "Heaven",
+              window.matchMedia("(pointer: coarse)").matches
+                ? "Press Use to go up"
+                : "Press E to go up",
+              4000,
+            );
+          } else if (toGate > 13) gateNear = false;
+        }
 
         for (const station of ncaStations) {
           const active = ncaActive;
@@ -4804,6 +4865,10 @@ export default function GTAEngine3D() {
               Math.max(1.0, street.width * 0.14),
             );
           });
+          if (airport)
+            AIRPORT_ROADS.forEach(({ start, end }) =>
+              drawRoadPath([start, end], "#666666", 2),
+            );
           ctx.globalAlpha = 1;
 
           // Buildings
@@ -5031,24 +5096,25 @@ export default function GTAEngine3D() {
             (keys["shift"] &&
               (keys["w"] || keys["a"] || keys["s"] || keys["d"])) ||
             joyMag > 0.93;
-          const walkSpeed = sprinting ? 0.82 : 0.42;
-          const turnSpeed = sprinting ? 0.075 : 0.05;
-          const jf = -joy.y;
-          const fwd = Math.max(
-            -0.85,
-            Math.min(
-              1,
-              (keys["w"] ? 1 : 0) -
-                (keys["s"] ? 0.85 : 0) +
-                (jf > 0 ? jf : jf * 0.85),
-            ),
+          const beat = Math.min(3, deltaTime * 60);
+          const walkSpeed = (sprinting ? 0.82 : 0.42) * beat;
+          const step = stepAlong(
+            view,
+            (keys["d"] ? 1 : 0) - (keys["a"] ? 1 : 0) + joy.x,
+            (keys["w"] ? 1 : 0) - (keys["s"] ? 1 : 0) - joy.y,
           );
-          const trn = Math.max(
-            -1,
-            Math.min(1, (keys["a"] ? 1 : 0) - (keys["d"] ? 1 : 0) - joy.x),
-          );
-          if (fwd !== 0) playerGroup.translateZ(walkSpeed * fwd);
-          if (trn !== 0) playerGroup.rotation.y += turnSpeed * trn;
+          if (step) {
+            lastMoved = now;
+            playerGroup.position.x += step.x * walkSpeed;
+            playerGroup.position.z += step.z * walkSpeed;
+            const heading = Math.atan2(step.x, step.z);
+            playerGroup.rotation.y +=
+              turnTo(playerGroup.rotation.y, heading) *
+              Math.min(1, 0.22 * beat);
+            // The camera drifts round behind you, unless you are holding it.
+            if (now - camCtlRef.current.lastTouch > 900)
+              view += Math.sin(turnTo(view, heading)) * 0.018 * beat;
+          }
 
           colliders.forEach((b) => {
             if (
@@ -5473,6 +5539,8 @@ export default function GTAEngine3D() {
             wantedLevel = 0;
             money = Math.max(0, money - 150);
             moneyRef.current = money;
+            count("stamps", 1);
+            count("trust", -5);
             showNotification(
               "location",
               "🚔 BUSTED",
@@ -5618,6 +5686,9 @@ export default function GTAEngine3D() {
               const xp = lesson?.reward?.xp ?? 25;
               money += rewardMoney;
               moneyRef.current = money;
+              if (lesson) manager.finishLesson(lesson.subject, lesson.id, xp);
+              count("stamps", 1);
+              count("trust", 1);
               showNotification(
                 "mission",
                 lesson ? lesson.titleDe : m.name,
@@ -5647,6 +5718,16 @@ export default function GTAEngine3D() {
         // Camera follow
         const focusObj = playerState === "driving" ? activeCar : playerGroup;
         const cc = camCtlRef.current;
+        const onFootNow = playerState === "walking";
+        if (onFootNow) {
+          if (!wasOnFoot) view = playerGroup.rotation.y;
+          view += cc.yaw;
+          cc.yaw = 0;
+        } else if (wasOnFoot) {
+          cc.yaw = turnTo(activeCar.rotation.y, view);
+          cc.lastTouch = 0;
+        }
+        wasOnFoot = onFootNow;
         // ease the orbit back behind the player a moment after letting go
         if (performance.now() - cc.lastTouch > 2500) {
           cc.yaw *= 0.97;
@@ -5654,14 +5735,19 @@ export default function GTAEngine3D() {
         }
         const offset = new THREE.Vector3(0, 10 * cc.pitch, -22);
         offset.multiplyScalar(cc.zoom * size);
-        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), cc.yaw);
+        offset.applyAxisAngle(
+          new THREE.Vector3(0, 1, 0),
+          onFootNow ? view : cc.yaw,
+        );
         if (speed > 0.8) {
           offset.x += (Math.random() - 0.5) * 0.2;
           offset.y += (Math.random() - 0.5) * 0.2;
         }
-        offset.applyQuaternion(focusObj.quaternion);
+        if (!onFootNow) offset.applyQuaternion(focusObj.quaternion);
         const camTarget = focusObj.position.clone().add(offset);
-        camera.position.lerp(camTarget, 0.08);
+        // A finger on the camera wants an answer now, not in a moment.
+        const held = onFootNow && performance.now() - cc.lastTouch < 300;
+        camera.position.lerp(camTarget, held ? 0.3 : 0.08);
         camera.lookAt(focusObj.position);
       } else {
         // Cutscene camera
@@ -5715,6 +5801,24 @@ export default function GTAEngine3D() {
 
       // Update stats
       if (frame % 10 === 0) {
+        const spot = (o: THREE.Object3D) => ({
+          x: Math.round(o.position.x),
+          z: Math.round(o.position.z),
+          turn: Math.round(o.rotation.y * 10) / 10,
+        });
+        manager.note({
+          money,
+          health,
+          wantedLevel,
+          own: tally,
+          place: interiorRef.current?.isInside()
+            ? null
+            : {
+                osm: osmEnabled,
+                car: spot(activeCar),
+                me: playerState === "walking" ? spot(playerGroup) : null,
+              },
+        });
         setStats((s) => ({
           ...s,
           speed: (speed * 100).toFixed(0),
@@ -5745,10 +5849,62 @@ export default function GTAEngine3D() {
         neuralCityRef.current.update(deltaTime, playerGroup.position);
       }
 
+      fewerPixels();
       renderer.render(scene, camera);
     }
 
+    // Back to where you left off, or, on your first day, off the plane.
+    {
+      const place =
+        before?.place?.osm === osmEnabled
+          ? before.place
+          : !before && airport
+            ? { car: ARRIVALS, me: null }
+            : null;
+      const free = (at: { x: number; z: number }, radius: number) => {
+        const p = new THREE.Vector3(at.x, 0, at.z);
+        return !colliders.some((c) =>
+          circleColliderPenetration(p, radius, c, colliderPush),
+        );
+      };
+      if (place && free(place.car, 3.4)) {
+        activeCar.position.set(place.car.x, 0, place.car.z);
+        activeCar.rotation.y = place.car.turn;
+        const { me } = place;
+        if (me && free(me, 1)) {
+          playerState = "walking";
+          playerGroup.position.set(me.x, 0, me.z);
+          playerGroup.rotation.y = me.turn;
+          playerGroup.visible = true;
+          setOnFoot(true);
+          void radio.setInVehicle(false);
+        }
+        const you = me && playerState === "walking" ? me : place.car;
+        camera.position.set(
+          you.x - Math.sin(you.turn) * 24,
+          12,
+          you.z - Math.cos(you.turn) * 24,
+        );
+      }
+      if (!before && airport) {
+        // Look back at the terminal for a moment.
+        camCtlRef.current.yaw = -0.85;
+        camCtlRef.current.lastTouch = performance.now() + 3000;
+        showNotification(
+          "location",
+          "Albrecht Dürer Airport",
+          `You land with $${money}. Follow the light into town.`,
+          7000,
+        );
+      }
+    }
+
     animate();
+
+    const onHide = () => {
+      if (document.visibilityState === "hidden") manager.flush();
+    };
+    document.addEventListener("visibilitychange", onHide);
 
     // Resize handler
     const handleResize = () => {
@@ -5762,6 +5918,9 @@ export default function GTAEngine3D() {
     return () => {
       stopped = true;
       cancelAnimationFrame(animationFrameId);
+      document.removeEventListener("visibilitychange", onHide);
+      window.clearTimeout(savedTimer);
+      manager.cleanup();
       clockEl.remove();
       cityLinkRef.current = null;
       garden.clear();
@@ -5831,7 +5990,21 @@ export default function GTAEngine3D() {
             {stats.relationship !== 50 && (
               <span>❤️ Maria {stats.relationship}%</span>
             )}
+            {saved && <span title="Progress saved">💾</span>}
           </div>
+          {(own.tokens > 0 || own.stamps > 0 || own.trust !== 0) && (
+            <div className={styles.chip}>
+              <span title="Tokens: words the city has said to you">
+                🪙 {own.tokens}
+              </span>
+              <span title="Bureaucracy: stamps you collected">
+                📎 {own.stamps}
+              </span>
+              <span title="Public: what people think of you">
+                🤝 {own.trust}
+              </span>
+            </div>
+          )}
           {stats.wanted > 0 && (
             <div
               className={styles.chip}

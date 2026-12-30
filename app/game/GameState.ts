@@ -1,4 +1,5 @@
 // GameState. ts - Central state management for the game
+import type { OwnStats, Whereabouts } from "./player";
 
 export interface PlayerProgress {
   userId: string;
@@ -35,6 +36,10 @@ export interface PlayerProgress {
   // World state
   unlockedZones: string[];
   ownedProperties: string[];
+
+  /** Our own numbers, and where you were. Older saves have neither. */
+  own?: OwnStats;
+  place?: Whereabouts;
 
   // Meta
   playTime: number;

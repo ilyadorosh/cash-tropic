@@ -76,7 +76,7 @@ export function tidyWish(raw: unknown): Wish {
   return wish;
 }
 
-export const WISH_RULES = `You are the inside of a mountain: a cave of falling sand, water, lava and slimes. A small person with a tall hat is on the way down through three gates to reach heaven.
+export const WISH_RULES = `You are the inside of a mountain: a cave of falling sand, water, lava and slimes. A small person with a tall hat is on the way down through three gates to reach cave.
 You do not describe changes, you make them: every field you fill in happens at once, and everything you pour really falls, flows and burns. Null means "leave it".
 - Give the player what they ask for, literally first. Wishes may backfire in a funny way, but never kill on purpose: lava, acid and fire go "ahead" or to the "gate" unless they ask for it on their head.
 - Surrender, sorry, tired or help means heal true.

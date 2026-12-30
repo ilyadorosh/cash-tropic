@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { TRAVEL } from "../heaven/found";
+import { TRAVEL } from "../cave/found";
 import GameModeSwitcher, { type GameMode } from "./GameModeSwitcher";
 
 const PlayLoop = dynamic(() => import("./PlayLoop"), {
@@ -39,9 +39,13 @@ const KaivosGame = dynamic(() => import("../kaivos/KaivosGame"), {
   loading: () => <EngineLoading label="Kaivos" />,
 });
 
-const Heaven = dynamic(() => import("../heaven/Heaven"), {
+const Cave = dynamic(() => import("../cave/Cave"), {
   ssr: false,
-  loading: () => <EngineLoading label="Heaven" />,
+  loading: () => <EngineLoading label="Undercity" />,
+});
+const Cosmos = dynamic(() => import("../cosmos/Cosmos"), {
+  ssr: false,
+  loading: () => <EngineLoading label="Slingshot Cosmos" />,
 });
 
 const LogisticsGame = dynamic(() => import("./LogisticsGame"), {
@@ -108,8 +112,10 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
     switch (mode) {
       case "loop":
         return <PlayLoop />;
-      case "heaven":
-        return <Heaven onLeave={() => changeMode("3d")} />;
+      case "cave":
+        return <Cave onLeave={() => changeMode("3d")} />;
+      case "cosmos":
+        return <Cosmos />;
       case "kaivos":
         return <KaivosGame embedded />;
       case "logistics":

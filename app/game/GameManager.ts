@@ -1,5 +1,6 @@
 // GameManager.ts - Handles loading, saving, and game loop integration
 
+import { type OwnStats, saveKey, type Whereabouts } from "./player";
 import { PlayerProgress, WorldState, createDefaultProgress } from "./GameState";
 
 export class GameManager {
@@ -7,6 +8,21 @@ export class GameManager {
   private worldState: WorldState | null = null;
   private saveInterval: ReturnType<typeof setInterval> | null = null;
   private isDirty: boolean = false;
+  /** Set when something is saved here that the cloud doesn't know yet. */
+  private ahead = false;
+  private cloudAt = 0;
+  private closed = false;
+  /** Called when your progress has reached the cloud. */
+  onSaved?: () => void;
+
+  /** What this device remembers, at once and without asking anybody. */
+  static peek(userId: string): PlayerProgress | null {
+    try {
+      return JSON.parse(localStorage.getItem(saveKey(userId)) ?? "null");
+    } catch {
+      return null;
+    }
+  }
 
   // Load game - tries cloud first, falls back to local
   async loadGame(
@@ -14,13 +30,11 @@ export class GameManager {
   ): Promise<{ progress: PlayerProgress; world: WorldState }> {
     console.log("🎮 Loading game for user:", userId);
 
-    // Try cloud first
-    let progress = await this.loadFromCloud(userId);
-
-    // Fall back to localStorage
-    if (!progress) {
-      progress = this.loadFromLocal(userId);
-    }
+    // The newer one of what this device and the cloud remember.
+    const cloud = await this.loadFromCloud(userId);
+    let progress = this.loadFromLocal(userId);
+    if (cloud && (!progress || cloud.lastSaved > progress.lastSaved))
+      progress = cloud;
 
     // Create new if nothing exists
     if (!progress) {
@@ -34,7 +48,7 @@ export class GameManager {
     this.worldState = await this.loadWorld(userId);
 
     // Start auto-save
-    this.startAutoSave(userId);
+    if (!this.closed) this.startAutoSave();
 
     return { progress: this.progress, world: this.worldState };
   }
@@ -59,7 +73,7 @@ export class GameManager {
     if (typeof window === "undefined") return null;
 
     try {
-      const data = localStorage.getItem(`nuernberg_save_${userId}`);
+      const data = localStorage.getItem(saveKey(userId));
       if (data) {
         console.log("💾 Loaded from localStorage");
         return JSON.parse(data);
@@ -102,13 +116,12 @@ export class GameManager {
 
     // Save to localStorage immediately (fast)
     this.saveToLocal();
+    this.isDirty = false;
 
     // Sync to cloud (async)
     const cloudSaved = await this.saveToCloud();
 
-    this.isDirty = false;
-    console.log("💾 Game saved", cloudSaved ? "(+ cloud)" : "(local only)");
-
+    if (cloudSaved) this.onSaved?.();
     return true;
   }
 
@@ -117,7 +130,7 @@ export class GameManager {
 
     try {
       localStorage.setItem(
-        `nuernberg_save_${this.progress.userId}`,
+        saveKey(this.progress.userId),
         JSON.stringify(this.progress),
       );
     } catch (e) {
@@ -127,10 +140,14 @@ export class GameManager {
 
   private async saveToCloud(): Promise<boolean> {
     if (!this.progress) return false;
+    this.cloudAt = Date.now();
+    this.ahead = false;
 
     try {
       const res = await fetch("/api/game/city", {
         method: "POST",
+        // Goes through even when the page is closing.
+        keepalive: true,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userId: this.progress.userId,
@@ -144,13 +161,51 @@ export class GameManager {
     }
   }
 
-  private startAutoSave(userId: string) {
-    // Auto-save every 30 seconds if dirty
+  /** Here every 3 seconds, in the cloud every 30, if something changed. */
+  private startAutoSave() {
     this.saveInterval = setInterval(() => {
-      if (this.isDirty) {
-        this.saveGame();
+      if (this.isDirty && this.progress) {
+        this.progress.lastSaved = new Date().toISOString();
+        this.saveToLocal();
+        this.isDirty = false;
+        this.ahead = true;
       }
-    }, 30000);
+      if (this.ahead && Date.now() - this.cloudAt > 30000) void this.saveGame();
+    }, 3000);
+  }
+
+  /** Takes down how things stand in the city right now. */
+  note(now: {
+    money: number;
+    health: number;
+    wantedLevel: number;
+    own: OwnStats;
+    place: Whereabouts | null;
+  }) {
+    const p = this.progress;
+    if (!p) return;
+    const { place, ...rest } = now;
+    const next = { ...rest, own: { ...now.own }, place: place ?? p.place };
+    const old = {
+      money: p.money,
+      health: p.health,
+      wantedLevel: p.wantedLevel,
+      own: p.own,
+      place: p.place,
+    };
+    if (JSON.stringify(next) === JSON.stringify(old)) return;
+    Object.assign(p, next);
+    this.markDirty();
+  }
+
+  /** A lesson you walked through stays done. */
+  finishLesson(subject: string, id: string, xp: number) {
+    const track =
+      this.progress?.learning[subject as keyof PlayerProgress["learning"]];
+    if (!track || track.lessonsCompleted.includes(id)) return;
+    track.lessonsCompleted.push(id);
+    track.xp += xp;
+    this.markDirty();
   }
 
   // Mark state as changed (needs save)
@@ -284,10 +339,16 @@ export class GameManager {
     return this.progress;
   }
 
+  /** Saves what is new right away, e.g. when you leave the page. */
+  flush() {
+    if (this.isDirty || this.ahead) void this.saveGame();
+  }
+
   cleanup() {
+    this.closed = true;
     if (this.saveInterval) {
       clearInterval(this.saveInterval);
     }
-    this.saveGame(); // Final save
+    this.flush(); // Final save
   }
 }

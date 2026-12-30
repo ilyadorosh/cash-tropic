@@ -4,6 +4,7 @@
 // swapped live without touching game logic.
 
 import * as THREE from "three";
+import { easePixels } from "./ease";
 import { MATERIAL_TIERS, type BlockSpec, type WorldSpec } from "./WorldSeed";
 import { footprintScale, SOLID_MIN_SCALE } from "./Collision4D";
 import { getRingSlice, ringWDistance } from "./Topology4D";
@@ -739,6 +740,8 @@ export function createKaivosView(
   };
   resize();
 
+  const ease = easePixels(renderer);
+
   const dispose = () => {
     scene.traverse((obj) => {
       const m = obj as THREE.Mesh;
@@ -757,7 +760,10 @@ export function createKaivosView(
     addBlock,
     removeBlock,
     sync,
-    render: () => renderer.render(scene, camera),
+    render: () => {
+      ease();
+      renderer.render(scene, camera);
+    },
     resize,
     dispose,
   };

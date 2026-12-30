@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHeaven, H, W } from "../app/heaven/sim";
-import { STUFF, tidyWish } from "../app/heaven/wish";
+import { createCave, H, W } from "../app/cave/sim";
+import { STUFF, tidyWish } from "../app/cave/wish";
 
 const count = (type: Uint8Array, t: number) =>
   type.reduce((n, x) => n + +(x === t), 0);
 
 /** An empty box with a floor, and the hero far away from it. */
 function room() {
-  const h = createHeaven({ calm: true });
+  const h = createCave({ calm: true });
   h.type.fill(0);
   for (let x = 0; x < W; x++)
     for (const y of [0, 200, H - 1]) h.type[y * W + x] = 13;
@@ -22,7 +22,7 @@ function room() {
 
 test("every cave has a gate that can be reached by digging", () => {
   for (let n = 0; n < 5; n++) {
-    const h = createHeaven({ calm: true });
+    const h = createCave({ calm: true });
     assert.ok(h.portal.y > h.hero.y + 300);
     for (let k = 0; k < 9; k++) {
       h.tunnel(110);
@@ -72,4 +72,23 @@ test("only a valid wish leaves the model", () => {
     tidyWish({ say: "x", pour: "constructor", amount: 5, heal: "yes" }),
     { say: "x" },
   );
+});
+
+test("sand falls on every screen shape, also between two cells", () => {
+  const h = room();
+  h.pour(STUFF.sand, 200, 160, 150, 20);
+  const middle = () => {
+    let sum = 0;
+    let n = 0;
+    h.type.forEach((t, i) => {
+      if (t !== STUFF.sand) return;
+      sum += Math.floor(i / W);
+      n++;
+    });
+    return sum / n;
+  };
+  const before = middle();
+  h.start();
+  for (let n = 0; n < 60; n++) h.tick(84.37, 155.389);
+  assert.ok(middle() > before + 20, `${before} to ${middle()}`);
 });

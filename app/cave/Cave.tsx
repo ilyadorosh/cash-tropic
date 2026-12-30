@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { keepPicture } from "@/app/looks/card";
 import Postcard, { type Shot } from "@/app/looks/Postcard";
-import { FOUND } from "./found";
-import { createHeaven, GATES, SPELLS, type State } from "./sim";
+import { FOUND, TRAVEL } from "./found";
+import { createCave, GATES, SPELLS, type State } from "./sim";
 import { createView } from "./view";
 import { STUFF, type Wish } from "./wish";
-import styles from "./heaven.module.scss";
+import styles from "./cave.module.scss";
 
 const ZONES = ["The depths", "The crossing", "Heaven's gate"];
 const IDEAS = ["Make it rain gold", "Flood the cave", "Dig me a way down"];
@@ -32,9 +32,9 @@ const START: Vitals = {
   state: "title",
 };
 
-type Engine = ReturnType<typeof createHeaven>;
+type Engine = ReturnType<typeof createCave>;
 
-export default function Heaven({ onLeave }: { onLeave(): void }) {
+export default function Cave({ onLeave }: { onLeave(): void }) {
   const mount = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine>();
   const field = useRef<HTMLInputElement>(null);
@@ -56,23 +56,23 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
     const box = mount.current!;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     setTouch(matchMedia("(pointer: coarse)").matches);
-    const heaven = createHeaven({ calm });
+    const cave = createCave({ calm });
     let view: ReturnType<typeof createView>;
     try {
-      view = createView(box, heaven);
+      view = createView(box, cave);
     } catch {
       setBroken(true);
       return;
     }
-    engine.current = heaven;
+    engine.current = cave;
     picture.current = () => {
       view.draw(performance.now() / 1000);
       return keepPicture(view.canvas);
     };
     if (process.env.NODE_ENV === "development")
-      (window as unknown as { heaven: Engine }).heaven = heaven;
+      (window as unknown as { cave: Engine }).cave = cave;
 
-    const { input } = heaven;
+    const { input } = cave;
     const keys = new Set<string>();
     const thumb = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
     let aimer = -1;
@@ -90,18 +90,18 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
       input.up = up;
       input.aiming = Boolean(cursor);
       const at = cursor && view.point(cursor.x, cursor.y);
-      if (at) Object.assign(heaven.aim, at);
+      if (at) Object.assign(cave.aim, at);
     };
 
     const down = (e: PointerEvent) => {
-      heaven.initAudio();
+      cave.initAudio();
       (document.activeElement as HTMLElement | null)?.blur?.();
       if (e.pointerType === "mouse") {
         cursor = { x: e.clientX, y: e.clientY };
         if (e.button === 0) input.fire = true;
         return;
       }
-      if (heaven.state !== "play") return;
+      if (cave.state !== "play") return;
       e.preventDefault();
       if (thumb.id < 0 && e.clientX < innerWidth * 0.42) {
         Object.assign(thumb, {
@@ -144,14 +144,14 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
       }
     };
     const choose = (i: number) => {
-      heaven.select(i);
-      setSpell(heaven.spell);
+      cave.select(i);
+      setSpell(cave.spell);
     };
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el?.closest?.("input, textarea, select")) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === "KeyT" && heaven.state === "play") {
+      if (e.code === "KeyT" && cave.state === "play") {
         e.preventDefault();
         setAsking(true);
         field.current?.focus();
@@ -162,8 +162,8 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
       if (/^(Space|Arrow)/.test(e.code)) e.preventDefault();
       keys.add(e.code);
       if (/^Digit[1-5]$/.test(e.code)) choose(Number(e.code.slice(5)) - 1);
-      if (e.code === "KeyQ") choose(heaven.spell - 1);
-      if (e.code === "KeyE") choose(heaven.spell + 1);
+      if (e.code === "KeyQ") choose(cave.spell - 1);
+      if (e.code === "KeyE") choose(cave.spell + 1);
     };
     const keyUp = (e: KeyboardEvent) => keys.delete(e.code);
     const still = () => {
@@ -172,7 +172,7 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      choose(heaven.spell + (e.deltaY > 0 ? 1 : -1));
+      choose(cave.spell + (e.deltaY > 0 ? 1 : -1));
     };
     const noMenu = (e: Event) => e.preventDefault();
 
@@ -207,7 +207,7 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
       read();
       let ticks = 0;
       while (owed >= STEP && ticks < 3) {
-        heaven.tick(view.size.w, view.size.h);
+        cave.tick(view.size.w, view.size.h);
         owed -= STEP;
         ticks++;
       }
@@ -221,15 +221,15 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
 
       view.draw(now / 1000);
 
-      const h = heaven.hero;
+      const h = cave.hero;
       const next: Vitals = {
         hp: Math.max(0, Math.ceil(h.hp)),
         mana: Math.floor(h.mana),
         lev: Math.floor(h.lev / 4) * 4,
         gold: h.gold,
-        depth: heaven.depth,
-        below: Math.max(0, Math.round((heaven.portal.y - h.y - 3) / 5) * 5),
-        state: heaven.state,
+        depth: cave.depth,
+        below: Math.max(0, Math.round((cave.portal.y - h.y - 3) / 5) * 5),
+        state: cave.state,
       };
       const id = Object.values(next).join();
       if (id !== shown) {
@@ -252,16 +252,16 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", still);
       window.removeEventListener("focusin", still);
-      heaven.hush();
+      cave.hush();
       view.dispose();
       engine.current = undefined;
     };
   }, []);
 
   const grant = (wish: Wish) => {
-    const heaven = engine.current;
-    if (!heaven || heaven.state !== "play") return;
-    const { hero, portal, aim } = heaven;
+    const cave = engine.current;
+    if (!cave || cave.state !== "play") return;
+    const { hero, portal, aim } = cave;
     const x = hero.x + 2;
     const y = hero.y + 3;
     const side = aim.x >= x ? 1 : -1;
@@ -270,8 +270,8 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
       hero.mana = 100;
       hero.burn = 0;
     }
-    if (wish.tunnel) heaven.tunnel(110);
-    if (wish.blast) heaven.explode(x + side * 26, y, 13, 50);
+    if (wish.tunnel) cave.tunnel(110);
+    if (wish.blast) cave.explode(x + side * 26, y, 13, 50);
     if (wish.pour) {
       const n = wish.amount ?? 250;
       const wide = 10 + Math.sqrt(n);
@@ -281,7 +281,7 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
           : wish.where === "ahead"
             ? [x + side * (wide + 8), y - 12]
             : [x, y - 26];
-      heaven.pour(STUFF[wish.pour], n, cx, cy, wide);
+      cave.pour(STUFF[wish.pour], n, cx, cy, wide);
     }
   };
 
@@ -295,7 +295,7 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          place: "heaven",
+          place: "cave",
           say,
           sight: {
             health: vitals.hp,
@@ -338,7 +338,7 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
     (document.activeElement as HTMLElement | null)?.blur();
   };
   /** Up into the city, with whatever you carry. */
-  const leave = () => {
+  const leave = (up = false) => {
     if (vitals.gold > 0 && state !== "dead") {
       try {
         const before = Number(localStorage.getItem(FOUND)) || 0;
@@ -347,10 +347,11 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
         // The gold stays in the mountain.
       }
     }
-    onLeave();
+    if (up) window.dispatchEvent(new CustomEvent(TRAVEL, { detail: "cosmos" }));
+    else onLeave();
   };
 
-  const title = state === "dead" ? "Try again" : "Heaven";
+  const title = state === "dead" ? "Try again" : "Undercity";
   const lede =
     state === "dead"
       ? `You fell in ${ZONES[vitals.depth - 1]}, and ${vitals.gold} gold fell with you.`
@@ -398,7 +399,7 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
               Gate {vitals.depth} of {GATES}
               {vitals.below > 5 ? `, ${vitals.below} below` : ", near"}
             </span>
-            <button type="button" className="ui-link" onClick={leave}>
+            <button type="button" className="ui-link" onClick={() => leave()}>
               {vitals.gold > 0 ? "Leave with it" : "Leave"}
             </button>
           </div>
@@ -546,7 +547,20 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
                         ? "Climb down again"
                         : "Once more"}
                   </button>
-                  <button type="button" className="ui-btn" onClick={leave}>
+                  {state === "won" && (
+                    <button
+                      type="button"
+                      className="ui-btn"
+                      onClick={() => leave(true)}
+                    >
+                      Up to heaven
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ui-btn"
+                    onClick={() => leave()}
+                  >
                     {state === "won" ? "Take it to the city" : "To the city"}
                   </button>
                   {state !== "title" && (
@@ -556,7 +570,7 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
                       onClick={() =>
                         state === "won"
                           ? snap(
-                              "Heaven is below",
+                              "Through heaven's gate",
                               `${vitals.gold} gold and me`,
                             )
                           : snap(

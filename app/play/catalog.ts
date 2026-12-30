@@ -50,9 +50,14 @@ export const CATALOG: CatalogSection[] = [
         href: "/game?mode=field",
       },
       {
-        title: "Heaven",
-        note: "Falling sand in 2.5D, and wishes that work.",
-        href: "/game?mode=heaven",
+        title: "Undercity",
+        note: "Dig down through falling sand, and make wishes.",
+        href: "/game?mode=cave",
+      },
+      {
+        title: "Slingshot Cosmos",
+        note: "Be a small planet, throw black holes, become a star.",
+        href: "/game?mode=cosmos",
       },
     ],
   },
@@ -63,6 +68,11 @@ export const CATALOG: CatalogSection[] = [
         title: "Play Loop",
         note: "Black hole, automata, organ, kind notes.",
         href: "/game",
+      },
+      {
+        title: "Black Hole Slingshot",
+        note: "Cast black holes made of your own mass.",
+        href: "/lab/black-hole-slingshot.html",
       },
       {
         title: "Turing Quest 1D",

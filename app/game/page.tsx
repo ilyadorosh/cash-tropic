@@ -38,10 +38,12 @@ function queryValue(value: string | string[] | undefined): string | undefined {
 function getMode(value: string | string[] | undefined): GameMode {
   const mode = queryValue(value);
   if (mode === "0d") return "bloom";
+  if (mode === "heaven") return "cosmos";
   return mode === "loop" ||
     mode === "2d" ||
     mode === "3d" ||
-    mode === "heaven" ||
+    mode === "cave" ||
+    mode === "cosmos" ||
     mode === "kaivos" ||
     mode === "logistics" ||
     mode === "simcity" ||
@@ -56,7 +58,8 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
   const mode = getMode(searchParams?.mode);
   const titles: Partial<Record<GameMode, string>> = {
     loop: loopTitle,
-    heaven: "Heaven, Action in Love",
+    cave: "Undercity, Action in Love",
+    cosmos: "Slingshot Cosmos, Action in Love",
     kaivos: kaivosTitle,
     logistics: logisticsTitle,
     simcity: simCityTitle,
@@ -66,8 +69,9 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
   };
   const descriptions: Partial<Record<GameMode, string>> = {
     loop: loopDescription,
-    heaven:
-      "A cave where every grain falls, flows or burns, and wishes come true.",
+    cave: "A cave where every grain falls, flows or burns, and wishes come true.",
+    cosmos:
+      "You are a small round planet. Fly by throwing mass away, lend it to black holes, and grow into a star.",
     kaivos: kaivosDescription,
     logistics: logisticsDescription,
     simcity: simCityDescription,
