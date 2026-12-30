@@ -151,6 +151,11 @@ export const CATALOG: CatalogSection[] = [
         href: "/foundry",
       },
       {
+        title: "Graph",
+        note: "Drag things in, connect them, take them with you.",
+        href: "/graph",
+      },
+      {
         title: "Needs as Control",
         note: "Human needs seen as control systems.",
         href: "/lab/needs-as-control.html",

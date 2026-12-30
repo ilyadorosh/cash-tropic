@@ -281,6 +281,18 @@ export const MAKERS: Record<string, Maker> = {
     ].forEach(([x, y, z, r]) => k.ball(r, "cream", x, y, z));
     return k.done();
   },
+  // Things on a shelf, and three that found each other.
+  graph: (k) => {
+    k.cyl(3, 3.2, 0.4, "stone", 0, 0, 0, 24);
+    const shelf = k.ring(3, 0.1, "light", 0, 3.4);
+    shelf.rotation.x = 0.35;
+    k.ball(0.9, "coral", 0, 3.4, 0, 2);
+    k.ball(0.55, "amber", -1.7, 4, 0.3, 2);
+    k.ball(0.55, "light", 1.6, 2.6, 0.4, 2);
+    return k.done((t) => {
+      shelf.rotation.z = t * 0.3;
+    });
+  },
   // A row of piles that keeps putting itself in order.
   "sand-sort": (k) => {
     k.box(6.4, 0.5, 2.6, "stone");
