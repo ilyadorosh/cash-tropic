@@ -24,6 +24,9 @@ const simCityDescription =
 const fieldTitle = "Dig Lab — Excavate the free-energy field";
 const fieldDescription =
   "Dig and seed a cellular automata lattice, explore energy and entropy, then send the resulting terrain into the main 3D city as a core sample.";
+const bloomTitle = "0D → 5D — Reverse Battle Royale of Meaning";
+const bloomDescription =
+  "Start as a point, pulse value into existence, and expand reality through line, field, volume, time, and meaning.";
 const loopTitle = "Black Hole Slingshot — Action in Love Play Loop";
 const loopDescription =
   "Start with Black Hole Slingshot, then move through live cellular automata, the love organ, and kind notes from the city.";
@@ -34,6 +37,7 @@ function queryValue(value: string | string[] | undefined): string | undefined {
 
 function getMode(value: string | string[] | undefined): GameMode {
   const mode = queryValue(value);
+  if (mode === "0d") return "bloom";
   return mode === "loop" ||
     mode === "2d" ||
     mode === "3d" ||
@@ -41,7 +45,8 @@ function getMode(value: string | string[] | undefined): GameMode {
     mode === "logistics" ||
     mode === "simcity" ||
     mode === "field" ||
-    mode === "vice"
+    mode === "vice" ||
+    mode === "bloom"
     ? mode
     : "loop";
 }
@@ -55,6 +60,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     simcity: simCityTitle,
     field: fieldTitle,
     vice: viceTitle,
+    bloom: bloomTitle,
   };
   const descriptions: Partial<Record<GameMode, string>> = {
     loop: loopDescription,
@@ -63,6 +69,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     simcity: simCityDescription,
     field: fieldDescription,
     vice: viceDescription,
+    bloom: bloomDescription,
   };
   const title = titles[mode] ?? gameTitle;
   const description = descriptions[mode] ?? gameDescription;

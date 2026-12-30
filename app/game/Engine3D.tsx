@@ -166,8 +166,8 @@ const MODEL_ZONES: ModelZoneDefinition[] = [
   },
   {
     id: "versatile",
-    label: "70B Versatile",
-    model: "llama-3.3-70b-versatile" as ModelType,
+    label: "GPT-OSS 120B",
+    model: "openai/gpt-oss-120b" as ModelType,
     providerName: ServiceProvider.Groq,
     temperature: 0.9,
     position: [18, 0, 185],
@@ -5422,6 +5422,12 @@ export default function GTAEngine3D() {
           gamma: Math.round(gamma * 1000) / 1000,
           relationship: missionSystemRef.current?.getMariaAffection() || 50,
         }));
+        // Bridge live driving stats to the Map of Meaning overlay
+        window.dispatchEvent(
+          new CustomEvent("meaningmap:stats", {
+            detail: { health, wanted: wantedLevel, speed: speed * 100, money },
+          }),
+        );
       }
 
       if (interiorRef.current?.isInside()) {

@@ -190,6 +190,9 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
           <div className={styles.experimentsStrip}>
             <p className={styles.experimentsTitle}>Main game experiments</p>
             <div className={styles.experimentLinks}>
+              <Link href="/play" className={styles.experimentLink}>
+                ✦ See everything
+              </Link>
               <Link href="/game" className={styles.experimentLink}>
                 Open main game (3D)
               </Link>
@@ -204,6 +207,12 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
                 className={styles.experimentLink}
               >
                 Overclocked city
+              </Link>
+              <Link href="/game?mode=vice" className={styles.experimentLink}>
+                Vice Mitte
+              </Link>
+              <Link href="/game?mode=bloom" className={styles.experimentLink}>
+                0D → 5D
               </Link>
               <Link href="/game?mode=2d" className={styles.experimentLink}>
                 2D mode

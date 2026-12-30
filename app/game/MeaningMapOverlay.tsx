@@ -60,7 +60,7 @@ async function fetchZoneLore(
 }
 
 export default function MeaningMapOverlay() {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [lore, setLore] = useState<{ zone: string; text: string } | null>(null);
   const [codeStream, setCodeStream] = useState(false);

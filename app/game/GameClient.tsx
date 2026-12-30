@@ -9,6 +9,15 @@ const PlayLoop = dynamic(() => import("./PlayLoop"), {
   loading: () => <EngineLoading label="Play Loop" />,
 });
 
+const DimensionalBloom = dynamic(() => import("./DimensionalBloomGame"), {
+  ssr: false,
+  loading: () => <EngineLoading label="0D → 5D" />,
+});
+
+const MeaningMapOverlay = dynamic(() => import("./MeaningMapOverlay"), {
+  ssr: false,
+});
+
 const Engine2D = dynamic(() => import("./Engine2D"), {
   ssr: false,
   loading: () => <EngineLoading label="2D Engine" />,
@@ -96,6 +105,8 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
         return <FieldLabGame />;
       case "vice":
         return <ViceCityEngine />;
+      case "bloom":
+        return <DimensionalBloom />;
       case "2d":
         return <Engine2D />;
       default:
@@ -117,6 +128,7 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
       <GameModeSwitcher mode={mode} onChange={changeMode} />
       <div style={{ position: "absolute", inset: 0 }}>{renderMode()}</div>
       {mode === "3d" ? <CoreSamplePanel /> : null}
+      {mode === "3d" ? <MeaningMapOverlay /> : null}
     </main>
   );
 }

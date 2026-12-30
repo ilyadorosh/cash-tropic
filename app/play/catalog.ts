@@ -1,0 +1,130 @@
+export interface CatalogItem {
+  title: string;
+  note: string;
+  href: string;
+}
+
+export interface CatalogSection {
+  title: string;
+  items: CatalogItem[];
+}
+
+/** Everything playable or readable on the site, in one place. */
+export const CATALOG: CatalogSection[] = [
+  {
+    title: "Worlds",
+    items: [
+      {
+        title: "3D City",
+        note: "Drive Nürnberg, open the Map of Meaning with N.",
+        href: "/game?mode=3d",
+      },
+      {
+        title: "Vice Mitte",
+        note: "Neon night driving on real Mitte streets.",
+        href: "/game?mode=vice",
+      },
+      {
+        title: "Kaivos 4D",
+        note: "Slide between slices of a four-dimensional world.",
+        href: "/game?mode=kaivos",
+      },
+      {
+        title: "0D → 5D",
+        note: "Start as a point and expand into meaning.",
+        href: "/game?mode=bloom",
+      },
+      {
+        title: "SimCity Logistics",
+        note: "Zone, connect and watch the traffic.",
+        href: "/game?mode=simcity",
+      },
+      {
+        title: "Overclocked City",
+        note: "Balance throughput against heat.",
+        href: "/game?mode=logistics",
+      },
+      {
+        title: "Dig Lab",
+        note: "Excavate a cellular automaton, take a core sample.",
+        href: "/game?mode=field",
+      },
+      {
+        title: "Heaven",
+        note: "Sand, water and a way up.",
+        href: "/heaven/index.html",
+      },
+    ],
+  },
+  {
+    title: "Quick games",
+    items: [
+      {
+        title: "Play Loop",
+        note: "Black hole, automata, organ, kind notes.",
+        href: "/game",
+      },
+      {
+        title: "Turing Quest 1D",
+        note: "A runaway head on an infinite tape.",
+        href: "/lab/turing-quest-1d.html",
+      },
+      {
+        title: "Turing Quest, reversible",
+        note: "Swipe down to rewind time, bit for bit.",
+        href: "/lab/turing-quest-reversible.html",
+      },
+      { title: "Flow State", note: "Ride the kicked rotor.", href: "/kam" },
+    ],
+  },
+  {
+    title: "Instruments and experiments",
+    items: [
+      {
+        title: "Act in Love v3",
+        note: "The love organ, universe edition.",
+        href: "/lab/act-in-love-v3.html",
+      },
+      {
+        title: "KAM Tori",
+        note: "A Poincaré observatory.",
+        href: "/lab/kam-explorer.html",
+      },
+      {
+        title: "KAM Flow",
+        note: "The original flow sketch.",
+        href: "/kam_flow.html",
+      },
+      {
+        title: "Free Energy Field",
+        note: "Energy and entropy on a lattice.",
+        href: "/free_energy_field.html",
+      },
+      {
+        title: "Cellular automata",
+        note: "Neural automata, trained and live.",
+        href: "/nca",
+      },
+    ],
+  },
+  {
+    title: "Read and learn",
+    items: [
+      {
+        title: "Causal Market Map",
+        note: "How the pieces of a market push each other.",
+        href: "/lab/causal-market-map.html",
+      },
+      {
+        title: "Needs as Control",
+        note: "Human needs seen as control systems.",
+        href: "/lab/needs-as-control.html",
+      },
+      {
+        title: "Courses",
+        note: "Includes the live backprop lab.",
+        href: "/courses",
+      },
+    ],
+  },
+];
