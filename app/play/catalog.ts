@@ -75,6 +75,11 @@ export const CATALOG: CatalogSection[] = [
         href: "/lab/turing-quest-reversible.html",
       },
       { title: "Flow State", note: "Ride the kicked rotor.", href: "/kam" },
+      {
+        title: "Twice Around",
+        note: "Escape a room that winds around itself.",
+        href: "/twice-around",
+      },
     ],
   },
   {

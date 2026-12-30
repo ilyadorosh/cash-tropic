@@ -17,7 +17,7 @@ export const THANKS: { title: string; names: string }[] = [
   {
     title: "Worlds and tools",
     names:
-      "Edwin Abbott for Flatland, OpenStreetMap contributors for the streets of Nürnberg, Kenney for the cars, and the makers of three.js, Phaser, Next.js and NextChat",
+      "Edwin Abbott for Flatland, OpenStreetMap contributors for the streets of Nürnberg, Kenney for the cars, the students who made Narbacular Drop, and the makers of three.js, Phaser, Next.js and NextChat",
   },
   {
     title: "Schools",

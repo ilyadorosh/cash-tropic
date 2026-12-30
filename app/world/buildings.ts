@@ -447,6 +447,25 @@ export const MAKERS: Record<string, Maker> = {
     k.box(1.4, 0.3, 1.5, "coral", 0, 2.8, 0, head);
     return k.done((t) => (head.position.x = Math.sin(t * 0.5) * 3.5));
   },
+  "twice-around": (k) => {
+    k.box(1.1, 5.6, 1.1, "cream").rotation.y = Math.PI / 4;
+    // A stair that needs two turns to come home.
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const step = k.box(
+        1.9,
+        0.24,
+        0.95,
+        i % 12 === 0 ? "light" : i < 12 ? "teal" : "coral",
+        Math.cos(a) * 1.75,
+        0.2 + i * 0.2,
+        Math.sin(a) * 1.75,
+      );
+      step.rotation.y = -a;
+    }
+    const eye = k.ball(0.45, "light", 0, 6.4);
+    return k.done((t) => (eye.position.y = 6.4 + Math.sin(t * 1.4) * 0.2));
+  },
   "needs-as-control": (k) => {
     (["stone", "teal", "blue", "amber"] as const).forEach((c, i) => {
       const w = 5.6 - i * 1.3;

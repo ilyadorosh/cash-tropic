@@ -1,3 +1,4 @@
+import { astar } from "../lib/astar";
 import { PLACES } from "./places";
 
 /**
@@ -100,36 +101,13 @@ export function route(
   goals: Iterable<Hex>,
   cost: (h: Hex) => number = () => 1,
 ): Hex[] | null {
-  const goal = new Set(goals);
-  const targets = Array.from(goal);
-  if (!targets.length) return null;
-  const estimate = (h: Hex) => Math.min(...targets.map((g) => distance(h, g)));
-  const from = new Map<Hex, Hex>();
-  const spent = new Map<Hex, number>([[start, 0]]);
-  const open: [number, Hex][] = [[estimate(start), start]];
-  const closed = new Set<Hex>();
-  while (open.length) {
-    const at = open.pop()![1];
-    if (closed.has(at)) continue;
-    closed.add(at);
-    if (goal.has(at)) {
-      const path = [at];
-      while (path[0] !== start) path.unshift(from.get(path[0])!);
-      return path;
-    }
-    for (const next of neighbors(at)) {
-      if (!roads.has(next) || closed.has(next)) continue;
-      const g = spent.get(at)! + cost(next);
-      if (g >= (spent.get(next) ?? Infinity)) continue;
-      spent.set(next, g);
-      from.set(next, at);
-      const f = g + estimate(next);
-      let i = open.length;
-      while (i > 0 && open[i - 1][0] < f) i--;
-      open.splice(i, 0, [f, next]);
-    }
-  }
-  return null;
+  return astar(
+    start,
+    goals,
+    (h) => neighbors(h).filter((n) => roads.has(n)),
+    distance,
+    cost,
+  );
 }
 
 /** Which places the lighthouse can reach, and the door tile used for each. */

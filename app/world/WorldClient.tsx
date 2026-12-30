@@ -23,7 +23,8 @@ const isNested = () => {
   }
 };
 
-const BEST = "world:best";
+// A record only counts for the places there were at the time.
+const BEST = `world:best:${PLACES.length}`;
 const loadBest = () => {
   try {
     return Number(localStorage.getItem(BEST)) || undefined;
