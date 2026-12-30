@@ -29,12 +29,15 @@ test("the global document can grow and scroll instead of trapping pages", () => 
   assert.doesNotMatch(body, /overflow:\s*hidden/);
 });
 
-test("the chat window keeps centered desktop sizing and full-screen variants", () => {
+test("the chat window is pinned to the screen, centred, with full-screen variants", () => {
   const css = cssFor("app/components/home.module.scss");
   const container = declarations(css, ".container");
   const tight = declarations(css, ".tight-container");
 
-  assert.match(container, /margin:\s*5vh auto/);
+  // Pinned, so a long answer can't push the input off the screen.
+  assert.match(container, /position:\s*fixed/);
+  assert.match(container, /inset:\s*0/);
+  assert.match(container, /margin:\s*auto/);
   assert.match(container, /height:\s*var\(--window-height\)/);
   assert.match(tight, /margin:\s*0 auto/);
   assert.match(tight, /max-width:\s*100vw/);

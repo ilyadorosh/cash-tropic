@@ -424,7 +424,6 @@ export function ChatAction(props: {
 
 function useScrollToBottom(
   scrollRef: RefObject<HTMLDivElement>,
-  detach: boolean = false,
   rest: boolean = false,
 ) {
   // for auto-scroll
@@ -440,12 +439,21 @@ function useScrollToBottom(
     }
   }
 
-  // auto scroll
+  // Follow whatever appears, for as long as you want to. Text, code and
+  // pictures arrive at different moments, so this watches the page itself.
   useEffect(() => {
-    if (autoScroll && !detach && !rest) {
-      scrollDomToBottom();
-    }
-  });
+    const dom = scrollRef.current;
+    if (!dom || !autoScroll || rest) return;
+    const follow = () => dom.scrollTo(0, dom.scrollHeight);
+    follow();
+    const watch = new MutationObserver(follow);
+    watch.observe(dom, { childList: true, subtree: true, characterData: true });
+    dom.addEventListener("load", follow, true);
+    return () => {
+      watch.disconnect();
+      dom.removeEventListener("load", follow, true);
+    };
+  }, [autoScroll, rest, scrollRef]);
 
   return {
     scrollRef,
@@ -819,15 +827,8 @@ function ChatInner() {
   const [isLoading, setIsLoading] = useState(false);
   const { submitKey, shouldSubmit } = useSubmitHandler();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const isScrolledToBottom = scrollRef?.current
-    ? Math.abs(
-        scrollRef.current.scrollHeight -
-          (scrollRef.current.scrollTop + scrollRef.current.clientHeight),
-      ) <= 1
-    : false;
   const { setAutoScroll, scrollDomToBottom } = useScrollToBottom(
     scrollRef,
-    isScrolledToBottom,
     session.messages.length === 0,
   );
   const [hitBottom, setHitBottom] = useState(true);
@@ -1177,6 +1178,7 @@ function ChatInner() {
     return renderMessages.slice(msgRenderIndex, endRenderIndex);
   }, [msgRenderIndex, renderMessages]);
 
+  const lastScroll = useRef({ top: 0, height: 0 });
   const onChatBodyScroll = (e: HTMLElement) => {
     const bottomHeight = e.scrollTop + e.clientHeight;
     const edgeThreshold = e.clientHeight;
@@ -1196,7 +1198,12 @@ function ChatInner() {
     }
 
     setHitBottom(isHitBottom);
-    setAutoScroll(isHitBottom);
+    // Only you can stop it, by scrolling up. A message that grew can't.
+    const last = lastScroll.current;
+    if (e.scrollTop < last.top && e.scrollHeight === last.height)
+      setAutoScroll(false);
+    else if (isHitBottom) setAutoScroll(true);
+    lastScroll.current = { top: e.scrollTop, height: e.scrollHeight };
   };
   function scrollToBottom() {
     setMsgRenderIndex(renderMessages.length - CHAT_PAGE_SIZE);

@@ -13,9 +13,13 @@
   overflow: hidden;
   box-sizing: border-box;
 
+  // Pinned to the screen, so the messages scroll and the input stays put,
+  // however tall the page behind it is.
+  position: fixed;
+  inset: 0;
   width: var(--window-width);
   height: var(--window-height);
-  margin: 5vh auto;
+  margin: auto;
 }
 
 .container {
