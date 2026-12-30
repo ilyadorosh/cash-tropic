@@ -5,6 +5,8 @@ import ChatGptIcon from "@/app/icons/InferiorAI.svg";
 import { getUserCourseData } from "@/app/lib/course-data";
 import { UserCourseData } from "@/app/lib/course-types";
 
+export const metadata = { robots: { index: false, follow: false } };
+
 interface UserWithData {
   username: string;
   courseData: UserCourseData | null;

@@ -1,7 +1,11 @@
 import { QueryResult, sql } from "@vercel/postgres";
 import { Redis } from "@upstash/redis";
+import type { NextRequest } from "next/server";
+import { isAdmin } from "@/app/lib/admin";
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  if (!isAdmin(req))
+    return Response.json({ error: "Admin code needed" }, { status: 401 });
   const redis = Redis.fromEnv();
   try {
     const sourceList = "mylist";

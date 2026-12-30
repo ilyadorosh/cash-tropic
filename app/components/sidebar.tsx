@@ -350,12 +350,8 @@ export function SideBar(props: { className?: string }) {
                 icon={<AddIcon />}
                 text={shouldNarrow ? undefined : Locale.Home.NewChat}
                 onClick={() => {
-                  if (config.dontShowMaskSplashScreen) {
-                    chatStore.newSession();
-                    navigate(Path.Chat);
-                  } else {
-                    navigate(Path.NewChat, { state: { fromHome: true } });
-                  }
+                  chatStore.freshSession();
+                  navigate(Path.Chat);
                 }}
                 shadow
               />

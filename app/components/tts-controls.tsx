@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import styles from "./tts-controls.module.scss";
 
 const TTS_LANG_KEY = "tts_lang";
 const TTS_READ_KEY = "tts_read_selection";
@@ -24,33 +25,22 @@ export const TtsControls: React.FC = () => {
   }, [lang, readSelectionOnly]);
 
   return (
-    <div
-      style={{
-        display: "flex",
-        gap: 12,
-        alignItems: "center",
-        padding: "6px 0",
-      }}
-    >
-      <label style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-        TTS Language:
-        <select
-          value={lang}
-          onChange={(e) => setLang(e.target.value)}
-          aria-label="TTS Language"
-        >
-          <option value="de-DE">Deutsch (de-DE)</option>
-          <option value="en-US">English (en-US)</option>
-        </select>
-      </label>
-
-      <label style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+    <div className={styles.voice}>
+      <select
+        value={lang}
+        onChange={(e) => setLang(e.target.value)}
+        aria-label="Voice language"
+      >
+        <option value="de-DE">🔈 Deutsch</option>
+        <option value="en-US">🔈 English</option>
+      </select>
+      <label>
         <input
           type="checkbox"
           checked={readSelectionOnly}
           onChange={(e) => setReadSelectionOnly(e.target.checked)}
         />
-        Read selection only
+        Read only what I select
       </label>
     </div>
   );

@@ -1,93 +1,102 @@
-import { Redis } from "@upstash/redis";
-import Link from "next/link";
-import React from "react";
-import dynamic from "next/dynamic";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { getUserCourseData } from "@/app/lib/course-data";
+import { Looks } from "@/app/looks/Looks";
+import OwnersShelf from "./OwnersShelf";
+import { weave } from "./pattern";
+import styles from "./user.module.scss";
 
-import styles from "@/app/components/chat.module.scss";
-import { ChatMessage } from "@/app/store";
+type Props = { params: { username: string } };
 
-const D3Chart = dynamic(() => import("./d3component"), {
-  ssr: false,
-});
+const nameOf = ({ params }: Props) => {
+  try {
+    return decodeURIComponent(params.username).slice(0, 60);
+  } catch {
+    return params.username.slice(0, 60);
+  }
+};
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { username: string };
-}): Promise<Metadata> {
-  const { username } = params;
+export function generateMetadata(props: Props): Metadata {
   return {
-    title: `${username}'s conversations`,
-    description: `View AI conversations and shared content from ${username} on CzatBoltzmannPlanck.`,
-    openGraph: {
-      title: `${username} on CzatBoltzmannPlanck`,
-      description: `AI conversations and generated content from ${username}.`,
-      type: "profile",
-    },
-    robots: { index: true, follow: true },
+    title: { absolute: `${nameOf(props)}, Action in Love` },
+    // A person's page is for the people they send it to.
+    robots: { index: false, follow: false },
   };
 }
 
-export default async function UserPage({
-  params,
-}: {
-  params: { username: string };
-}) {
-  const redis = Redis.fromEnv();
-  const pid = await redis.lrange("userList:" + params.username, 0, 30);
-  const userCacheString: string | null = await redis.get(
-    "userCache:" + params.username,
-  );
-
-  const keys = await redis.keys("userCache:" + "*");
-
-  const conversations = pid
-    .map((item) => {
-      try {
-        return typeof item === "string" ? JSON.parse(item) : item;
-      } catch {
-        return null;
-      }
-    })
-    .filter(Boolean);
+/** What anybody may see about somebody: a name, its cloth, what they learned. */
+export default async function UserPage(props: Props) {
+  const name = nameOf(props);
+  const data = await getUserCourseData(name);
+  const { rows, hue } = weave(name);
+  const size = rows.length;
+  const courses = Object.values(data?.courses ?? {});
+  const facts = [
+    { n: data?.totalPoints ?? 0, what: "points" },
+    { n: courses.length, what: courses.length === 1 ? "course" : "courses" },
+    { n: data?.achievements?.length ?? 0, what: "achievements" },
+  ].filter((f) => f.n > 0);
 
   return (
-    <div className={styles.chat}>
-      <div className={styles["chat-body"]}>
-        <h1>{params.username}</h1>
-
-        <nav>
-          {keys.map((key: string, index: number) => {
-            const keyUsername = key.replace("userCache:", "") as string;
-            return (
-              <div key={index}>
-                <Link href={`/user/${keyUsername}`}>{keyUsername}</Link>
-              </div>
-            );
-          })}
-        </nav>
-
-        <hr />
-
-        {userCacheString && (
-          <div className={styles["chat-body-text"]}>{userCacheString}</div>
-        )}
-
-        {conversations.slice(0, 13).map((conversation, index) => (
-          <div className={styles["chat-message-container"]} key={index}>
-            <div className={styles["chat-message-item"]}>
-              {conversation.messages.map((message: ChatMessage, i: number) => (
-                <div className={styles["chat-message-item"]} key={i}>
-                  {message.content && <>{message.content}</>}
-                </div>
+    <div className={`ui ${styles.root}`}>
+      <header className={styles.top}>
+        <Link href="/" className="ui-btn">
+          Island
+        </Link>
+        <Looks />
+      </header>
+      <main className={`ui-win ${styles.card}`}>
+        <svg
+          className={styles.cloth}
+          viewBox={`0 0 ${size} ${size}`}
+          shapeRendering="crispEdges"
+          role="img"
+          aria-label={`The pattern that grows from the name ${name}`}
+          style={{ background: `hsl(${hue} 60% 22%)` }}
+        >
+          {rows.map((row, y) =>
+            row.map(
+              (on, x) =>
+                on === 1 && (
+                  <rect
+                    key={`${x}.${y}`}
+                    x={x}
+                    y={y}
+                    width={1}
+                    height={1}
+                    fill={`hsl(${(hue + 28 + y * 3) % 360} 78% ${58 + y}%)`}
+                  />
+                ),
+            ),
+          )}
+        </svg>
+        <div className={styles.about}>
+          <h1>{name}</h1>
+          {facts.length > 0 && (
+            <ul className={styles.facts}>
+              {facts.map((f) => (
+                <li key={f.what}>
+                  <b>{f.n}</b> {f.what}
+                </li>
               ))}
-            </div>
+            </ul>
+          )}
+          {data?.publicContext && <p>{data.publicContext}</p>}
+          <p className={styles.soft}>
+            This cloth grew from the letters of the name. Another name grows
+            another one.
+          </p>
+          <div className={styles.go}>
+            <Link href="/chat" className="ui-btn ui-go">
+              Open a chat
+            </Link>
+            <Link href="/game?mode=3d" className="ui-btn">
+              Drive through the city
+            </Link>
           </div>
-        ))}
-
-        <D3Chart />
-      </div>
+          <OwnersShelf name={name} />
+        </div>
+      </main>
     </div>
   );
 }

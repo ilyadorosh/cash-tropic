@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { adminFetch, askAdminCode, hasAdminCode } from "@/app/lib/admin-fetch";
 
 export default function MessagesPage() {
   const [messages, setMessages] = useState<string[]>([]);
@@ -7,11 +8,13 @@ export default function MessagesPage() {
 
   // Fetch messages from PostgreSQL
   const fetchMessages = async () => {
+    if (!hasAdminCode() && !askAdminCode()) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/fetch-messages", { method: "GET" });
+      const res = await adminFetch("/api/fetch-messages", { method: "GET" });
       const data = await res.json();
-      setMessages(data.messages);
+      if (!res.ok) throw new Error(data.error);
+      setMessages(data.map((chat: { title?: string }) => chat.title ?? ""));
     } catch (error) {
       console.error("Error fetching messages:", error);
     } finally {
@@ -21,9 +24,10 @@ export default function MessagesPage() {
 
   // Move 9th message in Redis and save to PostgreSQL
   const moveMessage = async () => {
+    if (!hasAdminCode() && !askAdminCode()) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/move-message", { method: "POST" });
+      const res = await adminFetch("/api/move-message", { method: "POST" });
       if (!res.ok) throw new Error("Failed to move message");
       alert("Message moved and saved!");
       fetchMessages(); // Refresh messages

@@ -260,6 +260,14 @@ export const useChatStore = createPersistStore(
         }));
       },
 
+      /** An empty chat: the one you are in if it is still untouched. */
+      freshSession() {
+        const { messages, mask, topic } = get().currentSession();
+        const untouched =
+          !messages.length && !mask.context.length && topic === DEFAULT_TOPIC;
+        if (!untouched) get().newSession();
+      },
+
       nextSession(delta: number) {
         const n = get().sessions.length;
         const limit = (x: number) => (x + n) % n;

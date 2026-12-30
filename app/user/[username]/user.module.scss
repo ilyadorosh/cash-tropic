@@ -1,0 +1,96 @@
+.root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--ui-wall) fixed;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  max-width: 940px;
+  margin: 0 auto;
+  padding: 14px;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  width: min(912px, calc(100% - 28px));
+  margin: clamp(8px, 5vh, 56px) auto 40px;
+  overflow: hidden;
+
+  @media (max-width: 720px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cloth {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.about {
+  padding: clamp(18px, 4vw, 36px);
+
+  h1 {
+    margin: 0 0 16px;
+    font-size: clamp(2.2rem, 8vw, 3.8rem);
+    letter-spacing: -0.03em;
+    line-height: 1;
+    overflow-wrap: anywhere;
+  }
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+
+  b {
+    font-size: 1.5em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.soft {
+  color: var(--ui-soft);
+}
+
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 22px 0;
+}
+
+.shelf {
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-line);
+
+  p {
+    margin: 0 0 8px;
+  }
+
+  summary {
+    padding: 10px 0;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+
+  details p {
+    padding-left: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    &[data-role="user"] {
+      font-weight: 600;
+    }
+  }
+}

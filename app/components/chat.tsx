@@ -111,6 +111,8 @@ const GameChatNav = dynamic(
   { loading: () => null },
 );
 import SwapDemo from "@/app/components/SwapDemo";
+import { ChatStart } from "./chat-start";
+import { BLANK } from "./chat-templates";
 
 // Add these helpers near the top-level (once per file)
 const TTS_LANG_KEY = "tts_lang";
@@ -423,13 +425,14 @@ export function ChatAction(props: {
 function useScrollToBottom(
   scrollRef: RefObject<HTMLDivElement>,
   detach: boolean = false,
+  rest: boolean = false,
 ) {
   // for auto-scroll
 
   const [autoScroll, setAutoScroll] = useState(true);
   function scrollDomToBottom() {
     const dom = scrollRef.current;
-    if (dom) {
+    if (dom && !rest) {
       requestAnimationFrame(() => {
         setAutoScroll(true);
         dom.scrollTo(0, dom.scrollHeight);
@@ -439,7 +442,7 @@ function useScrollToBottom(
 
   // auto scroll
   useEffect(() => {
-    if (autoScroll && !detach) {
+    if (autoScroll && !detach && !rest) {
       scrollDomToBottom();
     }
   });
@@ -825,6 +828,7 @@ function ChatInner() {
   const { setAutoScroll, scrollDomToBottom } = useScrollToBottom(
     scrollRef,
     isScrolledToBottom,
+    session.messages.length === 0,
   );
   const [hitBottom, setHitBottom] = useState(true);
   const isMobileScreen = useMobileScreen();
@@ -868,7 +872,7 @@ function ChatInner() {
   // chat commands shortcuts
   const chatCommands = useChatCommand({
     new: () => chatStore.newSession(),
-    newm: () => navigate(Path.NewChat),
+    newm: () => navigate(Path.Masks),
     prev: () => chatStore.nextSession(-1),
     next: () => chatStore.nextSession(1),
     clear: () =>
@@ -1368,6 +1372,24 @@ function ChatInner() {
     setAttachImages(images);
   }
 
+  // Nothing said yet, and no character that opens with words of its own.
+  const isFresh =
+    session.messages.length === 0 &&
+    session.mask.context.length === 0 &&
+    accessStore.isAuthorized();
+
+  /** Puts a template in the box with its blank selected, ready to replace. */
+  const fillTemplate = (text: string) => {
+    setUserInput(text);
+    requestAnimationFrame(() => {
+      const box = inputRef.current;
+      if (!box) return;
+      const at = text.indexOf(BLANK);
+      box.focus();
+      box.setSelectionRange(at, at + BLANK.length);
+    });
+  };
+
   return (
     <div className={styles.chat} key={session.id}>
       <div className="window-header" data-tauri-drag-region>
@@ -1500,7 +1522,14 @@ function ChatInner() {
           setAutoScroll(false);
         }}
       >
-        {messages.map((message, i) => {
+        {isFresh && (
+          <ChatStart
+            models={headerModels}
+            onTemplate={fillTemplate}
+            onMoreModels={() => setShowHeaderModelSelector(true)}
+          />
+        )}
+        {(isFresh ? [] : messages).map((message, i) => {
           const isUser = message.role === "user";
           const isContext = i < context.length;
           const showActions =

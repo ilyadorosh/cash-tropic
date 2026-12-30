@@ -1,4 +1,6 @@
 import { sql, QueryResult } from "@vercel/postgres";
+import type { NextRequest } from "next/server";
+import { isAdmin } from "@/app/lib/admin";
 import { db } from "@/app/lib/drizzle";
 import { and, asc, desc, eq, gt } from "drizzle-orm";
 import {
@@ -11,7 +13,9 @@ import {
   vote,
 } from "@/app/lib/schema";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!isAdmin(req))
+    return Response.json({ error: "Admin code needed" }, { status: 401 });
   try {
     const id = "9a7de449-a3f2-48d6-83ee-7c340b2afd49";
     const resp = await db
