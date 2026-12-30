@@ -119,12 +119,15 @@ export default function Cave({
       const on = (...codes: string[]) => codes.some((c) => keys.has(c));
       let mx = +on("KeyD", "ArrowRight") - +on("KeyA", "ArrowLeft");
       let up = on("KeyW", "Space", "ArrowUp");
+      let down = on("KeyS", "ArrowDown");
       if (thumb.id >= 0) {
         if (Math.abs(thumb.dx) > 8) mx += thumb.dx / 42;
         up ||= thumb.dy < -22;
+        down ||= thumb.dy > 22;
       }
       input.mx = Math.max(-1, Math.min(1, mx));
       input.up = up;
+      input.down = down;
       input.aiming = Boolean(cursor);
       const at = cursor && view.point(cursor.x, cursor.y);
       if (at) Object.assign(cave.aim, at);
@@ -446,12 +449,13 @@ export default function Cave({
         : "Every grain falls, flows or burns. Three gates lie below you. Dig, blast and wish your way down, and leave while you still have your gold.";
   const help = touch
     ? [
-        ["Left thumb", "walk, push up to float"],
+        ["Left thumb", "walk, push up to float, down to dive"],
         ["Right thumb", "hold to aim and cast"],
       ]
     : [
         ["A D", "walk"],
         ["W or Space", "jump, hold to float"],
+        ["S", "dive in water"],
         ["Mouse", "aim, hold to cast"],
         [`1 to ${tools.length}`, road ? "change tool" : "change spell"],
         ["T", "make a wish"],

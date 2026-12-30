@@ -95,24 +95,50 @@ test("somebody who only walks, floats and digs gets through every town", () => {
     h.input.aiming = h.input.fire = true;
     let ticks = 0;
     let best = 0;
+    let mark = 0;
     let stuck = 0;
     while (h.place === place && h.state === "play" && ticks < 60 * 180) {
       const { hero, portal } = h;
       const dx = portal.x - hero.x - 2;
-      // Down first, sideways near the bottom, and a hop whenever it gets stuck.
+      // Down first, sideways near the bottom. When stuck, first a good push
+      // sideways, then a few hops.
       const near = portal.y - hero.y < 70;
       const side = Math.sign(dx) * (near || stuck > 90 ? 1 : 0.4);
       h.input.mx = Math.abs(dx) < 3 ? 0 : side;
-      h.input.up = stuck > 120 && stuck % 60 < 25;
+      h.input.up = stuck % 480 > 240 && stuck % 60 < 25;
       Object.assign(h.aim, {
         x: hero.x + 2 + (Math.abs(dx) < 3 ? 0 : side * 20),
-        y: hero.y + (hero.y > portal.y - 4 ? 0 : 14),
+        // Wedged under a lip, it digs level and above, like anybody would.
+        y:
+          hero.y +
+          (hero.y > portal.y - 4 ? 0 : stuck > 120 ? (stuck % 90) / 5 - 4 : 14),
       });
       h.tick(160, 100);
-      stuck = hero.y > best + 0.5 ? 0 : stuck + 1;
+      // Sinking slowly is getting somewhere, too.
+      stuck++;
+      if (hero.y > mark + 3) {
+        mark = hero.y;
+        stuck = 0;
+      }
       best = Math.max(best, hero.y);
       ticks++;
     }
     assert.ok(h.place !== place || h.state === "won", `${place.name} ${best}`);
   });
+});
+
+test("in water you sink on your own, and dive when you want to", () => {
+  const fall = (down: boolean) => {
+    const h = arrive(2);
+    for (let i = 0; i < W * H; i++) if (h.type[i]) h.type[i] = 3;
+    Object.assign(h.hero, { x: 158, y: 240, vx: 0, vy: 0 });
+    for (let y = 200; y < 420; y++)
+      for (let x = 100; x < 220; x++) h.type[y * W + x] = 3;
+    h.input.down = down;
+    wait(h, 60);
+    return h.hero.y - 240;
+  };
+  const slow = fall(false);
+  assert.ok(slow > 8, `${slow}`);
+  assert.ok(fall(true) > slow * 2);
 });

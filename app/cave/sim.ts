@@ -197,7 +197,7 @@ export function createCave({
 }: { calm?: boolean; places?: Place[]; from?: number } = {}) {
   const gates = places?.length ?? GATES;
   const tools = places ? GENTLE : SPELLS;
-  const input = { mx: 0, up: false, fire: false, aiming: false };
+  const input = { mx: 0, up: false, down: false, fire: false, aiming: false };
   const view = { w: 200, h: 120 };
   const type = new Uint8Array(N),
     life = new Uint8Array(N),
@@ -1640,6 +1640,7 @@ export function createCave({
       h.vy *= 0.9;
       h.vx *= 0.94;
       if (input.up) h.vy -= 0.12;
+      else if (input.down) h.vy += 0.16;
     }
     if (h.vy > 3.2) h.vy = 3.2;
     moveBody(h);
