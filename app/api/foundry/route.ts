@@ -1,7 +1,7 @@
 import { sql } from "@vercel/postgres";
 import { Redis } from "@upstash/redis";
 import { NextRequest, NextResponse } from "next/server";
-import { unfit } from "@/app/foundry/concepts";
+import { masked, unfit } from "@/app/foundry/concepts";
 import { FADE_DAYS } from "@/app/foundry/stores";
 import { isAdmin } from "@/app/lib/admin";
 import { carve, firstBreak, readStones } from "@/app/lib/stone";
@@ -43,10 +43,13 @@ async function state() {
   const isKept = new Set(kept);
   const isCarved = new Set(stones.map((s) => s.id));
   const todos = (rows as unknown as Row[]).filter((r) => !isCarved.has(r.id));
+  // Anyone can read this, so a key typed in by mistake is not passed on.
+  const safe = <T extends Row>(list: T[]) =>
+    list.map((r) => ({ ...r, title: masked(r.title) }));
   return {
-    waiting: todos.filter((r) => !r.completed && !isKept.has(r.id)),
-    kept: todos.filter((r) => isKept.has(r.id)),
-    fading,
+    waiting: safe(todos.filter((r) => !r.completed && !isKept.has(r.id))),
+    kept: safe(todos.filter((r) => isKept.has(r.id))),
+    fading: safe(fading),
     stones,
     broken: firstBreak(stones),
   };

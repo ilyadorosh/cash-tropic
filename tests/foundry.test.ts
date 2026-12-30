@@ -12,7 +12,7 @@ import {
   parse,
   starter,
 } from "../app/foundry/belts";
-import { BIT, joules, read, unfit } from "../app/foundry/concepts";
+import { BIT, joules, masked, read, unfit } from "../app/foundry/concepts";
 import { cost } from "../app/foundry/stores";
 import { SETUP, START, fingerprint, firstBreak } from "../app/lib/stone";
 
@@ -33,6 +33,8 @@ test("secrets and contact details are not fit for stone", () => {
   // Made up, in the shape of real ones.
   const key = "abc-" + "xY7".repeat(12);
   assert.ok(unfit(key));
+  assert.ok(masked(key).length < 16 && unfit(masked(key)));
+  assert.equal(masked("Fix the car"), "Fix the car");
   assert.ok(unfit("sk-" + "a1B2".repeat(6)));
   assert.ok(unfit("write to someone@example.com"));
   assert.ok(unfit("call +49 170 0000000"));

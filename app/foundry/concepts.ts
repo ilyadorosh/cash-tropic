@@ -156,17 +156,26 @@ export const joules = (e: number) => {
 };
 export const formula = (f: string) => f.replace(/\d/g, (d) => "₀₁₂₃₄₅₆₇₈₉"[+d]);
 
+const SECRET = "it looks like a secret key";
+const HIDDEN = "… (hidden)";
+/** The text as anyone may see it: only the start of a secret is shown. */
+export const masked = (text: string) =>
+  unfit(text) === SECRET && !text.endsWith(HIDDEN)
+    ? text.slice(0, 4) + HIDDEN
+    : text;
+
 /**
  * Why a text must not be kept forever, if there is a reason. A leaked key can
  * be replaced and an address can be deleted, but not from something permanent.
  */
 export function unfit(text: string): string | null {
+  if (text.endsWith(HIDDEN)) return SECRET;
   if (
     /-----BEGIN|\b(sk|gsk|ghp|gho|pk|rk|xox[a-z]|tml|hf|AKIA)[-_]?[A-Za-z0-9_-]{16,}/.test(
       text,
     )
   )
-    return "it looks like a secret key";
+    return SECRET;
   for (const word of text.replace(/\S*:\/\/\S+/g, " ").split(/\s+/))
     if (
       word.length >= 24 &&
@@ -174,7 +183,7 @@ export function unfit(text: string): string | null {
       /\d/.test(word) &&
       /[a-z]/i.test(word)
     )
-      return "it looks like a secret key";
+      return SECRET;
   if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(text))
     return "it contains an email address";
   if (/(\+|00)\d[\d\s()/-]{8,}/.test(text)) return "it contains a phone number";

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch, askAdminCode, hasAdminCode } from "@/app/lib/admin-fetch";
 import type { Stone } from "@/app/lib/stone";
 import { type Layout, Run, type Tool, pack, parse, starter } from "./belts";
-import { formula, joules, read, unfit } from "./concepts";
+import { formula, joules, masked, read, unfit } from "./concepts";
 import Floor, { KINDS } from "./Floor";
 import styles from "./foundry.module.scss";
 import { SPAN, STORES, type Store, cost, price } from "./stores";
@@ -51,12 +51,10 @@ const EMPTY: State = {
 const ORDER: Store[] = ["fade", "keep", "carve"];
 const KEY = "foundry:belts";
 
-/** Never shows a secret in full, even though someone typed it in here. */
-const shown = (title: string) => {
-  if (unfit(title) === "it looks like a secret key")
-    return `${title.slice(0, 4)}… (hidden)`;
-  return title.replace(/^https?:\/\/(www\.)?/, "").slice(0, 160);
-};
+const shown = (title: string) =>
+  masked(title)
+    .replace(/^https?:\/\/(www\.)?/, "")
+    .slice(0, 160);
 const days = (until: number) =>
   Math.max(1, Math.ceil((until - Date.now()) / 86_400_000));
 
