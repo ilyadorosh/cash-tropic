@@ -22,16 +22,18 @@ export const E = 0,
   POWDER = 11,
   GOLD = 12,
   BED = 13,
-  OBS = 14;
+  OBS = 14,
+  LEAF = 15;
 // kind: 0 empty, 1 static, 2 powder, 3 liquid, 4 gas, 5 fire
 export const KIND = new Uint8Array([
-  0, 1, 2, 3, 3, 5, 3, 3, 1, 4, 4, 2, 2, 1, 1,
+  0, 1, 2, 3, 3, 5, 3, 3, 1, 4, 4, 2, 2, 1, 1, 1,
 ]);
 const DENS = new Float32Array([
-  0, 99, 8, 3, 2, 0.2, 6, 3.5, 99, 0.5, 0.5, 8, 9, 99, 99,
+  0, 99, 8, 3, 2, 0.2, 6, 3.5, 99, 0.5, 0.5, 8, 9, 99, 99, 99,
 ]);
-const FLAM = new Float32Array(15);
+const FLAM = new Float32Array(16);
 FLAM[WOOD] = 0.025;
+FLAM[LEAF] = 0.06;
 FLAM[OIL] = 0.3;
 FLAM[POWDER] = 0.6;
 export const BASE: number[][] = [
@@ -50,10 +52,11 @@ export const BASE: number[][] = [
   [255, 196, 52, 46],
   [34, 30, 42, 8],
   [44, 30, 64, 10],
+  [92, 148, 66, 26],
 ];
-export const LR = new Float32Array(15),
-  LG = new Float32Array(15),
-  LB = new Float32Array(15);
+export const LR = new Float32Array(16),
+  LG = new Float32Array(16),
+  LB = new Float32Array(16);
 LR[FIRE] = 0.28;
 LG[FIRE] = 0.15;
 LB[FIRE] = 0.05;
@@ -69,7 +72,7 @@ LB[GOLD] = 0.006;
 
 export const GATES = 3;
 export type State = "title" | "play" | "dead" | "won";
-export type Spell = "spark" | "bomb" | "dig" | "water" | "fire";
+export type Spell = "spark" | "bomb" | "dig" | "water" | "fire" | "grow";
 export interface Body {
   x: number;
   y: number;
@@ -140,8 +143,60 @@ export const SPELLS: {
   { id: "water", name: "Water", cost: 1, cd: 1, col: "#5fa4ff", icon: "💧" },
   { id: "fire", name: "Fire", cost: 1.6, cd: 2, col: "#ff9a2e", icon: "🔥" },
 ];
+/** What you carry where nothing should blow up. */
+export const GENTLE: typeof SPELLS = [
+  SPELLS[2],
+  SPELLS[3],
+  { id: "grow", name: "Grow", cost: 24, cd: 26, col: "#a6e06a", icon: "🌱" },
+];
 
-export function createCave({ calm = false } = {}) {
+/** Shovel and brush for a place that somebody made on purpose. */
+export interface Kit {
+  fill(x0: number, y0: number, x1: number, y1: number, t: number): void;
+  oval(cx: number, cy: number, rx: number, ry: number, t: number): void;
+  /** A way through the points, 2r wide. */
+  way(points: [number, number][], r: number, t: number): void;
+  /** Smooth noise, 0 to 1. */
+  noise(x: number, y: number): number;
+  /** Turns cells of one kind into another where `where` says so. */
+  swap(
+    from: number,
+    to: number,
+    where: (x: number, y: number) => boolean,
+  ): void;
+  /** Something that never runs dry, and somewhere it runs off to. */
+  spring(x: number, y: number, t: number): void;
+  drain(x0: number, y0: number, x1: number, y1: number): void;
+}
+/** One stop on a road that somebody made, instead of a random cave. */
+export interface Place {
+  id: string;
+  name: string;
+  /** Its name at home. */
+  local: string;
+  /** What you hear when you arrive. */
+  hello: string;
+  keepsake: { icon: string; name: string; story: string };
+  /** The surface: the first solid cell, for each column. */
+  edge(x: number): number;
+  start: [number, number];
+  gate: [number, number];
+  keep: [number, number];
+  /** Where you stand when the road is over. */
+  end?: [number, number];
+  /** Colours for materials that look different here. */
+  tones: Partial<Record<number, [number, number, number]>>;
+  wall: number;
+  dig(k: Kit): void;
+}
+
+export function createCave({
+  calm = false,
+  places,
+  from = 1,
+}: { calm?: boolean; places?: Place[]; from?: number } = {}) {
+  const gates = places?.length ?? GATES;
+  const tools = places ? GENTLE : SPELLS;
   const input = { mx: 0, up: false, fire: false, aiming: false };
   const view = { w: 200, h: 120 };
   const type = new Uint8Array(N),
@@ -554,9 +609,13 @@ export function createCave({ calm = false } = {}) {
     acidImmune: false,
   };
   let state: State = "title",
-    depth = 1,
+    depth = Math.max(1, Math.min(gates, from)),
     hurtFx = 0;
   const portal = { x: 0, y: 0 };
+  const keep = { x: 0, y: 0, taken: true };
+  let sprouts: { x: number; y: number; n: number }[] = [];
+  let springs: { x: number; y: number; t: number }[] = [];
+  let drains: [number, number, number, number][] = [];
   const cam = { x: 0, y: 0 };
   const aim = { x: 0, y: 0 };
 
@@ -801,7 +860,7 @@ export function createCave({ calm = false } = {}) {
     if (projs.length < 260) projs.push({ x, y, vx, vy, g, k, l, dead: false });
   }
   function cast() {
-    const sp = SPELLS[cur];
+    const sp = tools[cur];
     if (hero.cd > 0 || hero.mana < sp.cost) return;
     const ox = hero.x + 2,
       oy = hero.y + 2.5;
@@ -827,6 +886,10 @@ export function createCave({ calm = false } = {}) {
       case "dig":
         proj(tx, ty, dx * 2.4, dy * 2.4, 0, "dig", 34);
         blip(520, 0.04, 0.02, "sawtooth");
+        break;
+      case "grow":
+        proj(tx, ty, dx * 2.4, dy * 2.4, 0.04, "grow", 70);
+        blip(420, 0.12, 0.03, "triangle");
         break;
       case "water":
         {
@@ -916,10 +979,68 @@ export function createCave({ calm = false } = {}) {
       case "water":
         spawnAt(Math.floor(x), Math.floor(y), WATER);
         break;
+      case "grow":
+        {
+          // It comes out of the ground, also when you aim at your own feet.
+          const sx = Math.floor(x);
+          let sy = Math.floor(y);
+          for (let k = 0; k < 8 && solidT(type[sy * W + sx]); k++) sy--;
+          sprouts.push({ x: sx, y: sy, n: 0 });
+        }
+        break;
       case "fire":
         igniteArea(Math.floor(x), Math.floor(y), 2);
         break;
     }
+  }
+  /** A young tree goes up, and takes you along if you stand on it. */
+  function growAll() {
+    if (frameN % 2) return;
+    sprouts = sprouts.filter((s) => {
+      const y = s.y - s.n,
+        i = y * W + s.x,
+        h = hero;
+      const under =
+        s.x >= Math.floor(h.x) &&
+        s.x < h.x + h.w &&
+        y >= Math.floor(h.y) &&
+        y < h.y + h.h;
+      const open = y > 2 && (type[i] === E || KIND[type[i]] >= 3);
+      if (open && under && !collides(h.x, h.y - 1, h.w, h.h)) {
+        h.y -= 1;
+        h.vy = Math.min(0, h.vy);
+      }
+      if (open && s.n < 20) {
+        if (y < Math.floor(h.y) || y >= h.y + h.h || !under) put(i, WOOD);
+        s.n++;
+        return true;
+      }
+      // A flat crown, so it carries you.
+      for (let dy = 0; dy <= 2; dy++)
+        for (let dx = -5 + dy * 2; dx <= 5 - dy * 2; dx++) {
+          const x = s.x + dx,
+            cy = y + 1 + dy;
+          if (x < 1 || x > W - 2 || cy < 1 || cy > s.y) continue;
+          const inside =
+            x >= Math.floor(h.x) &&
+            x < h.x + h.w &&
+            cy >= Math.floor(h.y) &&
+            cy < h.y + h.h;
+          if (!inside && type[cy * W + x] === E) put(cy * W + x, LEAF);
+        }
+      return false;
+    });
+  }
+  /** Springs run and drains swallow, as far as you can see. */
+  function flow(x0: number, x1: number, y0: number, y1: number) {
+    for (const s of springs)
+      if (s.x > x0 && s.x < x1 && s.y > y0 && s.y < y1)
+        for (let dx = -1; dx <= 1; dx++)
+          if (type[s.y * W + s.x + dx] === E) put(s.y * W + s.x + dx, s.t);
+    for (const [ax, ay, bx, by] of drains)
+      for (let y = Math.max(ay, y0); y <= Math.min(by, y1); y++)
+        for (let x = Math.max(ax, x0); x <= Math.min(bx, x1); x++)
+          if (KIND[type[y * W + x]] === 3) type[y * W + x] = E;
   }
   function bodyAt(x: number, y: number) {
     for (const e of enemies)
@@ -1173,12 +1294,80 @@ export function createCave({ calm = false } = {}) {
         type[y * W + x] = mat;
       }
   }
+  /** A place somebody made: earth up to its edge, and what they dug there. */
+  function settle(p: Place) {
+    const inside = (x: number, y: number) =>
+      x > 0 && x < W - 1 && y > 0 && y < H - 1;
+    for (let x = 0; x < W; x++)
+      for (let y = Math.max(0, Math.round(p.edge(x))); y < H; y++)
+        type[y * W + x] = ROCK;
+    const oval = (
+      cx: number,
+      cy: number,
+      rx: number,
+      ry: number,
+      t: number,
+    ) => {
+      for (let y = Math.floor(cy - ry); y <= cy + ry; y++)
+        for (let x = Math.floor(cx - rx); x <= cx + rx; x++)
+          if (inside(x, y) && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1)
+            type[y * W + x] = t;
+    };
+    p.dig({
+      fill(x0, y0, x1, y1, t) {
+        for (let y = Math.round(y0); y <= y1; y++)
+          for (let x = Math.round(x0); x <= x1; x++)
+            if (inside(x, y)) type[y * W + x] = t;
+      },
+      oval,
+      way(points, r, t) {
+        for (let k = 1; k < points.length; k++) {
+          const [ax, ay] = points[k - 1],
+            [bx, by] = points[k];
+          const n = Math.ceil(Math.hypot(bx - ax, by - ay));
+          for (let s = 0; s <= n; s++)
+            oval(ax + ((bx - ax) * s) / n, ay + ((by - ay) * s) / n, r, r, t);
+        }
+      },
+      noise: vn,
+      swap(from, to, where) {
+        for (let y = 1; y < H - 1; y++)
+          for (let x = 1; x < W - 1; x++)
+            if (type[y * W + x] === from && where(x, y)) type[y * W + x] = to;
+      },
+      spring: (x, y, t) => springs.push({ x, y, t }),
+      drain: (...box) => drains.push(box),
+    });
+    for (let x = 0; x < W; x++) type[x] = type[(H - 1) * W + x] = BED;
+    for (let y = 0; y < H; y++) type[y * W] = type[y * W + W - 1] = BED;
+    [portal.x, portal.y] = p.gate;
+    oval(portal.x, portal.y, 13, 11, E);
+    [keep.x, keep.y] = p.keep;
+    keep.taken = false;
+    oval(keep.x, keep.y, 6, 5, E);
+    for (let k = 0; k < 40; k++) step(1, W - 2, 1, H - 2);
+    [hero.x, hero.y] = p.start;
+  }
   function generate(d: number) {
     seed = (Math.random() * 1e9) | 0;
     type.fill(E);
     life.fill(0);
     stamp.fill(0);
     for (let i = 0; i < N; i++) shade[i] = (Math.random() * 256) | 0;
+    sprouts = [];
+    springs = [];
+    drains = [];
+    if (places) {
+      settle(places[d - 1]);
+      hero.vx = hero.vy = hero.burn = 0;
+      hero.dead = false;
+      projs = [];
+      parts = [];
+      flashes = [];
+      enemies = [];
+      Object.assign(cam, camTarget());
+      return;
+    }
     // coarse cave CA: B5678/S45678 on a quarter-res grid
     const CW = Math.ceil(W / 4) + 1,
       CH = Math.ceil(H / 4) + 1;
@@ -1390,8 +1579,14 @@ export function createCave({ calm = false } = {}) {
     boom(8);
   }
   function nextDepth() {
-    if (depth === GATES) {
+    if (depth === gates) {
       state = "won";
+      const end = places?.[depth - 1].end;
+      if (end) {
+        [hero.x, hero.y] = end;
+        hero.vx = hero.vy = 0;
+        Object.assign(cam, camTarget());
+      }
       blip(880, 0.5, 0.08, "triangle");
       return;
     }
@@ -1477,8 +1672,17 @@ export function createCave({ calm = false } = {}) {
       y0 = Math.max(1, cy - 60),
       y1 = Math.min(H - 2, cy + VH + 60);
     step(x0, x1, y0, y1);
+    flow(x0, x1, y0, y1);
+    growAll();
     if (state === "play") {
       updateHero();
+      if (
+        !keep.taken &&
+        Math.hypot(hero.x + 2 - keep.x, hero.y + 3 - keep.y) < 8
+      ) {
+        keep.taken = true;
+        blip(990, 0.4, 0.06, "triangle");
+      }
       if (state === "play" && input.fire) cast();
       const dx = hero.x + 2 - portal.x,
         dy = hero.y + 3 - portal.y;
@@ -1557,8 +1761,11 @@ export function createCave({ calm = false } = {}) {
         spark(x, y, (rnd() - 0.5) * 2, -rnd(), 30, 200, 170, 255, 0.04);
     }
   }
-  generate(1);
+  generate(depth);
   return {
+    gates,
+    tools,
+    keep,
     type,
     life,
     shade,
@@ -1578,10 +1785,13 @@ export function createCave({ calm = false } = {}) {
     },
     initAudio,
     select(i: number) {
-      cur = (i + SPELLS.length) % SPELLS.length;
+      cur = (i + tools.length) % tools.length;
     },
     get spell() {
       return cur;
+    },
+    get place() {
+      return places?.[depth - 1];
     },
     get state() {
       return state;

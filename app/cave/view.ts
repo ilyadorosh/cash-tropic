@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { BASE, type Cave, H, LB, LG, LR, SPELLS, W } from "./sim";
+import { type Skyline } from "./skyline";
 import { DEEP, type Frame, FRONT, Sheets, skin } from "./skin";
 
 /** Cells across the shorter side of the screen. */
@@ -13,7 +14,7 @@ const MOST = 1200;
 const ROWS = 288;
 /** What stops the light. */
 const DIM = new Uint8Array(16);
-for (const t of [1, 2, 6, 8, 11, 12, 13, 14]) DIM[t] = 1;
+for (const t of [1, 2, 6, 8, 11, 12, 13, 14, 15]) DIM[t] = 1;
 /** Cells per step of the light that falls from your wand. */
 const R = 4;
 const RW = W / R;
@@ -34,8 +35,8 @@ const SHAPE = /* glsl */ `
 
 const COMMON = /* glsl */ `
   precision highp float;
-  uniform sampler2D uCells, uLight, uReach;
-  uniform vec3 uTones[15];
+  uniform sampler2D uCells, uLight, uReach, uEdge;
+  uniform vec3 uTones[16];
   uniform vec3 uHero, uWall;
   uniform float uTime, uGlow, uTop;
   varying vec3 vAt;
@@ -51,6 +52,11 @@ const COMMON = /* glsl */ `
   }
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   vec3 glow(vec2 g) { return texture2D(uLight, g / SIZE).rgb; }
+  /** How much daylight falls here: all above the surface, none far below. */
+  float day(vec2 g) {
+    float edge = texture2D(uEdge, vec2(g.x / SIZE.x, 0.5)).r;
+    return 1.0 - smoothstep(edge - 2.0, edge + 26.0, g.y);
+  }
   float reach(vec2 g) { return texture2D(uReach, g / SIZE).r * uGlow; }
 `;
 
@@ -61,6 +67,7 @@ const WALLS = /* glsl */ `
     float z = vAt.z, own = 0.0, face, back = z / ${DEEP.toFixed(1)};
     bool front = vLook < 0.5, wall = front && z > 0.5;
     vec3 col;
+    if (wall && at.y < texture2D(uEdge, vec2(at.x / SIZE.x, 0.5)).r) discard;
     if (wall) {
       vec2 b = floor(at / 2.0);
       col = uWall * 0.94 * (0.55 + 0.35 * hash(b) + 0.2 * hash(floor(at / vec2(11.0, 5.0) + hash(floor(at.yy / 5.0)))));
@@ -80,7 +87,7 @@ const WALLS = /* glsl */ `
       if (front) {
         // A thin bright lip where a face ends in the open.
         vec2 f = fract(at);
-        if (t < 12.5) {
+        if (t < 12.5 || t > 14.5) {
           col *= 0.93 + 0.12 * it.b * step(f.y, 0.5) + 0.07 * step(0.12, min(f.x, f.y));
           col += it.b * step(f.y, 0.55) * 0.12;
         }
@@ -89,6 +96,7 @@ const WALLS = /* glsl */ `
     }
     float sky = 0.33 + max(0.0, 0.32 - at.y * 0.006) + (n.y < -0.5 ? 0.14 : 0.0);
     vec3 lit = vec3(sky) + glow(at) * (wall ? 0.75 : 1.0) + vec3(1.0, 0.94, 0.86) * reach(at + n * 2.0) * face * 1.7;
+    lit += vec3(1.0, 0.96, 0.88) * day(at) * (n.y < -0.5 ? 0.62 : 0.42);
     lit *= wall ? 0.8 : 1.0 - 0.4 * back;
     gl_FragColor = vec4(col * max(lit, vec3(own)), 1.0);
   }`;
@@ -100,7 +108,7 @@ const FLUIDS = /* glsl */ `
     vec3 it = cell(c);
     float t = it.r, s = it.g, a;
     bool top = lid || (it.b > 0.5 && fract(at.y) < 0.4);
-    vec3 col, lit = min(vec3(1.2), 0.3 + glow(at) + uGlow * 0.9 * exp(-distance(at, uHero.xy) / 34.0));
+    vec3 col, lit = min(vec3(1.2), 0.3 + 0.5 * day(at) + glow(at) + uGlow * 0.9 * exp(-distance(at, uHero.xy) / 34.0));
     if (t < 3.5) { col = vec3(0.16, 0.45, 0.92) + (top ? 0.4 : 0.0) + 0.06 * sin(uTime * 2.0 + at.x * 0.5 + s * 5.0); a = top ? 0.85 : 0.72; }
     else if (t < 4.5) { col = vec3(0.27, 0.18, 0.12) + (top ? 0.18 : 0.0); a = 0.96; }
     else if (t < 5.5) {
@@ -160,13 +168,26 @@ function makeHero() {
   return { root, body, feet, wand, tip };
 }
 
-export function createView(mount: HTMLElement, cave: Cave) {
+/** The world behind a place, for games that have one. */
+export interface Paint {
+  skyline(id: string): Skyline;
+  keepsake(id: string): THREE.Group;
+}
+
+const free = (root: THREE.Object3D) =>
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    for (const mat of [m.material].flat()) mat?.dispose();
+  });
+
+export function createView(mount: HTMLElement, cave: Cave, paint?: Paint) {
   const renderer = new THREE.WebGLRenderer({
     powerPreference: "high-performance",
   });
   mount.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(34, 1, 10, 900);
+  const camera = new THREE.PerspectiveCamera(34, 1, 10, 1100);
 
   // Material, grain and life of every cell, and a small blurred map of light.
   const cells = new Uint8Array(W * ROWS * 2);
@@ -187,7 +208,19 @@ export function createView(mount: HTMLElement, cave: Cave) {
   const reachMap = new THREE.DataTexture(reach, RW, RH, THREE.RedFormat);
   reachMap.minFilter = reachMap.magFilter = THREE.LinearFilter;
 
+  // Where the ground begins, column by column. Far above: no sky at all.
+  const edge = new Float32Array(W).fill(-1e4);
+  const edgeMap = new THREE.DataTexture(
+    edge,
+    W,
+    1,
+    THREE.RedFormat,
+    THREE.FloatType,
+  );
+  edgeMap.needsUpdate = true;
+
   const uniforms = {
+    uEdge: { value: edgeMap },
     uCells: { value: cellMap },
     uLight: { value: lightMap },
     uTones: {
@@ -260,6 +293,38 @@ export function createView(mount: HTMLElement, cave: Cave) {
     return m;
   });
   scene.add(gate);
+
+  // The place you are in, with everything that stands on it.
+  const wallTone = new THREE.Color();
+  let here = 0;
+  let sky = -Infinity;
+  let land: Skyline | undefined;
+  let gift: THREE.Group | undefined;
+  const arrive = () => {
+    here = cave.depth;
+    const place = cave.place;
+    wallTone.set(place?.wall ?? WALL[here - 1]).convertLinearToSRGB();
+    if (!place || !paint) return;
+    for (const old of [land?.group, gift]) {
+      if (!old) continue;
+      scene.remove(old);
+      free(old);
+    }
+    land = paint.skyline(place.id);
+    gift = paint.keepsake(place.id);
+    gift.position.set(cave.keep.x, -cave.keep.y, -DEEP * 0.45);
+    scene.add(land.group, gift);
+    sky = Infinity;
+    for (let x = 0; x < W; x++) {
+      edge[x] = place.edge(x);
+      sky = Math.min(sky, edge[x]);
+    }
+    edgeMap.needsUpdate = true;
+    BASE.forEach((base, t) => {
+      const [r, g, b] = place.tones[t] ?? base;
+      uniforms.uTones.value[t].set(r, g, b).divideScalar(255);
+    });
+  };
 
   const blob = new THREE.SphereGeometry(2.3, 16, 12);
   const eye = new THREE.SphereGeometry(0.62, 10, 8);
@@ -386,6 +451,7 @@ export function createView(mount: HTMLElement, cave: Cave) {
         if (LR[t]) lamp(x, y, LR[t], LG[t], LB[t]);
       }
     lamp(cave.portal.x, cave.portal.y, 3, 1.8, 4.6);
+    if (!cave.keep.taken) lamp(cave.keep.x, cave.keep.y, 3.4, 2.6, 1.2);
     for (const p of cave.shots) {
       if (p.k === "spark") lamp(p.x, p.y, 1.6, 1.3, 0.7);
       else if (p.k === "fire") lamp(p.x, p.y, 0.5, 0.25, 0.05);
@@ -425,6 +491,7 @@ export function createView(mount: HTMLElement, cave: Cave) {
   const draw = (seconds: number) => {
     const { type, shade, life, cam, frame } = cave;
     const h = cave.hero;
+    if (here !== cave.depth) arrive();
     gather();
 
     const shake = cave.shake > 0.3 ? cave.shake * 0.5 : 0;
@@ -462,6 +529,7 @@ export function createView(mount: HTMLElement, cave: Cave) {
       solid.sheets,
       wet.sheets,
       airy.sheets,
+      sky,
     );
     solid.sheets.add(
       view.x0 - 9,
@@ -476,8 +544,13 @@ export function createView(mount: HTMLElement, cave: Cave) {
     wet.send();
     airy.send();
 
-    const wall = tint.set(WALL[cave.depth - 1]).convertLinearToSRGB();
-    uniforms.uWall.value.set(wall.r, wall.g, wall.b);
+    uniforms.uWall.value.set(wallTone.r, wallTone.g, wallTone.b);
+    land?.move?.(seconds);
+    if (gift) {
+      gift.visible = !cave.keep.taken;
+      gift.rotation.y = Math.sin(seconds * 0.9) * 0.8;
+      gift.position.y = -cave.keep.y + Math.sin(seconds * 2) * 0.5;
+    }
     uniforms.uTime.value = seconds % 1000;
     uniforms.uGlow.value = h.dead ? 0.25 : 1;
 
@@ -502,7 +575,7 @@ export function createView(mount: HTMLElement, cave: Cave) {
       cave.aim.x - cx,
     );
     (hero.tip.material as THREE.MeshBasicMaterial).color.set(
-      SPELLS[cave.spell].col,
+      cave.tools[cave.spell].col,
     );
     hero.tip.rotation.y = seconds * 3;
 
@@ -537,7 +610,7 @@ export function createView(mount: HTMLElement, cave: Cave) {
           ? (p.l >> 2) & 1
             ? 0xff5030
             : 0x35313f
-          : SPELLS.find((s) => s.id === p.k)!.col,
+          : (cave.tools.find((s) => s.id === p.k) ?? SPELLS[0]).col,
       );
       bit(
         p.x,
@@ -594,11 +667,8 @@ export function createView(mount: HTMLElement, cave: Cave) {
       resize();
     },
     dispose() {
-      scene.traverse((o) => {
-        const m = o as THREE.Mesh;
-        m.geometry?.dispose();
-        for (const mat of [m.material].flat()) mat?.dispose();
-      });
+      free(scene);
+      edgeMap.dispose();
       cellMap.dispose();
       lightMap.dispose();
       reachMap.dispose();

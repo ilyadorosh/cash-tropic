@@ -134,6 +134,10 @@
     padding: 11px 16px;
     text-wrap: balance;
 
+    b {
+      display: block;
+    }
+
     button {
       display: block;
       pointer-events: auto;
@@ -142,7 +146,8 @@
 }
 
 // Nothing may cover the hero, so a phone answers from below.
-[data-touch="true"] .voice {
+[data-touch="true"] .voice,
+[data-road="true"] .voice {
   top: auto;
   bottom: calc(86px + env(safe-area-inset-bottom));
 }
@@ -269,6 +274,19 @@
   p {
     margin: 12px 0 16px;
     text-wrap: pretty;
+  }
+
+  .kept {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 18px;
+    padding: 0;
+    list-style: none;
+
+    span {
+      display: inline-block;
+      width: 30px;
+    }
   }
 
   dl {

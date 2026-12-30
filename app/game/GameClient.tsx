@@ -43,6 +43,10 @@ const Cave = dynamic(() => import("../cave/Cave"), {
   ssr: false,
   loading: () => <EngineLoading label="Undercity" />,
 });
+const Ukraine = dynamic(() => import("../cave/Ukraine"), {
+  ssr: false,
+  loading: () => <EngineLoading label="Under Ukraine" />,
+});
 const Cosmos = dynamic(() => import("../cosmos/Cosmos"), {
   ssr: false,
   loading: () => <EngineLoading label="Slingshot Cosmos" />,
@@ -114,6 +118,8 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
         return <PlayLoop />;
       case "cave":
         return <Cave onLeave={() => changeMode("3d")} />;
+      case "ukraine":
+        return <Ukraine onLeave={() => changeMode("3d")} />;
       case "cosmos":
         return <Cosmos />;
       case "kaivos":

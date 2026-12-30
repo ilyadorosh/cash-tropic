@@ -237,6 +237,20 @@ export const MAKERS: Record<string, Maker> = {
     const wheel = k.ring(0.75, 0.12, "light", 0, 5.4);
     return k.done((t) => (wheel.rotation.z = t));
   },
+  // White walls and a lit dome over a dark way down.
+  "under-ukraine": (k) => {
+    k.box(5, 0.5, 5, "stone");
+    k.box(3.2, 3, 3.2, "cream", 0, 0.5);
+    k.box(1.1, 1.8, 0.2, "ink", 0, 0.5, 1.65);
+    k.cyl(0.8, 0.8, 1.1, "cream", 0, 3.5);
+    k.ball(1.15, "light", 0, 5.2, 0, 2);
+    k.cyl(0.02, 0.6, 1.3, "light", 0, 6);
+    for (const x of [-1.2, 1.2]) {
+      k.cyl(0.4, 0.4, 0.8, "cream", x, 3.5);
+      k.ball(0.55, "teal", x, 4.6, 0, 2);
+    }
+    return k.done();
+  },
   "black-hole-slingshot": (k) => {
     k.cyl(0.4, 0.7, 2.4, "stone");
     for (const s of [-1, 1]) {

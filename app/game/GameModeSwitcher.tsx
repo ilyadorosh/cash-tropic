@@ -10,6 +10,7 @@ export type GameMode =
   | "3d"
   | "cave"
   | "cosmos"
+  | "ukraine"
   | "kaivos"
   | "logistics"
   | "simcity"
@@ -25,6 +26,11 @@ interface GameModeSwitcherProps {
 const modes: Array<{ id: GameMode; label: string; what: string }> = [
   { id: "3d", label: "3D City", what: "Drive, and talk to the city" },
   { id: "cave", label: "Undercity", what: "Dig down through falling sand" },
+  {
+    id: "ukraine",
+    label: "Under Ukraine",
+    what: "Five towns, from below",
+  },
   {
     id: "cosmos",
     label: "Slingshot Cosmos",

@@ -44,6 +44,7 @@ function getMode(value: string | string[] | undefined): GameMode {
     mode === "3d" ||
     mode === "cave" ||
     mode === "cosmos" ||
+    mode === "ukraine" ||
     mode === "kaivos" ||
     mode === "logistics" ||
     mode === "simcity" ||
@@ -60,6 +61,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     loop: loopTitle,
     cave: "Undercity, Action in Love",
     cosmos: "Slingshot Cosmos, Action in Love",
+    ukraine: "Under Ukraine, Action in Love",
     kaivos: kaivosTitle,
     logistics: logisticsTitle,
     simcity: simCityTitle,
@@ -70,6 +72,8 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
   const descriptions: Partial<Record<GameMode, string>> = {
     loop: loopDescription,
     cave: "A cave where every grain falls, flows or burns, and wishes come true.",
+    ukraine:
+      "Truskavets, Lviv, Rivne, Kyiv and Odesa: dig through five towns, one summer around 2011, down to the sea.",
     cosmos:
       "You are a small round planet. Fly by throwing mass away, lend it to black holes, and grow into a star.",
     kaivos: kaivosDescription,

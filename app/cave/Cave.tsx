@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { keepPicture } from "@/app/looks/card";
 import Postcard, { type Shot } from "@/app/looks/Postcard";
 import { FOUND, TRAVEL } from "./found";
-import { createCave, GATES, SPELLS, type State } from "./sim";
-import { createView } from "./view";
+import { createCave, type Place, SPELLS, type State } from "./sim";
+import { createView, type Paint } from "./view";
 import { STUFF, type Wish } from "./wish";
 import styles from "./cave.module.scss";
 
@@ -34,7 +34,41 @@ const START: Vitals = {
 
 type Engine = ReturnType<typeof createCave>;
 
-export default function Cave({ onLeave }: { onLeave(): void }) {
+/** What you carry home from a road, and how far you got. */
+export interface Trip {
+  at: number;
+  kept: string[];
+}
+/** A road through real places, instead of a random mountain. */
+export interface Road {
+  title: string;
+  lede: string;
+  end: string;
+  key: string;
+  ideas: string[];
+  places: Place[];
+  paint: Paint;
+}
+
+const packed = (key: string): Trip => {
+  try {
+    const t = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (t && Number.isInteger(t.at) && Array.isArray(t.kept)) return t;
+  } catch {
+    // An unreadable bag is an empty bag.
+  }
+  return { at: 1, kept: [] };
+};
+
+export default function Cave({
+  onLeave,
+  road,
+}: {
+  onLeave(): void;
+  road?: Road;
+}) {
+  const [trip, setTrip] = useState<Trip>({ at: 1, kept: [] });
+  const [news, setNews] = useState<{ title: string; text: string }>();
   const mount = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine>();
   const field = useRef<HTMLInputElement>(null);
@@ -56,10 +90,13 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
     const box = mount.current!;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     setTouch(matchMedia("(pointer: coarse)").matches);
-    const cave = createCave({ calm });
+    const bag = road ? packed(road.key) : { at: 1, kept: [] };
+    if (road && bag.at > road.places.length) bag.at = 1;
+    setTrip(bag);
+    const cave = createCave({ calm, places: road?.places, from: bag.at });
     let view: ReturnType<typeof createView>;
     try {
-      view = createView(box, cave);
+      view = createView(box, cave, road?.paint);
     } catch {
       setBroken(true);
       return;
@@ -199,6 +236,32 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
     let owed = 0;
     let slow = 0;
     let shown = "";
+    let place = 0;
+    let taken = false;
+    /** Remembers the road at every gate and every keepsake. */
+    const travel = () => {
+      const now = cave.place;
+      if (!road || !now || cave.state === "title") return;
+      const won = cave.state === "won";
+      const next = won ? road.places.length + 1 : cave.depth;
+      const found = cave.keep.taken;
+      if (next === place && found === taken) return;
+      const { icon, name, story } = now.keepsake;
+      if (found && !taken && next === place)
+        setNews({ title: `${icon} You found ${name}`, text: story });
+      else if (!won)
+        setNews({ title: `${now.name}, ${now.local}`, text: now.hello });
+      place = next;
+      taken = found;
+      bag.at = next;
+      if (found && !bag.kept.includes(now.id)) bag.kept.push(now.id);
+      setTrip({ ...bag, kept: [...bag.kept] });
+      try {
+        localStorage.setItem(road.key, JSON.stringify(bag));
+      } catch {
+        // Then it is a trip without souvenirs.
+      }
+    };
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const took = now - last;
@@ -220,6 +283,7 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
       }
 
       view.draw(now / 1000);
+      travel();
 
       const h = cave.hero;
       const next: Vitals = {
@@ -256,7 +320,7 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
       view.dispose();
       engine.current = undefined;
     };
-  }, []);
+  }, [road]);
 
   const grant = (wish: Wish) => {
     const cave = engine.current;
@@ -265,6 +329,12 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
     const x = hero.x + 2;
     const y = hero.y + 3;
     const side = aim.x >= x ? 1 : -1;
+    // Nothing burns or blows up in a real town.
+    if (road) {
+      wish.blast = false;
+      if (wish.pour && !["water", "sand", "gold", "steam"].includes(wish.pour))
+        wish.pour = undefined;
+    }
     if (wish.heal) {
       hero.hp = hero.max;
       hero.mana = 100;
@@ -298,9 +368,11 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
           place: "cave",
           say,
           sight: {
-            health: vitals.hp,
+            ...(here
+              ? { under: `${here.name}, Ukraine, about 2011` }
+              : { health: vitals.hp }),
             gold: vitals.gold,
-            gate: `${vitals.depth} of ${GATES}`,
+            gate: `${vitals.depth} of ${gates}`,
             cellsToGate: vitals.below,
           },
         }),
@@ -327,7 +399,18 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
     return () => window.clearTimeout(id);
   }, [answer]);
 
+  useEffect(() => {
+    if (!news) return;
+    const id = window.setTimeout(() => setNews(undefined), 13000);
+    return () => window.clearTimeout(id);
+  }, [news]);
+
   const { state } = vitals;
+  const tools = engine.current?.tools ?? SPELLS;
+  const gates = road?.places.length ?? 3;
+  const here = road?.places[vitals.depth - 1];
+  const kept = road?.places.filter((p) => trip.kept.includes(p.id)) ?? [];
+  const goesOn = Boolean(road && state === "title" && here && trip.at > 1);
   const snap = (top: string, bottom: string) => {
     if (picture.current) setShot({ picture: picture.current(), top, bottom });
   };
@@ -351,9 +434,12 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
     else onLeave();
   };
 
-  const title = state === "dead" ? "Try again" : "Undercity";
-  const lede =
-    state === "dead"
+  const title = state === "dead" ? "Try again" : (road?.title ?? "Undercity");
+  const lede = road
+    ? state === "won"
+      ? road.end
+      : road.lede
+    : state === "dead"
       ? `You fell in ${ZONES[vitals.depth - 1]}, and ${vitals.gold} gold fell with you.`
       : state === "won"
         ? `Three gates, ${vitals.gold} gold, and you. The city will change it into money.`
@@ -367,12 +453,17 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
         ["A D", "walk"],
         ["W or Space", "jump, hold to float"],
         ["Mouse", "aim, hold to cast"],
-        ["1 to 5", "change spell"],
+        [`1 to ${tools.length}`, road ? "change tool" : "change spell"],
         ["T", "make a wish"],
       ];
 
   return (
-    <div className={`ui ${styles.root}`} data-state={state} data-touch={touch}>
+    <div
+      className={`ui ${styles.root}`}
+      data-state={state}
+      data-touch={touch}
+      data-road={Boolean(road)}
+    >
       <div ref={mount} className={styles.cave} />
       {state === "play" && (
         <>
@@ -383,20 +474,25 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
                 ["💧", "Mana", vitals.mana],
                 ["🪶", "Float", vitals.lev],
               ] as const
-            ).map(([icon, name, value]) => (
-              <div key={name} data-kind={name}>
-                <dt aria-label={name}>{icon}</dt>
-                <dd>
-                  <i style={{ transform: `scaleX(${value / 100})` }} />
-                  <span>{value}</span>
-                </dd>
-              </div>
-            ))}
+            )
+              // Nothing on a road can hurt you, so there is nothing to count.
+              .filter(([, name]) => !road || name !== "Health")
+              .map(([icon, name, value]) => (
+                <div key={name} data-kind={name}>
+                  <dt aria-label={name}>{icon}</dt>
+                  <dd>
+                    <i style={{ transform: `scaleX(${value / 100})` }} />
+                    <span>{value}</span>
+                  </dd>
+                </div>
+              ))}
           </dl>
           <div className={styles.stats}>
             <b>{vitals.gold} gold</b>
             <span>
-              Gate {vitals.depth} of {GATES}
+              {here
+                ? `${here.name}, ${vitals.depth} of ${gates}`
+                : `Gate ${vitals.depth} of ${gates}`}
               {vitals.below > 5 ? `, ${vitals.below} below` : ", near"}
             </span>
             <button type="button" className="ui-link" onClick={() => leave()}>
@@ -405,6 +501,12 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
           </div>
 
           <div role="status" className={styles.voice}>
+            {news && !answer && (
+              <p>
+                <b>{news.title}</b>
+                {news.text}
+              </p>
+            )}
             {answer && (
               <p>
                 {answer}
@@ -422,8 +524,12 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
           </div>
 
           <div className={styles.foot} data-asking={asking}>
-            <div className={styles.spells} role="group" aria-label="Spells">
-              {SPELLS.map((s, i) => (
+            <div
+              className={styles.spells}
+              role="group"
+              aria-label={road ? "Tools" : "Spells"}
+            >
+              {tools.map((s, i) => (
                 <button
                   key={s.id}
                   type="button"
@@ -486,7 +592,7 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
                   </button>
                 </div>
                 <p>
-                  {IDEAS.map((idea) => (
+                  {(road?.ideas ?? IDEAS).map((idea) => (
                     <button
                       key={idea}
                       type="button"
@@ -525,6 +631,16 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
             ) : (
               <>
                 <p>{lede}</p>
+                {kept.length > 0 && (
+                  <ul className={styles.kept}>
+                    {kept.map(({ id, name, keepsake }) => (
+                      <li key={id}>
+                        <span aria-hidden="true">{keepsake.icon}</span>
+                        {keepsake.name}, {name}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {state === "title" && (
                   <dl>
                     {help.map(([k, v]) => (
@@ -541,13 +657,32 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
                     className="ui-btn ui-go"
                     onClick={begin}
                   >
-                    {state === "title"
-                      ? "Climb down"
-                      : state === "dead"
-                        ? "Climb down again"
-                        : "Once more"}
+                    {goesOn
+                      ? `Go on in ${here?.name}`
+                      : road
+                        ? state === "won"
+                          ? "Once more"
+                          : "Set off"
+                        : state === "title"
+                          ? "Climb down"
+                          : state === "dead"
+                            ? "Climb down again"
+                            : "Once more"}
                   </button>
-                  {state === "won" && (
+                  {!road && state === "title" && (
+                    <button
+                      type="button"
+                      className="ui-btn"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent(TRAVEL, { detail: "ukraine" }),
+                        )
+                      }
+                    >
+                      🇺🇦 Ukraine
+                    </button>
+                  )}
+                  {!road && state === "won" && (
                     <button
                       type="button"
                       className="ui-btn"
@@ -570,8 +705,12 @@ export default function Cave({ onLeave }: { onLeave(): void }) {
                       onClick={() =>
                         state === "won"
                           ? snap(
-                              "Through heaven's gate",
-                              `${vitals.gold} gold and me`,
+                              road
+                                ? "From the mountains to the sea"
+                                : "Through heaven's gate",
+                              road
+                                ? kept.map((p) => p.keepsake.icon).join(" ")
+                                : `${vitals.gold} gold and me`,
                             )
                           : snap(
                               "Almost heaven",

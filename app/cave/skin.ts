@@ -47,7 +47,7 @@ export class Sheets {
 }
 
 const ROCKY = new Uint8Array(16);
-for (const t of [1, 2, 6, 8, 11, 12, 13, 14]) ROCKY[t] = 1;
+for (const t of [1, 2, 6, 8, 11, 12, 13, 14, 15]) ROCKY[t] = 1;
 const WET = new Uint8Array(16);
 for (const t of [3, 4, 7]) WET[t] = 1;
 const AIRY = new Uint8Array(16);
@@ -72,11 +72,17 @@ export function skin(
   solid: Sheets,
   wet: Sheets,
   airy: Sheets,
+  /** Above this row the world has no walls, only sky. */
+  sky = -Infinity,
 ) {
   solid.count = wet.count = airy.count = 0;
   const wide = x1 - x0;
   const rocky = (x: number, y: number) =>
-    x < 0 || y < 0 || x >= W || y >= H ? 1 : ROCKY[type[y * W + x]];
+    y < sky && (x <= 0 || y <= 0 || x >= W - 1)
+      ? 0
+      : x < 0 || y < 0 || x >= W || y >= H
+        ? 1
+        : ROCKY[type[y * W + x]];
 
   // Last row's front faces, by where they start: which one, and its end.
   let above = new Int32Array(wide + 1).fill(-1);

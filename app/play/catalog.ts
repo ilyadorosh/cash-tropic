@@ -55,6 +55,11 @@ export const CATALOG: CatalogSection[] = [
         href: "/game?mode=cave",
       },
       {
+        title: "Under Ukraine",
+        note: "Five towns seen from below, from the mountains to the sea.",
+        href: "/game?mode=ukraine",
+      },
+      {
         title: "Slingshot Cosmos",
         note: "Be a small planet, throw black holes, become a star.",
         href: "/game?mode=cosmos",
