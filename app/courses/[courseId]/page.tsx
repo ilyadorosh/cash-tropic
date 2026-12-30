@@ -4,6 +4,7 @@ import { GameContent, TextContent, QuizContent } from "@/app/lib/course-types";
 import styles from "@/app/components/chat.module.scss";
 import ChatGptIcon from "@/app/icons/InferiorAI.svg";
 import CourseProgressBar from "../CourseProgressBar";
+import NeuralNetworkLab from "../neural-network-lab";
 
 // Lesson Type Icons
 const lessonTypeIcons: Record<string, string> = {
@@ -17,7 +18,7 @@ const lessonTypeIcons: Record<string, string> = {
 
 const lessonTypeLabels: Record<string, string> = {
   video: "Video",
-  text: "Lektion",
+  text: "Lesson",
   quiz: "Quiz",
   challenge: "Challenge",
   playground: "Playground",
@@ -69,7 +70,7 @@ function QuizLessonContent({
   return (
     <div>
       <p style={{ marginBottom: "24px", opacity: 0.7 }}>
-        Teste dein Wissen mit {content.questions.length} Fragen:
+        Test your intuition with {content.questions.length} questions:
       </p>
       {content.questions.map((q, idx) => (
         <div
@@ -110,7 +111,7 @@ function QuizLessonContent({
           </div>
           <details style={{ marginTop: "16px" }}>
             <summary style={{ cursor: "pointer", color: "var(--primary)" }}>
-              💡 Lösung anzeigen
+              💡 show the answer
             </summary>
             <div
               style={{
@@ -122,7 +123,7 @@ function QuizLessonContent({
               }}
             >
               <p style={{ margin: "0 0 8px", fontWeight: "600" }}>
-                ✅ Richtige Antwort: {q.options[q.correct]}
+                ✅ Correct answer: {q.options[q.correct]}
               </p>
               <p style={{ margin: 0, opacity: 0.8 }}>{q.explanation}</p>
             </div>
@@ -183,10 +184,10 @@ export default async function CourseDetailPage({
           className={styles["chat-body"]}
           style={{ padding: "40px", textAlign: "center" }}
         >
-          <h1>Kurs nicht gefunden</h1>
-          <p>Der angeforderte Kurs existiert nicht.</p>
+          <h1>Course not found</h1>
+          <p>The requested course does not exist.</p>
           <Link href="/courses" style={{ color: "var(--primary)" }}>
-            ← Zurück zum Kurskatalog
+            ← Back to the course library
           </Link>
         </div>
       </div>
@@ -218,7 +219,7 @@ export default async function CourseDetailPage({
               marginBottom: "16px",
             }}
           >
-            ← Zurück zum Kurskatalog
+            ← Back to the course library
           </Link>
 
           <div
@@ -251,13 +252,15 @@ export default async function CourseDetailPage({
                 }}
               >
                 <span>👤 {course.author}</span>
-                <span>⏱️ {course.estimatedHours} Stunden</span>
-                <span>📖 {course.modules.length} Module</span>
-                <span>📝 {totalLessons} Lektionen</span>
+                <span>⏱️ {course.estimatedHours} hours</span>
+                <span>📖 {course.modules.length} modules</span>
+                <span>📝 {totalLessons} lessons</span>
               </div>
             </div>
           </div>
         </div>
+
+        {course.id === "ai-llm-workshop" && <NeuralNetworkLab />}
 
         <CourseProgressBar courseId={course.id} totalLessons={totalLessons} />
 
@@ -283,7 +286,7 @@ export default async function CourseDetailPage({
                 }}
               >
                 <h2 style={{ margin: 0, fontSize: "1.2rem" }}>
-                  Modul {moduleIdx + 1}: {module.title}
+                  Module {moduleIdx + 1}: {module.title}
                 </h2>
                 <p
                   style={{
@@ -376,9 +379,8 @@ export default async function CourseDetailPage({
                         lesson.type === "playground") && (
                         <div>
                           <p style={{ fontStyle: "italic", opacity: 0.7 }}>
-                            🎯 Interaktive {lessonTypeLabels[lesson.type]} -
-                            Öffne den Kurs im Lernmodus für volle
-                            Funktionalität.
+                            🎯 Interactive {lessonTypeLabels[lesson.type]} — use
+                            the live lab above to complete the experiment.
                           </p>
                           <pre
                             style={{
@@ -418,7 +420,7 @@ export default async function CourseDetailPage({
               textDecoration: "none",
             }}
           >
-            ← Alle Kurse
+            ← All courses
           </Link>
           <Link
             href="/leaderboard"
