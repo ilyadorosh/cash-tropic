@@ -2,6 +2,7 @@
 
 import { FOUND, TRAVEL } from "../cave/found";
 import { AIRPORT, AIRPORT_ROADS, ARRIVALS, createAirport } from "./airport";
+import { drive, glance, type Motion } from "./drive";
 import { easePixels } from "./ease";
 import { NO_STATS, type OwnStats, playerId, stepAlong, turnTo } from "./player";
 import React, { useEffect, useRef, useState, useCallback } from "react";
@@ -325,6 +326,8 @@ async function callLLM(
     return "...";
   }
 }
+
+const UPWARDS = new THREE.Vector3(0, 1, 0);
 
 export default function GTAEngine3D() {
   const [osmEnabled, setOsmEnabled] = useState(false);
@@ -1004,7 +1007,7 @@ export default function GTAEngine3D() {
     const keys = keysRef.current;
     let playerState: "driving" | "walking" = "driving";
     let speed = 0;
-    let steering = 0;
+    const motion: Motion = { speed: 0, slip: 0, turn: 0 };
     let lastVehicleExit = 0;
     // On foot the camera has its own heading, and you walk where it looks.
     let view = 0;
@@ -4983,53 +4986,52 @@ export default function GTAEngine3D() {
                 joy.y,
             ),
           );
-          speed += 0.03 * thr;
-          speed *= 0.98;
-
-          if (Math.abs(speed) > 0.1) {
-            let turn = 0.0025;
-            if (keys["shift"]) turn = 0.004;
-            const str = Math.max(
-              -1,
-              Math.min(
-                1,
-                (keys["a"] || keys["arrowleft"] ? 1 : 0) -
-                  (keys["d"] || keys["arrowright"] ? 1 : 0) -
-                  joy.x,
-              ),
-            );
-            steering += turn * str;
-          }
-
-          steering *= 0.92;
-          activeCar.rotation.y += steering * speed * 2.5;
-
-          const velocity = new THREE.Vector3(0, 0, speed).applyQuaternion(
-            activeCar.quaternion,
+          const str = Math.max(
+            -1,
+            Math.min(
+              1,
+              (keys["a"] || keys["arrowleft"] ? 1 : 0) -
+                (keys["d"] || keys["arrowright"] ? 1 : 0) -
+                joy.x,
+            ),
           );
-          const nextPos = activeCar.position.clone().add(velocity);
+          // The rest of the city counts speed per sixtieth of a second.
+          const dt = Math.min(deltaTime, 0.05);
+          motion.speed = speed * 60;
+          activeCar.rotation.y += drive(
+            motion,
+            { gas: thr, steer: str, drift: keys["shift"] || keys[" "] },
+            dt,
+          );
+          const nextPos = new THREE.Vector3(motion.slip, 0, motion.speed)
+            .multiplyScalar(dt)
+            .applyAxisAngle(UPWARDS, activeCar.rotation.y)
+            .add(activeCar.position);
 
-          let collide = false;
           for (const b of colliders) {
-            if (circleColliderPenetration(nextPos, 3, b, colliderPush)) {
-              collide = true;
-              const impactSpeed = Math.abs(speed);
-              speed *= -0.4;
+            if (!circleColliderPenetration(nextPos, 3, b, colliderPush))
+              continue;
+            // Out of the wall, and on along it.
+            nextPos.add(colliderPush);
+            const away = Math.hypot(colliderPush.x, colliderPush.z);
+            if (away < 1e-6) continue;
+            const hit = glance(
+              motion,
+              activeCar.rotation.y,
+              colliderPush.x / away,
+              colliderPush.z / away,
+            );
+            if (hit > 14 && now - lastCarImpact > 220) {
+              lastCarImpact = now;
+              bumps++;
               health -= 1;
-              if (now - lastCarImpact > 220) {
-                lastCarImpact = now;
-                bumps++;
-                applyVehicleDamage(
-                  activeCar,
-                  Math.min(0.35, impactSpeed * 0.5),
-                );
-                spawnImpactSparks(nextPos.x, 1.3, nextPos.z, 7, 0xffaa33);
-              }
-              break;
+              applyVehicleDamage(activeCar, Math.min(0.35, hit / 120));
+              spawnImpactSparks(nextPos.x, 1.3, nextPos.z, 7, 0xffaa33);
             }
           }
+          speed = motion.speed / 60;
 
-          if (!collide) {
+          {
             const trafficVehicles = trafficRef.current?.getVehicles() ?? [];
             for (const vehicle of trafficVehicles) {
               const dx = nextPos.x - vehicle.mesh.position.x;
@@ -5047,15 +5049,17 @@ export default function GTAEngine3D() {
                   );
                 }
                 pushDir.normalize();
-                activeCar.position.add(
-                  pushDir.clone().multiplyScalar(hitRadius * 0.45),
+                // Out of each other, and no further.
+                nextPos.addScaledVector(
+                  pushDir,
+                  Math.max(0, hitRadius - Math.hypot(dx, dz)),
                 );
                 vehicle.mesh.position.add(pushDir.clone().multiplyScalar(-1.2));
                 const impactSpeed = Math.abs(speed);
-                speed *= worldSettings.softTraffic ? -0.18 : -0.35;
+                glance(motion, activeCar.rotation.y, pushDir.x, pushDir.z);
+                speed = (motion.speed / 60) * 0.85;
                 vehicle.speed *= worldSettings.softTraffic ? 0.65 : 0.35;
                 if (!worldSettings.softTraffic) health -= 1;
-                collide = true;
                 if (now - lastCarImpact > 220) {
                   lastCarImpact = now;
                   bumps++;
@@ -5086,7 +5090,7 @@ export default function GTAEngine3D() {
             }
           }
 
-          if (!collide) activeCar.position.copy(nextPos);
+          activeCar.position.copy(nextPos);
         } else {
           // Walking
           speed = 0;
@@ -5747,7 +5751,11 @@ export default function GTAEngine3D() {
         const camTarget = focusObj.position.clone().add(offset);
         // A finger on the camera wants an answer now, not in a moment.
         const held = onFootNow && performance.now() - cc.lastTouch < 300;
-        camera.position.lerp(camTarget, held ? 0.3 : 0.08);
+        const beatNow = Math.min(deltaTime, 0.1);
+        camera.position.lerp(
+          camTarget,
+          1 - Math.exp(-beatNow * (held ? 21 : onFootNow ? 6 : 10)),
+        );
         camera.lookAt(focusObj.position);
       } else {
         // Cutscene camera
