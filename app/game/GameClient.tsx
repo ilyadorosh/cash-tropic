@@ -19,6 +19,11 @@ const Engine3D = dynamic(() => import("./Engine3D"), {
   loading: () => <EngineLoading label="3D Engine" />,
 });
 
+const ViceCityEngine = dynamic(() => import("./vice/ViceCityEngine"), {
+  ssr: false,
+  loading: () => <EngineLoading label="Vice Mitte" />,
+});
+
 const KaivosGame = dynamic(() => import("../kaivos/KaivosGame"), {
   ssr: false,
   loading: () => <EngineLoading label="Kaivos 4D" />,
@@ -89,6 +94,8 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
         return <SimCityGame />;
       case "field":
         return <FieldLabGame />;
+      case "vice":
+        return <ViceCityEngine />;
       case "2d":
         return <Engine2D />;
       default:

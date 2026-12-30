@@ -1,4 +1,4 @@
-/* FLOW STATE — ride the kicked rotor. Dark scope aesthetic, IBM Plex + Fraunces. */
+/* FLOW STATE — ride the kicked rotor. Dark scope aesthetic. */
 
 .root {
   --bg: #070a14;
@@ -10,6 +10,9 @@
   --hot: #ff5c72;
   --gold: #f5c24b;
   --violet: #9b7bff;
+  --plex-sans: system-ui;
+  --plex-mono: ui-monospace;
+  --fraunces: Georgia;
 
   position: fixed;
   inset: 0;

@@ -7,7 +7,8 @@ export type GameMode =
   | "kaivos"
   | "logistics"
   | "simcity"
-  | "field";
+  | "field"
+  | "vice";
 
 interface GameModeSwitcherProps {
   mode: GameMode;
@@ -17,6 +18,7 @@ interface GameModeSwitcherProps {
 const modes: Array<{ id: GameMode; label: string }> = [
   { id: "loop", label: "PLAY LOOP" },
   { id: "3d", label: "3D CITY" },
+  { id: "vice", label: "VICE MITTE" },
   { id: "field", label: "DIG LAB" },
   { id: "simcity", label: "SIM CITY" },
   { id: "logistics", label: "OVERCLOCK" },

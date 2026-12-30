@@ -9,9 +9,12 @@ interface GamePageProps {
 const kaivosTitle = "Kaivos — Play with the Fourth Dimension";
 const kaivosDescription =
   "Drive a seed-generated 4D world. Slide between slices, phase through local walls, take portals, bend the topology, and build.";
+const viceTitle = "Vice Mitte — Neon Nights in Nürnberg";
+const viceDescription =
+  "Drive through real Nürnberg Mitte streets in an original synthwave world with landmark missions and procedural radio.";
 const gameTitle = "Action in Love — Explore, Build, Play";
 const gameDescription =
-  "Explore the Action in Love game world in 2D and 3D, or switch to Kaivos and play with the fourth dimension.";
+  "Explore the Action in Love game world in 2D and 3D, cruise neon Nürnberg Mitte, or switch to Kaivos and play with the fourth dimension.";
 const logisticsTitle = "Overclocked City — Logistics at the edge";
 const logisticsDescription =
   "Route packages, tune cooling, and overclock a living city while balancing throughput, heat, stability, and score.";
@@ -37,7 +40,8 @@ function getMode(value: string | string[] | undefined): GameMode {
     mode === "kaivos" ||
     mode === "logistics" ||
     mode === "simcity" ||
-    mode === "field"
+    mode === "field" ||
+    mode === "vice"
     ? mode
     : "loop";
 }
@@ -50,6 +54,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     logistics: logisticsTitle,
     simcity: simCityTitle,
     field: fieldTitle,
+    vice: viceTitle,
   };
   const descriptions: Partial<Record<GameMode, string>> = {
     loop: loopDescription,
@@ -57,6 +62,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     logistics: logisticsDescription,
     simcity: simCityDescription,
     field: fieldDescription,
+    vice: viceDescription,
   };
   const title = titles[mode] ?? gameTitle;
   const description = descriptions[mode] ?? gameDescription;
