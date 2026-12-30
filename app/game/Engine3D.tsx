@@ -146,8 +146,8 @@ type HudNotification = {
 const MODEL_ZONES: ModelZoneDefinition[] = [
   {
     id: "scout",
-    label: "Scout",
-    model: "meta-llama/llama-4-scout-17b-16e-instruct" as ModelType,
+    label: "GPT-OSS 20B",
+    model: "openai/gpt-oss-20b" as ModelType,
     providerName: ServiceProvider.Groq,
     temperature: 0.2,
     position: [-18, 0, 185],

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { adminFetch, askAdminCode, hasAdminCode } from "@/app/lib/admin-fetch";
 import styles from "./front-page.module.scss";
 
 interface Profile {
@@ -18,16 +19,25 @@ export default function UsersPanel() {
   const [context, setContext] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [admin, setAdmin] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const fetchProfiles = useCallback(async () => {
+    if (!hasAdminCode()) {
+      setAdmin(false);
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
-      const res = await fetch("/api/admin/profiles");
+      const res = await adminFetch("/api/admin/profiles");
       const data = await res.json();
       if (data.success) {
         setProfiles(data.profiles);
+        setAdmin(true);
         setError(null);
       } else {
+        setAdmin(false);
         setError(data.error || "Failed to fetch profiles");
       }
     } catch {
@@ -55,13 +65,14 @@ export default function UsersPanel() {
     try {
       setBusy(true);
       setError(null);
-      const res = await fetch("/api/admin/profiles", {
+      const res = await adminFetch("/api/admin/profiles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: username.trim(), context }),
       });
       const data = await res.json();
       if (data.success) {
+        setNotice(`Saved ${username.trim()}.`);
         await fetchProfiles();
         resetForm();
       } else {
@@ -79,7 +90,7 @@ export default function UsersPanel() {
     try {
       setBusy(true);
       setError(null);
-      const res = await fetch(
+      const res = await adminFetch(
         `/api/admin/profiles?username=${encodeURIComponent(name)}`,
         { method: "DELETE" },
       );
@@ -107,10 +118,13 @@ export default function UsersPanel() {
     <div className={styles.panelBox}>
       <h2 className={styles.sectionTitle}>User Management</h2>
       <p className={styles.sectionNote}>
-        Create, edit and remove profiles ({profiles.length} total).
+        {admin
+          ? `Create, edit and remove profiles (${profiles.length} total).`
+          : "Create a profile for yourself or someone you love."}
       </p>
 
       {error && <div className={styles.error}>{error}</div>}
+      {notice && <p className={styles.sectionNote}>{notice}</p>}
 
       <div className={styles.formRow}>
         <input
@@ -136,7 +150,14 @@ export default function UsersPanel() {
         )}
       </div>
 
-      {loading ? (
+      {!loading && !admin ? (
+        <button
+          className={styles.buttonSecondary}
+          onClick={() => askAdminCode() && fetchProfiles()}
+        >
+          Admin
+        </button>
+      ) : loading ? (
         <p className={styles.muted}>Loading profiles…</p>
       ) : profiles.length === 0 ? (
         <p className={styles.muted}>

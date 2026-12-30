@@ -1,43 +1,18 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { askAdminCode, hasAdminCode } from "@/app/lib/admin-fetch";
 
+/** Hides the admin UI until a code is entered. The API does the real check. */
 export default function AuthGuard({ children }: { children: ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState(false);
 
-  useEffect(() => {
-    const checkAuth = () => {
-      const token = localStorage.getItem("authToken"); // or sessionStorage
-      if (token) {
-        // Quick verify (add your backend call here if needed)
-        setIsAuthenticated(true);
-      }
-      setLoading(false);
-    };
-    checkAuth();
-  }, []);
+  useEffect(() => setReady(hasAdminCode()), []);
 
-  if (loading) return <div>Loading...</div>;
-
-  if (!isAuthenticated) {
-    return (
-      <div>
-        Password: flush (or your key).{" "}
-        <button
-          onClick={() => {
-            const pass = prompt("Password:");
-            if (pass === "flush") {
-              localStorage.setItem("authToken", "valid");
-              setIsAuthenticated(true);
-            }
-          }}
-        >
-          Enter
-        </button>
-      </div>
-    );
-  }
-
-  return children;
+  if (ready) return <>{children}</>;
+  return (
+    <div style={{ padding: 24 }}>
+      <button onClick={() => setReady(askAdminCode())}>Enter admin code</button>
+    </div>
+  );
 }

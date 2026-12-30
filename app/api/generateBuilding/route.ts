@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { GROQ_FAST_MODEL } from "@/app/constant";
 
 export async function POST(req: Request) {
   const { zone, theme, playerProgress } = await req.json();
@@ -44,7 +45,7 @@ Respond with ONLY this JSON format:
     const apiUrl =
       process.env.LLM_API_URL ||
       "https://api.groq.com/openai/v1/chat/completions";
-    const model = process.env.LLM_MODEL || "llama-3.1-8b-instant";
+    const model = process.env.LLM_MODEL || GROQ_FAST_MODEL;
 
     const response = await fetch(apiUrl, {
       method: "POST",
@@ -62,7 +63,7 @@ Respond with ONLY this JSON format:
           },
           { role: "user", content: prompt },
         ],
-        max_tokens: 300,
+        max_tokens: 900,
         temperature: 0.9,
       }),
     });

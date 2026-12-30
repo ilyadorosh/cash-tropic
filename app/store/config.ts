@@ -50,7 +50,7 @@ export const DEFAULT_CONFIG = {
   models: DEFAULT_MODELS as any as LLMModel[],
 
   modelConfig: {
-    model: "meta-llama/llama-4-scout-17b-16e-instruct" as ModelType,
+    model: "openai/gpt-oss-120b" as ModelType,
     // model: "gpt-4o-mini" as ModelType,
     providerName: "Groq" as ServiceProvider,
     // providerName: "OpenAI" as ServiceProvider,

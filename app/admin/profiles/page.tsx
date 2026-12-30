@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { adminFetch } from "@/app/lib/admin-fetch";
 import styles from "./profiles.module.scss";
 import AuthGuard from "@/app/components/AuthGuard";
 
@@ -11,7 +12,15 @@ interface Profile {
   createdAt: string;
 }
 
-export default function AdminProfiles() {
+export default function AdminProfilesPage() {
+  return (
+    <AuthGuard>
+      <AdminProfiles />
+    </AuthGuard>
+  );
+}
+
+function AdminProfiles() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +35,7 @@ export default function AdminProfiles() {
   const fetchProfiles = async () => {
     try {
       setLoading(true);
-      const response = await fetch("/api/admin/profiles");
+      const response = await adminFetch("/api/admin/profiles");
       const data = await response.json();
 
       if (data.success) {
@@ -45,7 +54,7 @@ export default function AdminProfiles() {
   const handleSave = async () => {
     try {
       setError(null);
-      const response = await fetch("/api/admin/profiles", {
+      const response = await adminFetch("/api/admin/profiles", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -76,7 +85,7 @@ export default function AdminProfiles() {
 
     try {
       setError(null);
-      const response = await fetch(
+      const response = await adminFetch(
         `/api/admin/profiles?username=${encodeURIComponent(username)}`,
         {
           method: "DELETE",
@@ -210,13 +219,11 @@ export default function AdminProfiles() {
                     </button>
                   </div>
                 </div>
-                <AuthGuard>
-                  <div className={styles.profileContext}>
-                    {profile.context || (
-                      <em className={styles.noContext}>No context provided</em>
-                    )}
-                  </div>
-                </AuthGuard>
+                <div className={styles.profileContext}>
+                  {profile.context || (
+                    <em className={styles.noContext}>No context provided</em>
+                  )}
+                </div>
               </div>
             ))}
           </div>

@@ -4,6 +4,8 @@ import {
   DEFAULT_MODELS,
   // OPENAI_BASE_URL,
   GROQ_BASE_URL,
+  GROQ_DEFAULT_MODEL,
+  RETIRED_GROQ_MODELS,
   GEMINI_BASE_URL,
   ServiceProvider,
   SAMBANOVA_BASE_URL,
@@ -274,6 +276,11 @@ export async function requestGroq(req: NextRequest) {
     } catch (e) {
       console.error("[OpenAI] gpt4 filter", e);
     }
+  }
+
+  if (RETIRED_GROQ_MODELS.has(notclonedBody.model)) {
+    notclonedBody.model = GROQ_DEFAULT_MODEL;
+    fetchOptions.body = JSON.stringify(notclonedBody);
   }
 
   try {

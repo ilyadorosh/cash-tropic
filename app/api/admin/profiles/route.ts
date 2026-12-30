@@ -6,9 +6,14 @@ import {
   deleteProfile,
   getProfileByUsername,
 } from "@/app/lib/drizzle";
+import { isAdmin } from "@/app/lib/admin";
+
+const denied = () =>
+  NextResponse.json({ error: "Admin code required" }, { status: 401 });
 
 // GET all profiles
 export async function GET(req: NextRequest) {
+  if (!isAdmin(req)) return denied();
   try {
     const profiles = await getAllProfiles();
     return NextResponse.json({ success: true, profiles });
@@ -24,7 +29,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST - Create or update a profile
+// POST - Anyone may create a profile; only the admin may change one
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -42,6 +47,7 @@ export async function POST(req: NextRequest) {
     const existingProfile = await getProfileByUsername({ username });
 
     if (existingProfile) {
+      if (!isAdmin(req)) return denied();
       // Update existing profile
       await updateProfile({ username, context: context || "" });
       return NextResponse.json({
@@ -72,6 +78,7 @@ export async function POST(req: NextRequest) {
 
 // DELETE a profile
 export async function DELETE(req: NextRequest) {
+  if (!isAdmin(req)) return denied();
   try {
     const { searchParams } = new URL(req.url);
     const username = searchParams.get("username");
@@ -87,10 +94,7 @@ export async function DELETE(req: NextRequest) {
     const existingProfile = await getProfileByUsername({ username });
 
     if (!existingProfile) {
-      return NextResponse.json(
-        { error: "Profile not found" },
-        { status: 404 },
-      );
+      return NextResponse.json({ error: "Profile not found" }, { status: 404 });
     }
 
     await deleteProfile({ username });
