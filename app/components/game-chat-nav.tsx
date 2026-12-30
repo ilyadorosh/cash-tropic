@@ -1,17 +1,11 @@
 "use client";
 
-/* The Plaza — model selection as a place, not a dropdown.
-   Every model is a character standing in its provider's corner of a small
-   top-down world. Walk up to someone (WASD / arrows / tap) and press Enter
-   (or tap them again) to start talking — that switches the session's model.
-   Your masks hang out in the south quarter; talking to one opens a new
-   session wearing it. The UI everyone already knows... from life.
+/* The Plaza: choosing a model as a place, not a dropdown. Everybody stands in
+   rows that fit the screen. Tap or click somebody, or walk up to them and
+   press Enter. A model answers in this chat, a character opens a new one.
+   Plain 2D canvas, and it rests while the tab is hidden. */
 
-   Perf contract: plain 2D canvas (no WebGL), rAF only while mounted,
-   paused when the tab is hidden, DPR capped — costs nothing when closed
-   and <1ms/frame when open. */
-
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useChatStore } from "../store";
 import { ModelType } from "../store/config";
@@ -45,8 +39,9 @@ type Npc = {
 };
 
 const TALK_RADIUS = 52;
-const NPC_SPACING = 78;
-const PLAYER_SPEED = 190; // px/s
+const SPACING_X = 118;
+const SPACING_Y = 86;
+const PLAYER_SPEED = 420; // px/s
 
 function cssVar(name: string, fallback: string) {
   if (typeof window === "undefined") return fallback;
@@ -66,6 +61,8 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
     session.mask.modelConfig?.providerName || ServiceProvider.Groq;
 
   const allModels = useAllModels();
+  const [width, setWidth] = useState(360);
+  const [touch, setTouch] = useState(false);
 
   // ---- build the world: provider corners around a ring, masks down south ----
   const world = useMemo(() => {
@@ -77,98 +74,84 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
       byProvider.get(p)!.push(m);
     }
 
-    const providers = [...byProvider.entries()];
+    // Rows that fit the screen: on a phone nobody stands out of sight.
+    const cols = Math.max(2, Math.min(6, Math.floor(width / SPACING_X)));
     const npcs: Npc[] = [];
     const signs: { x: number; y: number; text: string; hue: number }[] = [];
+    let y = 0;
+    const group = (text: string, hue: number, list: Npc[]) => {
+      if (!list.length) return;
+      signs.push({ x: 0, y: y + 14, text, hue });
+      y += 62;
+      list.forEach((npc, i) => {
+        const inRow = Math.min(cols, list.length - Math.floor(i / cols) * cols);
+        npc.x = ((i % cols) - (inRow - 1) / 2) * SPACING_X;
+        npc.y = y + Math.floor(i / cols) * SPACING_Y;
+        npcs.push(npc);
+      });
+      y += Math.ceil(list.length / cols) * SPACING_Y + 8;
+    };
 
-    // ring radius grows with provider count so corners don't overlap
-    const ringR = Math.max(300, providers.length * 78);
-    providers.forEach(([provider, list], pi) => {
-      const angle = (pi / providers.length) * Math.PI * 2 - Math.PI / 2;
-      const cx = Math.cos(angle) * ringR;
-      const cy = Math.sin(angle) * ringR * 0.72; // squash to landscape
+    byProvider.forEach((list, provider) => {
       const hue = hueOf(provider);
-      const cols = Math.min(3, Math.max(1, Math.ceil(Math.sqrt(list.length))));
-      signs.push({ x: cx, y: cy - 66, text: provider, hue });
-      list.forEach((m, i) => {
-        const row = Math.floor(i / cols);
-        const col = i % cols;
-        npcs.push({
+      group(
+        provider,
+        hue,
+        list.map((m) => ({
           kind: "model",
-          x: cx + (col - (cols - 1) / 2) * NPC_SPACING,
-          y: cy + row * NPC_SPACING,
-          hue,
-          label: m.displayName || m.name,
+          x: 0,
+          y: 0,
+          hue: hueOf(m.name),
+          // "openai/gpt-oss-20b" is called gpt-oss-20b by its friends.
+          label: (m.displayName || m.name).split("/").pop()!,
           sub: provider,
           modelName: m.name,
           providerName: provider,
           isCurrent:
             m.name === currentModel && provider === (currentProvider as string),
-        });
-      });
+        })),
+      );
     });
+    // Your own characters first, then the ones that came with the house.
+    group(
+      "Characters",
+      300,
+      maskStore
+        .getAll()
+        .slice(0, 12)
+        .map((mask) => ({
+          kind: "mask",
+          x: 0,
+          y: 0,
+          hue: hueOf(mask.name),
+          label: mask.name,
+          sub: "",
+          mask,
+        })),
+    );
+    group("Doors", 210, [
+      { kind: "door", x: 0, y: 0, hue: 300, label: "All characters", sub: "" },
+      {
+        kind: "door",
+        x: 0,
+        y: 0,
+        hue: 210,
+        label: "The city",
+        sub: "",
+        href: "/game?mode=3d",
+      },
+    ]);
 
-    // masks quarter: getAll() = user masks first, then builtins (system
-    // prompts that actually modify the model — each carries its own
-    // context + modelConfig), capped so the quarter stays walkable
-    const masks = maskStore.getAll().slice(0, 12);
-    const maskY = ringR * 0.72 + 190;
-    signs.push({ x: 0, y: maskY - 66, text: "masks", hue: 300 });
-    const mCols = 4;
-    masks.forEach((mask, i) => {
-      const row = Math.floor(i / mCols);
-      const col = i % mCols;
-      npcs.push({
-        kind: "mask",
-        x: (col - (mCols - 1) / 2) * NPC_SPACING,
-        y: maskY + row * NPC_SPACING,
-        hue: hueOf(mask.name),
-        label: mask.name,
-        sub: "mask → new chat",
-        mask,
-      });
-    });
-    // doors: the full mask shop, and the 3D city (it has model selection
-    // and temperature in-world already)
-    const doorX = ((mCols - 1) / 2) * NPC_SPACING + NPC_SPACING * 1.5;
-    npcs.push({
-      kind: "door",
-      x: doorX,
-      y: maskY,
-      hue: 300,
-      label: "mask shop",
-      sub: "all masks →",
-    });
-    npcs.push({
-      kind: "door",
-      x: doorX + NPC_SPACING * 1.2,
-      y: maskY,
-      hue: 210,
-      label: "the city (3D)",
-      sub: "drive the world →",
-      href: "/game",
-    });
-
-    // world bounds with margin
-    const xs = npcs.map((n) => n.x);
-    const ys = npcs.map((n) => n.y);
-    const margin = 220;
-    return {
-      npcs,
-      signs,
-      minX: Math.min(...xs, 0) - margin,
-      maxX: Math.max(...xs, 0) + margin,
-      minY: Math.min(...ys, 0) - margin,
-      maxY: Math.max(...ys, 0) + margin,
-    };
-  }, [allModels, maskStore, currentModel, currentProvider]);
+    const half = Math.max(width / 2, (cols * SPACING_X) / 2);
+    return { npcs, signs, minX: -half, maxX: half, minY: -16, maxY: y + 40 };
+  }, [allModels, maskStore, currentModel, currentProvider, width]);
 
   // mutable refs the game loop reads/writes without re-rendering React
   const worldRef = useRef(world);
   worldRef.current = world;
   const stateRef = useRef({
     px: 0,
-    py: 120, // spawn slightly south of center
+    py: 100,
     keys: new Set<string>(),
     target: null as { x: number; y: number; npc: Npc | null } | null,
     facing: -Math.PI / 2,
@@ -219,7 +202,7 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
     // lied to us once (white-on-white nameplates), resolved colors can't
     const dark = colorLuminance(theme.card) < 0.5;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let vw = 0;
     let vh = 0;
     const resize = () => {
@@ -228,12 +211,17 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
       vh = Math.max(220, rect.height);
       canvas.width = Math.floor(vw * dpr);
       canvas.height = Math.floor(vh * dpr);
+      setWidth(Math.round(vw));
     };
     resize();
+    setTouch(matchMedia("(pointer: coarse)").matches);
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
     const st = stateRef.current;
+    // You begin next to whoever you are talking to now.
+    const current = worldRef.current.npcs.find((n) => n.isCurrent);
+    if (current) Object.assign(st, { px: current.x, py: current.y + 44 });
 
     const nearestNpc = () => {
       let best: Npc | null = null;
@@ -288,7 +276,7 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
       const wy = sy + cam.y;
       let hit: Npc | null = null;
       for (const n of worldRef.current.npcs) {
-        if (Math.hypot(n.x - wx, n.y - wy) < 30) {
+        if (Math.abs(n.x - wx) < 56 && n.y - wy < 30 && wy - n.y < 40) {
           hit = n;
           break;
         }
@@ -304,6 +292,9 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
 
     const cameraPos = () => {
       const w = worldRef.current;
+      // Smaller than the screen: it stands in the middle.
+      if (w.maxY - w.minY < vh)
+        return { x: -vw / 2, y: (w.minY + w.maxY - vh) / 2 };
       let cx = st.px - vw / 2;
       let cy = st.py - vh / 2;
       cx = Math.max(w.minX, Math.min(w.maxX - vw, cx));
@@ -402,20 +393,22 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
     };
 
     const nameplate = (x: number, y: number, text: string, strong: boolean) => {
-      ctx.font = `${strong ? "600 " : ""}11px system-ui, sans-serif`;
-      const t = text.length > 22 ? text.slice(0, 21) + "…" : text;
+      ctx.font = `${strong ? "600 " : ""}12px system-ui, sans-serif`;
+      let t = text;
+      while (t.length > 3 && ctx.measureText(t).width > SPACING_X - 20)
+        t = `${t.replace(/…$/, "").slice(0, -1)}…`;
       const w = ctx.measureText(t).width + 12;
       ctx.fillStyle = dark ? "rgba(20,20,20,0.82)" : "rgba(255,255,255,0.88)";
       ctx.strokeStyle = theme.border;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(x - w / 2, y, w, 17, 6);
+      ctx.roundRect(x - w / 2, y, w, 19, 6);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = theme.ink;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(t, x, y + 9);
+      ctx.fillText(t, x, y + 10);
     };
 
     const frame = (now: number) => {
@@ -482,9 +475,6 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
         ctx.lineTo(w.maxX, gy);
         ctx.stroke();
       }
-      ctx.strokeStyle = dark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.08)";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(-130, -130, 260, 260);
 
       // provider signs
       for (const s of w.signs) {
@@ -492,7 +482,7 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = `hsl(${s.hue} 55% ${dark ? 65 : 35}%)`;
-        ctx.fillText(s.text.toUpperCase(), s.x, s.y);
+        ctx.fillText(s.text, s.x, s.y);
         ctx.strokeStyle = `hsl(${s.hue} 55% ${dark ? 65 : 35}% / 0.5)`;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -559,11 +549,11 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
   return (
     <div className={styles.gameContainer}>
       <div className={styles.header}>
-        <h2>the plaza — walk up to someone to talk</h2>
+        <h2>Who do you want to talk to?</h2>
         <div className={styles.headerActions}>
           {onOpenList && (
             <button className={styles.listButton} onClick={onOpenList}>
-              📋 list
+              List
             </button>
           )}
           {onClose && (
@@ -575,7 +565,9 @@ export function GameChatNav({ onClose, onOpenList }: GameChatNavProps) {
       </div>
       <canvas ref={canvasRef} className={styles.gameCanvas} />
       <div className={styles.instructions}>
-        WASD / arrows / tap to walk · ⏎ to talk · esc to leave
+        {touch
+          ? "Tap somebody to talk to them."
+          : "Click somebody, or walk with the arrow keys and press Enter."}
       </div>
     </div>
   );

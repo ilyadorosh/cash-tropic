@@ -1,0 +1,60 @@
+import { type Earth, HOLD, NX, NY, NZ } from "./matter";
+import type { Kind } from "./machines";
+
+/** The whole land, squeezed, in this browser's own database. */
+interface Kept {
+  cells: ArrayBuffer;
+  load: number;
+  closed: boolean;
+  me: { kind: Kind; x: number; y: number; z: number; yaw: number };
+}
+const STORE = "land";
+
+const open = () =>
+  new Promise<IDBDatabase>((done, fail) => {
+    const ask = indexedDB.open("earthworks", 1);
+    ask.onupgradeneeded = () => ask.result.createObjectStore(STORE);
+    ask.onsuccess = () => done(ask.result);
+    ask.onerror = () => fail(ask.error);
+  });
+async function run<T>(
+  mode: IDBTransactionMode,
+  use: (s: IDBObjectStore) => IDBRequest<T>,
+) {
+  const db = await open();
+  try {
+    return await new Promise<T>((done, fail) => {
+      const t = db.transaction(STORE, mode);
+      const ask = use(t.objectStore(STORE));
+      t.oncomplete = () => done(ask.result);
+      t.onerror = t.onabort = () => fail(t.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+const through = (data: BlobPart, by: any) =>
+  new Response(new Blob([data]).stream().pipeThrough(by)).arrayBuffer();
+
+export async function keep(e: Earth, me: Kept["me"], closed: boolean) {
+  const { load } = e;
+  const cells = await through(
+    e.cells as unknown as BlobPart,
+    new CompressionStream("deflate-raw"),
+  );
+  await run("readwrite", (s) => s.put({ cells, load, closed, me }, "mine"));
+}
+/** Fills the land with what was kept. Null when there is nothing. */
+export async function load(e: Earth) {
+  const kept: Kept | undefined = await run("readonly", (s) => s.get("mine"));
+  if (!kept) return null;
+  const cells = new Uint8Array(
+    await through(kept.cells, new DecompressionStream("deflate-raw")),
+  );
+  if (cells.length !== NX * NY * NZ) return null;
+  e.cells.set(cells);
+  e.load = Math.max(0, Math.min(HOLD, Number(kept.load) || 0));
+  e.fresh();
+  return { me: kept.me, closed: !!kept.closed };
+}
+export const forget = () => run("readwrite", (s) => s.delete("mine"));

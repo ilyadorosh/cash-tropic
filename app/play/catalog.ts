@@ -50,6 +50,11 @@ export const CATALOG: CatalogSection[] = [
         href: "/game?mode=field",
       },
       {
+        title: "Earthworks",
+        note: "Move mountains, and build from what you dug.",
+        href: "/game?mode=earth",
+      },
+      {
         title: "Undercity",
         note: "Dig down through falling sand, and make wishes.",
         href: "/game?mode=cave",

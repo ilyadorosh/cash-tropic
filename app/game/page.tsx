@@ -46,6 +46,7 @@ function getMode(value: string | string[] | undefined): GameMode {
     mode === "cosmos" ||
     mode === "ukraine" ||
     mode === "sort" ||
+    mode === "earth" ||
     mode === "kaivos" ||
     mode === "logistics" ||
     mode === "simcity" ||
@@ -64,6 +65,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     cosmos: "Slingshot Cosmos, Action in Love",
     ukraine: "Under Ukraine, Action in Love",
     sort: "Sand Sort, Action in Love",
+    earth: "Earthworks, Action in Love",
     kaivos: kaivosTitle,
     logistics: logisticsTitle,
     simcity: simCityTitle,
@@ -76,6 +78,8 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
     cave: "A cave where every grain falls, flows or burns, and wishes come true.",
     ukraine:
       "Truskavets, Lviv, Rivne, Kyiv and Odesa: dig through five towns, one summer around 2011, down to the sea.",
+    earth:
+      "Move mountains with huge machines, build with what you dug, and close a collider ring under a meadow.",
     sort: "Sort sand by hand, race six algorithms, and feel what twice as much costs.",
     cosmos:
       "You are a small round planet. Fly by throwing mass away, lend it to black holes, and grow into a star.",

@@ -52,6 +52,11 @@ const Cosmos = dynamic(() => import("../cosmos/Cosmos"), {
   loading: () => <EngineLoading label="Slingshot Cosmos" />,
 });
 
+const Earthworks = dynamic(() => import("../earth/Earthworks"), {
+  ssr: false,
+  loading: () => <EngineLoading label="Earthworks" />,
+});
+
 const Sort = dynamic(() => import("../sort/Sort"), {
   ssr: false,
   loading: () => <EngineLoading label="Sand Sort" />,
@@ -127,6 +132,8 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
         return <Ukraine onLeave={() => changeMode("3d")} />;
       case "cosmos":
         return <Cosmos />;
+      case "earth":
+        return <Earthworks />;
       case "sort":
         return <Sort />;
       case "kaivos":

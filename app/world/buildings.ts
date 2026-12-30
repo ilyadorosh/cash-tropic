@@ -281,6 +281,18 @@ export const MAKERS: Record<string, Maker> = {
     ].forEach(([x, y, z, r]) => k.ball(r, "cream", x, y, z));
     return k.done();
   },
+  // The bucket wheel, taller than the houses.
+  earthworks: (k) => {
+    k.box(3.4, 1.1, 2.6, "ink", -1.6);
+    k.box(1.8, 1.6, 1.8, "amber", -1.8, 1.1);
+    const arm = k.box(4.6, 0.4, 0.5, "amber", 0.6, 2.4);
+    arm.rotation.z = 0.25;
+    const wheel = k.ring(1.5, 0.35, "coral", 2.9, 3);
+    return k.done((t) => {
+      wheel.rotation.z = -t;
+      wheel.scale.setScalar(1 + Math.sin(t * 6) * 0.015);
+    });
+  },
   // Things on a shelf, and three that found each other.
   graph: (k) => {
     k.cyl(3, 3.2, 0.4, "stone", 0, 0, 0, 24);
