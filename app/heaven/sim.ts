@@ -1501,7 +1501,10 @@ export function createHeaven({ calm = false } = {}) {
   function camTarget() {
     return {
       x: Math.max(view.w * 0.3, Math.min(W - view.w * 0.3, hero.x + 2)),
-      y: Math.max(view.h * 0.42, Math.min(H - view.h * 0.32, hero.y + 3)),
+      y: Math.max(
+        view.h * (view.h > view.w ? 0.24 : 0.42),
+        Math.min(H - view.h * 0.32, hero.y + 3),
+      ),
     };
   }
 

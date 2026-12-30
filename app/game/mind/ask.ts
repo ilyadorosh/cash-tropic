@@ -18,6 +18,8 @@ export interface CityLink {
   sight(): Sight;
   city(): CityState;
   change(c: Change): void;
+  /** What the player sees right now. */
+  picture(): HTMLCanvasElement;
 }
 
 /** Asks the model, and says how long the round trip took. */

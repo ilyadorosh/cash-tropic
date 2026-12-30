@@ -20,7 +20,10 @@ export function NewChat() {
       : undefined;
     if (mask) useChatStore.getState().newSession(mask);
     else useChatStore.getState().freshSession();
-    navigate(Path.Chat, { replace: true });
+    // A first sentence may travel along (?fill=…).
+    const fill = params.get("fill");
+    const search = fill ? `?${new URLSearchParams({ fill })}` : "";
+    navigate({ pathname: Path.Chat, search }, { replace: true });
   }, [navigate, params]);
 
   return null;

@@ -52,6 +52,7 @@ import MobileControls from "./MobileControls";
 import MissionOverview from "./MissionOverviewClean";
 import { PrayerModal } from "./PrayerModal";
 import CityMind from "./mind/CityMind";
+import { keepPicture } from "../looks/card";
 import { ask, type CityLink } from "./mind/ask";
 import { Garden } from "./mind/garden";
 import {
@@ -1265,6 +1266,10 @@ export default function GTAEngine3D() {
         place: lastZoneName,
       }),
       city: () => mind,
+      picture() {
+        renderer.render(scene, camera);
+        return keepPicture(renderer.domElement);
+      },
       change(change: Change) {
         mind = applyChange(mind, change);
         if (change.reset) garden.clear();

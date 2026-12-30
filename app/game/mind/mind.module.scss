@@ -78,6 +78,17 @@
     font-size: 1em;
     font-variant-numeric: tabular-nums;
   }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
+    width: 100%;
+
+    > * {
+      pointer-events: auto;
+    }
+  }
 }
 
 .call {

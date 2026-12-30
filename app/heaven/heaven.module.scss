@@ -133,7 +133,18 @@
     margin: 0 auto;
     padding: 11px 16px;
     text-wrap: balance;
+
+    button {
+      display: block;
+      pointer-events: auto;
+    }
   }
+}
+
+// Nothing may cover the hero, so a phone answers from below.
+[data-touch="true"] .voice {
+  top: auto;
+  bottom: calc(86px + env(safe-area-inset-bottom));
 }
 
 .foot {

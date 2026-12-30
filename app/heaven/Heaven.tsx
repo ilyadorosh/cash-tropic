@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { keepPicture } from "@/app/looks/card";
+import Postcard, { type Shot } from "@/app/looks/Postcard";
 import { FOUND } from "./found";
 import { createHeaven, GATES, SPELLS, type State } from "./sim";
 import { createView } from "./view";
@@ -46,6 +48,9 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
   const [answer, setAnswer] = useState("");
   const [asking, setAsking] = useState(false);
   const [broken, setBroken] = useState(false);
+  const [asked, setAsked] = useState("");
+  const [shot, setShot] = useState<Shot>();
+  const picture = useRef<() => HTMLCanvasElement>();
 
   useEffect(() => {
     const box = mount.current!;
@@ -60,6 +65,10 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
       return;
     }
     engine.current = heaven;
+    picture.current = () => {
+      view.draw(performance.now() / 1000);
+      return keepPicture(view.canvas);
+    };
     if (process.env.NODE_ENV === "development")
       (window as unknown as { heaven: Engine }).heaven = heaven;
 
@@ -280,6 +289,7 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
     if (busy || !say.trim()) return;
     setBusy(true);
     setAnswer("");
+    setAsked("");
     try {
       const res = await fetch("/api/game/mind", {
         method: "POST",
@@ -298,6 +308,7 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
       const wish = await res.json();
       if (!res.ok) throw new Error(wish.error);
       grant(wish);
+      setAsked(say);
       setAnswer(wish.say || "Done.");
       setText("");
     } catch (e) {
@@ -312,11 +323,14 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
 
   useEffect(() => {
     if (!answer) return;
-    const id = window.setTimeout(() => setAnswer(""), 9000);
+    const id = window.setTimeout(() => setAnswer(""), 14000);
     return () => window.clearTimeout(id);
   }, [answer]);
 
   const { state } = vitals;
+  const snap = (top: string, bottom: string) => {
+    if (picture.current) setShot({ picture: picture.current(), top, bottom });
+  };
   const begin = () => {
     engine.current?.initAudio();
     engine.current?.start();
@@ -390,7 +404,20 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
           </div>
 
           <div role="status" className={styles.voice}>
-            {answer && <p>{answer}</p>}
+            {answer && (
+              <p>
+                {answer}
+                {asked && (
+                  <button
+                    type="button"
+                    className="ui-link"
+                    onClick={() => snap(asked, answer)}
+                  >
+                    📸 Postcard
+                  </button>
+                )}
+              </p>
+            )}
           </div>
 
           <div className={styles.foot} data-asking={asking}>
@@ -522,12 +549,32 @@ export default function Heaven({ onLeave }: { onLeave(): void }) {
                   <button type="button" className="ui-btn" onClick={leave}>
                     {state === "won" ? "Take it to the city" : "To the city"}
                   </button>
+                  {state !== "title" && (
+                    <button
+                      type="button"
+                      className="ui-btn"
+                      onClick={() =>
+                        state === "won"
+                          ? snap(
+                              "Heaven is below",
+                              `${vitals.gold} gold and me`,
+                            )
+                          : snap(
+                              "Almost heaven",
+                              `I had ${vitals.gold} gold, for a moment`,
+                            )
+                      }
+                    >
+                      📸 Postcard
+                    </button>
+                  )}
                 </div>
               </>
             )}
           </div>
         </section>
       )}
+      {shot && <Postcard shot={shot} onClose={() => setShot(undefined)} />}
     </div>
   );
 }

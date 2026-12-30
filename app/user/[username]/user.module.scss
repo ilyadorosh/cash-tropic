@@ -4,14 +4,6 @@
   background: var(--ui-wall) fixed;
 }
 
-.top {
-  display: flex;
-  justify-content: space-between;
-  max-width: 940px;
-  margin: 0 auto;
-  padding: 14px;
-}
-
 .card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);

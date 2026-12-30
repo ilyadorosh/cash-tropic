@@ -9,16 +9,24 @@ import {
 } from "react";
 import { ask, type CityLink, type Turn } from "./ask";
 import { badges, type Reason, Watcher } from "./levers";
+import Postcard, { type Shot } from "@/app/looks/Postcard";
 import styles from "./mind.module.scss";
 
-const IDEAS = ["Snow at midnight", "Everybody dance", "I surrender"];
+const IDEAS = ["Snow at midnight", "What is entropy?", "I surrender"];
 const WATCH = "city:notices";
 
 interface Answer {
+  asked: string;
   say: string;
   moved: string[];
   ms: number;
 }
+
+/** The same thought, somewhere you can keep it. */
+const chatAbout = (asked: string, said: string) =>
+  `/chat#/new-chat?${new URLSearchParams({
+    fill: `I asked: "${asked}"\nThe city said: "${said}"\n\nTell me more. `,
+  })}`;
 
 /** Talk to the city. It answers by changing. */
 export default function CityMind({
@@ -40,6 +48,7 @@ export default function CityMind({
   const [error, setError] = useState("");
   const [changed, setChanged] = useState(false);
   const [notices, setNotices] = useState(true);
+  const [shot, setShot] = useState<Shot>();
   const field = useRef<HTMLInputElement>(null);
   const talk = useRef<Turn[]>([]);
   const watcher = useRef(new Watcher());
@@ -65,7 +74,7 @@ export default function CityMind({
       const moved = badges(change);
       if (change.reset) setChanged(moved.length > 1);
       else if (moved.length) setChanged(true);
-      setAnswer({ say: change.say, moved, ms });
+      setAnswer({ asked: say, say: change.say, moved, ms });
       talk.current = [
         ...talk.current,
         { me: true, text: say || `(${why})` },
@@ -120,7 +129,11 @@ export default function CityMind({
   // Words are for reading once. The change itself stays.
   useEffect(() => {
     if (!answer) return;
-    const id = window.setTimeout(() => setFresh(false), 11000);
+    // Long answers stay long enough to be read.
+    const id = window.setTimeout(
+      () => setFresh(false),
+      9000 + answer.say.length * 55,
+    );
     setFresh(true);
     return () => window.clearTimeout(id);
   }, [answer]);
@@ -138,6 +151,11 @@ export default function CityMind({
     link.current?.change({ say: "", reset: true });
     setChanged(false);
     setAnswer(undefined);
+  };
+  const snap = () => {
+    const picture = link.current?.picture();
+    if (!picture || !answer) return;
+    setShot({ picture, top: answer.asked, bottom: answer.say });
   };
   const toggle = () => {
     setNotices(!notices);
@@ -176,6 +194,20 @@ export default function CityMind({
                   <span key={m}>{m}</span>
                 ))}
                 <small>{(answer.ms / 1000).toFixed(1)} s</small>
+                <nav>
+                  <button type="button" className="ui-link" onClick={snap}>
+                    📸 Postcard
+                  </button>
+                  {answer.asked && (
+                    <a
+                      className="ui-link"
+                      target="_blank"
+                      href={chatAbout(answer.asked, answer.say)}
+                    >
+                      💬 Go deeper in chat
+                    </a>
+                  )}
+                </nav>
               </footer>
             )}
           </div>
@@ -213,7 +245,7 @@ export default function CityMind({
             maxLength={400}
             onChange={(e) => setText(e.target.value)}
             onFocus={onType}
-            placeholder="Tell the city what should happen"
+            placeholder="Tell the city, or ask what a word means"
             aria-label="Tell the city what should happen"
             autoComplete="off"
             enterKeyHint="send"
@@ -250,6 +282,7 @@ export default function CityMind({
           </button>
         </div>
       </div>
+      {shot && <Postcard shot={shot} onClose={() => setShot(undefined)} />}
     </section>
   );
 }

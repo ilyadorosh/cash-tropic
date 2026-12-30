@@ -39,12 +39,11 @@ export default async function UserPage(props: Props) {
 
   return (
     <div className={`ui ${styles.root}`}>
-      <header className={styles.top}>
-        <Link href="/" className="ui-btn">
-          Island
-        </Link>
+      <nav className="ui-bar">
+        <Link href="/">Island</Link>
+        <Link href="/chat">Chat</Link>
         <Looks />
-      </header>
+      </nav>
       <main className={`ui-win ${styles.card}`}>
         <svg
           className={styles.cloth}
