@@ -3,11 +3,41 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { START } from "./car";
+import type { IslandActions, Mode } from "./Island";
 import { PLACES, loadLit, placeBySlug, saveLit } from "./places";
 import { THANKS } from "./thanks";
 import styles from "./world.module.scss";
 
 const Island = dynamic(() => import("./Island"), { ssr: false });
+
+const LEAVE = "island:leave";
+const isNested = () => {
+  try {
+    return (
+      window.parent !== window &&
+      window.parent.location.origin === window.location.origin
+    );
+  } catch {
+    return false;
+  }
+};
+
+const BEST = "world:best";
+const loadBest = () => {
+  try {
+    return Number(localStorage.getItem(BEST)) || undefined;
+  } catch {
+    return undefined;
+  }
+};
+const saveBest = (n: number) => {
+  try {
+    localStorage.setItem(BEST, String(n));
+  } catch {
+    // Private browsing: no record kept.
+  }
+};
 
 const slugInUrl = () =>
   placeBySlug(new URLSearchParams(window.location.search).get("at"))?.slug;
@@ -24,34 +54,77 @@ export default function WorldClient() {
   const [failed, setFailed] = useState(false);
   const thanks = useRef<HTMLDialogElement>(null);
   const here = useRef<string>();
+  const [mode, setMode] = useState<Mode>("look");
+  const [near, setNear] = useState<string>();
+  const [net, setNet] = useState({ tiles: 0, connected: 0 });
+  const [best, setBest] = useState<number>();
+  const [nested, setNested] = useState(false);
+  const [touch, setTouch] = useState(false);
+  const pose = useRef({ ...START });
+  const actions = useRef<IslandActions | null>(null);
 
-  const show = useCallback((slug?: string) => {
-    if (here.current && here.current !== slug) setLast(here.current);
-    here.current = slug;
-    setLoaded(false);
-    setAt(slug);
-    if (slug)
-      setLit((old) => {
-        const next = new Set(old ?? loadLit()).add(slug);
-        saveLit(next);
-        return next;
-      });
+  const light = useCallback((slug: string) => {
+    setLit((old) => {
+      const next = new Set(old ?? loadLit()).add(slug);
+      saveLit(next);
+      return next;
+    });
   }, []);
 
+  const show = useCallback(
+    (slug?: string) => {
+      if (here.current && here.current !== slug) setLast(here.current);
+      here.current = slug;
+      setLoaded(false);
+      setAt(slug);
+      setNear(undefined);
+      if (slug) light(slug);
+    },
+    [light],
+  );
+
   useEffect(() => {
+    // A place's own "home" link opened the island inside the island: step out.
+    if (isNested()) {
+      setNested(true);
+      window.parent.postMessage(LEAVE, window.location.origin);
+      return;
+    }
+    setTouch(matchMedia("(pointer: coarse)").matches);
+    setBest(loadBest());
     setLit(loadLit());
     show(slugInUrl());
     const onPop = () => show(slugInUrl());
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.data !== LEAVE) return;
+      if (!here.current) return;
+      window.history.pushState(null, "", "/");
+      show(undefined);
+    };
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("message", onMessage);
+    };
   }, [show]);
 
+  const onRoads = useCallback((tiles: number, connected: number) => {
+    setNet({ tiles, connected });
+    if (connected < PLACES.length) return;
+    setBest((old) => {
+      const next = Math.min(old ?? Infinity, tiles);
+      saveBest(next);
+      return next;
+    });
+  }, []);
+
   const enter = (slug: string) => {
-    window.history.pushState(null, "", `/world?at=${slug}`);
+    window.history.pushState(null, "", `/?at=${slug}`);
     show(slug);
   };
   const leave = () => {
-    window.history.pushState(null, "", "/world");
+    window.history.pushState(null, "", "/");
     show(undefined);
   };
 
@@ -61,7 +134,25 @@ export default function WorldClient() {
     thanks.current?.scrollTo(0, 0);
   };
 
-  if (!lit) return <main className={styles.root} />;
+  if (nested) return <main className={styles.root} />;
+
+  const pick = (next: Mode) => setMode((m) => (m === next ? "look" : next));
+  const status = () => {
+    const all = PLACES.length;
+    if (mode === "drive")
+      return touch
+        ? "Drag anywhere to drive. Reach a place to light it."
+        : "WASD or arrows to drive. Reach a place to light it.";
+    if (mode === "build") {
+      if (net.connected === all)
+        return `All ${all} connected with ${net.tiles} tiles.${best && best < net.tiles ? ` Your best is ${best}.` : " Can you do it with fewer?"}`;
+      return `${net.connected} of ${all} connected, ${net.tiles} tiles. Draw roads from the lighthouse; draw over one to remove it.`;
+    }
+    if (!lit?.size) return "Drive, build roads or visit to light every place.";
+    return lit.size === all
+      ? "Every window is lit. Thank you."
+      : `${lit.size} of ${all} places lit`;
+  };
 
   const place = placeBySlug(at ?? null);
   if (place)
@@ -98,31 +189,74 @@ export default function WorldClient() {
           <Link href="/play">Everything is on this list instead.</Link>
         </p>
       ) : (
-        <Island
-          lit={lit}
-          from={last}
-          onEnter={enter}
-          onThanks={openThanks}
-          onFail={() => setFailed(true)}
-        />
+        lit && (
+          <Island
+            lit={lit}
+            from={last}
+            mode={mode}
+            onMode={setMode}
+            pose={pose.current}
+            onNear={setNear}
+            onLight={light}
+            onRoads={onRoads}
+            actions={actions}
+            onEnter={enter}
+            onThanks={openThanks}
+            onFail={() => setFailed(true)}
+          />
+        )
       )}
       <header className={styles.title}>
         <h1>Act in Love</h1>
-        <p>
-          {lit.size === 0
-            ? "Visit a place to light it up."
-            : lit.size === PLACES.length
-              ? "Every window is lit. Thank you."
-              : `${lit.size} of ${PLACES.length} places lit`}
-        </p>
+        <p data-busy={mode !== "look"}>{status()}</p>
       </header>
       <nav className={styles.links}>
-        <Link href="/">Home</Link>
+        <Link href="/about">About</Link>
         <Link href="/play">List</Link>
         <button type="button" onClick={openThanks}>
           Thanks
         </button>
       </nav>
+      {!failed && (
+        <div className={styles.tools}>
+          {mode === "drive" && near && (
+            <button
+              type="button"
+              className={styles.enter}
+              onClick={() => enter(near)}
+            >
+              Enter {placeBySlug(near)?.title}
+              {!touch && <kbd>E</kbd>}
+            </button>
+          )}
+          {mode === "build" && (
+            <div>
+              <button type="button" onClick={() => actions.current?.undo()}>
+                Undo
+              </button>
+              <button type="button" onClick={() => actions.current?.clear()}>
+                Clear roads
+              </button>
+            </div>
+          )}
+          <div>
+            <button
+              type="button"
+              aria-pressed={mode === "drive"}
+              onClick={() => pick("drive")}
+            >
+              Drive
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "build"}
+              onClick={() => pick("build")}
+            >
+              Build roads
+            </button>
+          </div>
+        </div>
+      )}
       <dialog
         ref={thanks}
         className={styles.thanks}
