@@ -1032,6 +1032,8 @@
         const w = container.clientWidth || 1;
         const h = container.clientHeight || 1;
         camera.aspect = w / h;
+        // Step back on narrow screens so the whole tape fits.
+        camera.position.set(0, 2.5, 11.8).multiplyScalar(Math.max(1, 1.25 / camera.aspect));
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
       }
