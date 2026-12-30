@@ -1,5 +1,9 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { Looks } from "@/app/looks/Looks";
+import styles from "./switcher.module.scss";
+
 export type GameMode =
   | "loop"
   | "2d"
@@ -16,65 +20,79 @@ interface GameModeSwitcherProps {
   onChange(mode: GameMode): void;
 }
 
-const modes: Array<{ id: GameMode; label: string }> = [
-  { id: "loop", label: "PLAY LOOP" },
-  { id: "3d", label: "3D CITY" },
-  { id: "vice", label: "VICE MITTE" },
-  { id: "bloom", label: "0D→5D" },
-  { id: "field", label: "DIG LAB" },
-  { id: "simcity", label: "SIM CITY" },
-  { id: "logistics", label: "OVERCLOCK" },
-  { id: "2d", label: "2D" },
-  { id: "kaivos", label: "KAIVOS 4D" },
+const modes: Array<{ id: GameMode; label: string; what: string }> = [
+  { id: "3d", label: "3D City", what: "Drive, and talk to the city" },
+  { id: "vice", label: "Vice Mitte", what: "Neon night in Nürnberg" },
+  { id: "simcity", label: "Sim City", what: "Build it, then drive it" },
+  { id: "field", label: "Dig Lab", what: "Dig into an energy field" },
+  { id: "logistics", label: "Overclock", what: "Keep the heat balanced" },
+  { id: "bloom", label: "0D → 5D", what: "Grow from a single point" },
+  { id: "loop", label: "Play Loop", what: "Four tiny games in a row" },
+  { id: "kaivos", label: "Kaivos 4D", what: "Slide through a 4D world" },
+  { id: "2d", label: "2D", what: "The city from above" },
 ];
 
+/** One small button. The other games wait behind it. */
 export default function GameModeSwitcher({
   mode,
   onChange,
 }: GameModeSwitcherProps) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    // Before the game hears it: Escape also opens its map.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+      box.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("pointerdown", out);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", out);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
   return (
-    <nav
-      aria-label="Game mode"
-      style={{
-        position: "absolute",
-        top: 14,
-        left: 14,
-        zIndex: 100,
-        display: "flex",
-        gap: 5,
-        maxWidth: "calc(100vw - 28px)",
-        overflowX: "auto",
-        padding: 5,
-        border: "1px solid rgba(118,185,0,.4)",
-        borderRadius: 9,
-        background: "rgba(5,9,16,.88)",
-        boxShadow: "0 6px 24px rgba(0,0,0,.35)",
-      }}
-    >
-      {modes.map((item) => {
-        const active = mode === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(item.id)}
-            style={{
-              flex: "0 0 auto",
-              border: 0,
-              borderRadius: 6,
-              padding: "8px 11px",
-              background: active ? "#76b900" : "transparent",
-              color: active ? "#fff" : "#b9d889",
-              font: "700 11px ui-monospace, SFMono-Regular, Menlo, monospace",
-              letterSpacing: ".04em",
-              cursor: "pointer",
-            }}
-          >
-            {item.label}
-          </button>
-        );
-      })}
+    <nav aria-label="Games" className={`ui ${styles.bar}`}>
+      <div ref={box}>
+        <button
+          type="button"
+          className="ui-btn"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {modes.find((m) => m.id === mode)?.label ?? "Games"}
+          <span aria-hidden="true">▾</span>
+        </button>
+        {open && (
+          <ul>
+            {modes.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  aria-current={mode === item.id}
+                  onClick={() => {
+                    setOpen(false);
+                    onChange(item.id);
+                  }}
+                >
+                  <b>{item.label}</b>
+                  <span>{item.what}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <Looks />
     </nav>
   );
 }

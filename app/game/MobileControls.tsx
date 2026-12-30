@@ -1,6 +1,22 @@
 "use client";
 import React, { useCallback, useRef, useState, useEffect } from "react";
 
+/** Quiet glass: it must read over snow, grass and midnight. */
+const BUTTON: React.CSSProperties = {
+  width: 64,
+  height: 52,
+  padding: 0,
+  touchAction: "none",
+  userSelect: "none",
+  WebkitUserSelect: "none",
+  borderRadius: 14,
+  background: "rgba(17,22,28,0.62)",
+  border: "1px solid rgba(255,255,255,0.35)",
+  color: "white",
+  font: "600 14px/1.1 var(--ui-font, system-ui, sans-serif)",
+  cursor: "pointer",
+};
+
 type Action = "interact" | "brake" | "mission" | "attack";
 type Action4D = "steerWIn" | "steerWOut" | "toggle4DLook";
 
@@ -15,6 +31,8 @@ interface MobileControlsProps {
   onAction4D?: (action: Action4D) => void;
   onAction4DEnd?: (action: Exclude<Action4D, "toggle4DLook">) => void;
   onRadio?: () => void;
+  /** What the use button would do now. */
+  useLabel?: string;
 }
 
 export default function MobileControls({
@@ -26,6 +44,7 @@ export default function MobileControls({
   onAction4D,
   onAction4DEnd,
   onRadio,
+  useLabel = "Use",
 }: MobileControlsProps) {
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const [joystick, setJoystick] = useState({ active: false, x: 0, y: 0 });
@@ -110,12 +129,12 @@ export default function MobileControls({
           position: "absolute",
           bottom: "max(24px, env(safe-area-inset-bottom))",
           left: 24,
-          width: 170,
-          height: 170,
+          width: 150,
+          height: 150,
           userSelect: "none",
           borderRadius: "50%",
-          background: "rgba(100,100,100,0.35)",
-          border: "3px solid rgba(255,255,255,0.3)",
+          background: "rgba(17,22,28,0.34)",
+          border: "1px solid rgba(255,255,255,0.4)",
           pointerEvents: "auto",
           touchAction: "none",
         }}
@@ -123,13 +142,13 @@ export default function MobileControls({
         <div
           style={{
             position: "absolute",
-            width: 68,
-            height: 68,
+            width: 60,
+            height: 60,
             borderRadius: "50%",
             background: "rgba(255,255,255,0.9)",
             pointerEvents: "none",
-            left: `calc(50% - 34px + ${joystick.x * 51}px)`,
-            top: `calc(50% - 34px + ${joystick.y * 51}px)`,
+            left: `calc(50% - 30px + ${joystick.x * 45}px)`,
+            top: `calc(50% - 30px + ${joystick.y * 45}px)`,
             transition: joystick.active ? "none" : "all 0.15s ease",
           }}
         />
@@ -148,13 +167,13 @@ export default function MobileControls({
       >
         <div style={{ display: "flex", gap: 10 }}>
           <ActionButton
-            label="E"
+            label={useLabel}
             action="interact"
             onAction={onAction}
             onRelease={onActionEnd}
           />
           <ActionButton
-            label="F"
+            label="Hit"
             action="attack"
             onAction={onAction}
             onRelease={onActionEnd}
@@ -162,7 +181,7 @@ export default function MobileControls({
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           <ActionButton
-            label="SPACE"
+            label="Brake"
             action="brake"
             onAction={onAction}
             onRelease={onActionEnd}
@@ -171,7 +190,7 @@ export default function MobileControls({
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           {showMissionButton && (
-            <ActionButton label="M" action="mission" onAction={onAction} />
+            <ActionButton label="Map" action="mission" onAction={onAction} />
           )}
           {onRadio && (
             <button
@@ -181,19 +200,9 @@ export default function MobileControls({
                 onRadio();
               }}
               onContextMenu={(event) => event.preventDefault()}
-              style={{
-                width: 60,
-                height: 60,
-                touchAction: "none",
-                userSelect: "none",
-                borderRadius: 10,
-                backgroundColor: "rgba(100,100,100,0.6)",
-                border: "2px solid rgba(255,255,255,0.4)",
-                color: "white",
-                fontWeight: "bold",
-              }}
+              style={BUTTON}
             >
-              R
+              Radio
             </button>
           )}
         </div>
@@ -253,18 +262,10 @@ function ActionButton({
       onPointerCancel={release}
       onContextMenu={(e) => e.preventDefault()}
       style={{
-        width: wide ? 130 : 60,
-        height: 60,
-        touchAction: "none",
-        userSelect: "none",
-        borderRadius: 10,
-        backgroundColor: pressed
-          ? "rgba(118,185,0,0.9)"
-          : "rgba(100,100,100,0.6)",
-        border: "2px solid rgba(255,255,255,0.4)",
-        color: "white",
-        fontWeight: "bold",
-        cursor: "pointer",
+        ...BUTTON,
+        width: wide ? 138 : BUTTON.width,
+        background: pressed ? "rgba(255,255,255,0.9)" : BUTTON.background,
+        color: pressed ? "#11161c" : BUTTON.color,
       }}
     >
       {label}

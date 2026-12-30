@@ -50,6 +50,16 @@ import { getAllLessons, getNextLesson, Lesson } from "./LearningJourney";
 import MobileControls from "./MobileControls";
 import MissionOverview from "./MissionOverviewClean";
 import { PrayerModal } from "./PrayerModal";
+import CityMind from "./mind/CityMind";
+import { ask, type CityLink } from "./mind/ask";
+import { Garden } from "./mind/garden";
+import {
+  apply as applyChange,
+  type Change,
+  type CityWeather,
+  NATURAL,
+} from "./mind/levers";
+import styles from "./city.module.scss";
 import { NeuralCity } from "./NeuralCity";
 import { ServiceProvider } from "@/app/constant";
 import { ModelType, useAppConfig } from "@/app/store/config";
@@ -96,7 +106,7 @@ import {
 // scratch vector for the traffic spawn view-cone check (no per-frame alloc)
 const _trafficViewDir = new THREE.Vector3();
 
-type ModelWeather = "clear" | "rain" | "fog";
+type ModelWeather = CityWeather;
 
 type GameModelSnapshot = {
   model: string;
@@ -160,7 +170,7 @@ const MODEL_ZONES: ModelZoneDefinition[] = [
     model: "groq/compound" as ModelType,
     providerName: ServiceProvider.Groq,
     temperature: 0.55,
-    position: [0, 0, 170],
+    position: [-18, 0, 160],
     color: 0xffcc33,
     subtitle: "mixed tool routing",
   },
@@ -170,7 +180,7 @@ const MODEL_ZONES: ModelZoneDefinition[] = [
     model: "openai/gpt-oss-120b" as ModelType,
     providerName: ServiceProvider.Groq,
     temperature: 0.9,
-    position: [18, 0, 185],
+    position: [-18, 0, 135],
     color: 0xff6aa3,
     subtitle: "hotter exploration",
   },
@@ -196,7 +206,7 @@ function weatherForModel(model: string, temperature = 0.2): ModelWeather {
 
 function weatherIcon(weather: ModelWeather, dayPhase: number) {
   if (weather === "rain") return "rain";
-  if (weather === "fog") return "fog";
+  if (weather === "fog" || weather === "snow") return weather;
   return dayPhase < 0.23 || dayPhase > 0.77 ? "night" : "clear";
 }
 
@@ -633,6 +643,20 @@ export default function GTAEngine3D() {
     setWaypointFnRef.current?.(wx, wz);
   };
 
+  const closeDialogue = () => {
+    activeConversationRef.current = null;
+    dialogueOpenRef.current = null;
+    setActiveConversation(null);
+    setDialogue(null);
+  };
+
+  // What the language model may see and move (see ./mind).
+  const cityLinkRef = useRef<CityLink | null>(null);
+  const letGoOfKeys = useCallback(() => {
+    for (const key of Object.keys(keysRef.current))
+      keysRef.current[key] = false;
+  }, []);
+
   // Add ref
   const interiorRef = useRef<InteriorSystem | null>(null);
 
@@ -819,18 +843,31 @@ export default function GTAEngine3D() {
       setConversationInput("");
       setConversationSending(true);
 
-      const context = withPlayer.turns
-        .slice(-8)
-        .map(
-          (turn) =>
-            `${turn.role === "player" ? "Player" : current.name}: ${turn.text}`,
-        )
-        .join("\n");
-      const response = await callLLM(
-        current.name,
-        context,
-        current.systemPrompt,
-      );
+      const city = cityLinkRef.current;
+      let response = "";
+      try {
+        if (!city) throw new Error("The city isn't ready");
+        const change = await ask({
+          say: message,
+          who: { name: current.name, persona: current.systemPrompt },
+          talk: current.turns.map((turn) => ({
+            me: turn.role === "player",
+            text: turn.text,
+          })),
+          sight: city.sight(),
+          city: city.city(),
+        });
+        response = change.say || "…";
+        cityLinkRef.current?.change(change);
+      } catch {
+        // No model: they still have their own lines.
+        const own = Object.values(CHARACTERS).find(
+          (c) => c.name === current.name,
+        )?.defaultLines;
+        response = own?.length
+          ? own[Math.floor(Math.random() * own.length)]
+          : "…";
+      }
       const latest = activeConversationRef.current;
       if (latest?.name === current.name) {
         const answered: ActiveConversation = {
@@ -880,11 +917,13 @@ export default function GTAEngine3D() {
   useEffect(() => {
     if (hintedRef.current) return;
     hintedRef.current = true;
+    // A phone has buttons with words on them instead.
+    if (window.matchMedia("(pointer: coarse)").matches) return;
     const hints: Array<[string, string]> = [
-      ["WASD", "Drive"],
-      ["E", "Enter, exit, interact"],
-      ["R", "Change the radio"],
-      ["M", "Open the map"],
+      ["W A S D", "Drive"],
+      ["E", "Get out, get in, use things"],
+      ["T", "Talk to the city"],
+      ["M", "Map"],
     ];
     hints.forEach(([title, subtitle]) =>
       showNotification("hint", title, subtitle, 2200),
@@ -1064,7 +1103,28 @@ export default function GTAEngine3D() {
     scene.add(sun.target);
     // Keep street-level faces readable even when the moving sun is behind
     // them. The old ambient-only fill crushed whole façades to black.
-    scene.add(new THREE.HemisphereLight(0xb9d9e8, 0x35502f, 0.78));
+    const skylight = new THREE.HemisphereLight(0xd3e8f5, 0x6f7f60, 1.6);
+    scene.add(skylight);
+    // Snow lies ankle deep: one sheet a little above the streets.
+    const snowfield = new THREE.Mesh(
+      new THREE.PlaneGeometry(9000, 9000),
+      new THREE.MeshLambertMaterial({
+        color: 0xf6faff,
+        transparent: true,
+        opacity: 0,
+      }),
+    );
+    snowfield.rotation.x = -Math.PI / 2;
+    snowfield.position.y = 0.3;
+    snowfield.receiveShadow = true;
+    snowfield.visible = false;
+    scene.add(snowfield);
+    const flake = document.createElement("canvas");
+    flake.width = flake.height = 32;
+    const flakeCtx = flake.getContext("2d")!;
+    flakeCtx.fillStyle = "#fff";
+    flakeCtx.arc(16, 16, 14, 0, Math.PI * 2);
+    flakeCtx.fill();
 
     // Gradient sky dome — the flat background color read as "programmer art".
     // Zenith and horizon are driven by the same palette as fog, so the ground
@@ -1093,6 +1153,7 @@ export default function GTAEngine3D() {
           void main() {
             float h = clamp(normalize(vPos).y, 0.0, 1.0);
             gl_FragColor = vec4(mix(bottomColor, topColor, pow(h, 0.55)), 1.0);
+            #include <colorspace_fragment>
           }`,
       }),
     );
@@ -1125,12 +1186,115 @@ export default function GTAEngine3D() {
     scene.add(sunDisc);
     // t, sky, fog, sun intensity, exposure
     const atmoStops: [number, number, number, number, number][] = [
-      [0.0, 0x0a1226, 0x0a1430, 0.05, 0.5],
-      [0.25, 0xf5b880, 0xd8a070, 0.5, 0.85],
-      [0.5, 0x87ceeb, 0x9fc4e0, 0.75, 1.1],
-      [0.75, 0xe98a5a, 0xc07850, 0.45, 0.8],
-      [1.0, 0x0a1226, 0x0a1430, 0.05, 0.5],
+      [0.0, 0x101c3d, 0x1b2a4d, 0.05, 0.62],
+      [0.2, 0x182650, 0x33406b, 0.07, 0.65],
+      [0.26, 0x7b8fc9, 0xffb98a, 0.4, 0.92],
+      [0.33, 0x5fb4ee, 0xd6ecf7, 0.68, 1.05],
+      [0.5, 0x3fa2ec, 0xc9e7f8, 0.78, 1.1],
+      [0.69, 0x6bb2e6, 0xf3e3c8, 0.62, 1.05],
+      [0.76, 0x8a6fb5, 0xff9a62, 0.42, 0.9],
+      [0.82, 0x2a3266, 0x7a5580, 0.12, 0.72],
+      [1.0, 0x101c3d, 0x1b2a4d, 0.05, 0.62],
     ];
+    // === THE MIND'S LEVERS === `mind` is what was asked for; the eased
+    // values are what you see, so every change arrives like weather.
+    let mind = { ...NATURAL };
+    const garden = new Garden(scene);
+    let hourAsked: number | null = null;
+    let lift = 0; // how high things float, in units
+    let pace = 1;
+    let size = 1;
+    let tintMix = 0;
+    const tintColor = new THREE.Color();
+    const _tint = new THREE.Color();
+    let bumps = 0;
+    let lastMoved = performance.now();
+    let slowAt = performance.now();
+    const ease = (from: number, to: number, dt: number) =>
+      from + (to - from) * Math.min(1, dt * 2.2);
+    function updateMind(dt: number, now: number) {
+      lift = ease(lift, (1 - mind.gravity) * 9, dt);
+      if (lift < 0.02) lift = 0;
+      pace = ease(pace, mind.pace, dt);
+      size = ease(size, mind.size, dt);
+      tintMix = ease(tintMix, mind.tint ? 0.72 : 0, dt);
+      if (mind.tint) tintColor.lerp(_tint.set(mind.tint), Math.min(1, dt * 3));
+      if (hourAsked !== null) {
+        // Time runs forward to the hour you asked for, never jumps.
+        const target = (hourAsked / 24) * DAY_LEN;
+        const left = (target - (atmoT % DAY_LEN) + DAY_LEN) % DAY_LEN;
+        const step = dt * Math.max(18, left * 1.6);
+        if (step >= left) hourAsked = null;
+        atmoT += Math.min(step, left);
+      }
+      if (Math.abs(speed) > 0.03 || moveAxisRef.current.y) lastMoved = now;
+      if (playerState === "walking" && (keys["w"] || keys["s"]))
+        lastMoved = now;
+      if (Math.abs(speed) < 0.95) slowAt = now;
+      if (trafficRef.current) trafficRef.current.pace = pace;
+      garden.update(now / 1000);
+
+      const rider = playerState === "driving" ? activeCar : playerGroup;
+      const own = (rider.userData.ownScale ??= rider.scale.x) as number;
+      rider.scale.setScalar(own * size);
+    }
+    /** Where something with its feet on the ground is when gravity lets go. */
+    const drift = (seed: number, now: number) =>
+      lift ? lift * (0.7 + 0.3 * Math.sin(now * 0.0009 + seed * 1.7)) : 0;
+    function floatEverybody(now: number) {
+      const put = (o: THREE.Object3D, seed: number) => {
+        const ground = (o.userData.ground ??= o.position.y) as number;
+        o.position.y = ground + drift(seed, now);
+      };
+      storyNPCs.forEach((n, i) => put(n.mesh, i));
+      dbNpcs.forEach((n, i) => put(n.mesh, i + 20));
+      trafficRef.current?.getVehicles().forEach((v, i) => put(v.mesh, i + 40));
+    }
+    cityLinkRef.current = {
+      sight: () => ({
+        onFoot: playerState === "walking",
+        speed: Math.abs(speed * 100),
+        stars: wantedLevel,
+        health,
+        money,
+        bumps,
+        stillFor: (performance.now() - lastMoved) / 1000,
+        fastFor: (performance.now() - slowAt) / 1000,
+        hour: ((atmoT % DAY_LEN) / DAY_LEN) * 24,
+        place: lastZoneName,
+      }),
+      city: () => mind,
+      change(change: Change) {
+        mind = applyChange(mind, change);
+        if (change.reset) garden.clear();
+        if (change.hour !== undefined) hourAsked = change.hour;
+        if (change.tint && tintMix < 0.05) tintColor.set(change.tint);
+        syncModelWeather(true);
+        const rider = playerState === "driving" ? activeCar : playerGroup;
+        if (change.plant) {
+          garden.grow(
+            change.plant,
+            change.count ?? 12,
+            rider.position,
+            performance.now() / 1000,
+            (x, z) => {
+              _garden.set(x, 0, z);
+              return !colliders.some((c) =>
+                circleColliderPenetration(_garden, 1.5, c, colliderPush),
+              );
+            },
+          );
+        }
+        if (change.forgive) {
+          wantedLevel = 0;
+          health = 100;
+          setShowSurrenderPrompt(false);
+          setStats((s) => ({ ...s, wanted: 0, health: 100 }));
+        }
+      },
+    };
+    const _garden = new THREE.Vector3();
+
     const DAY_LEN = 240; // seconds per in-game day
     let atmoT = DAY_LEN * 0.35; // start mid-morning
     const _atmoA = new THREE.Color(),
@@ -1151,6 +1315,7 @@ export default function GTAEngine3D() {
     const rain = new THREE.Points(
       rainGeo,
       new THREE.PointsMaterial({
+        map: new THREE.CanvasTexture(flake),
         color: 0xa8c4e6,
         size: 0.14,
         transparent: true,
@@ -1164,7 +1329,11 @@ export default function GTAEngine3D() {
     function setWeather(nextWeather: ModelWeather) {
       currentWeather = nextWeather;
       raining = nextWeather === "rain";
-      rain.visible = raining;
+      const snowing = nextWeather === "snow";
+      rain.visible = raining || snowing;
+      rain.material.color.setHex(snowing ? 0xffffff : 0xa8c4e6);
+      rain.material.size = snowing ? 0.42 : 0.14;
+      rain.material.opacity = snowing ? 0.9 : 0.55;
     }
 
     function syncModelWeather(force = false) {
@@ -1172,6 +1341,8 @@ export default function GTAEngine3D() {
       if (!force && now - lastModelWeatherSync < 800) return;
       lastModelWeatherSync = now;
       const snapshot = makeGameModelSnapshot();
+      // The model's own wish wins over the weather its temperature makes.
+      if (mind.weather) snapshot.weather = mind.weather;
       if (currentWeather !== snapshot.weather) {
         setWeather(snapshot.weather);
       }
@@ -1212,16 +1383,12 @@ export default function GTAEngine3D() {
 
     // GTA-style clock: in-game day/time + weather, top right
     const clockEl = document.createElement("div");
-    clockEl.style.cssText =
-      "position:fixed;top:12px;right:14px;z-index:40;font:600 15px/1.4 monospace;" +
-      "color:#eaf6ff;background:rgba(6,9,18,.62);border:1px solid rgba(70,224,255,.25);" +
-      "border-radius:8px;padding:6px 12px;letter-spacing:.08em;pointer-events:none";
-    clockEl.textContent = "TAG 1 · 08:24 ☀️";
+    clockEl.className = `ui ${styles.chip} ${styles.clock}`;
     document.body.appendChild(clockEl);
     let lastClockTick = -1;
     let labelsDone = false;
     function updateAtmosphere(dt: number) {
-      atmoT += dt;
+      atmoT += dt * pace;
       const t = (atmoT % DAY_LEN) / DAY_LEN;
       let i = 0;
       while (i < atmoStops.length - 2 && t > atmoStops[i + 1][0]) i++;
@@ -1233,6 +1400,7 @@ export default function GTAEngine3D() {
       let sunI = a[3] + (b[3] - a[3]) * f;
       let expo = a[4] + (b[4] - a[4]) * f;
       const foggy = currentWeather === "fog";
+      const snowing = currentWeather === "snow";
       if (raining) {
         sky.multiplyScalar(0.55);
         fogC.multiplyScalar(0.55);
@@ -1243,6 +1411,19 @@ export default function GTAEngine3D() {
         fogC.multiplyScalar(0.72);
         sunI *= 0.65;
         expo *= 0.92;
+      } else if (snowing) {
+        sunI *= 0.7;
+        // Overcast: sky and haze move together, however dark it is.
+        _tint.setHex(0xe3ebf3).multiplyScalar(Math.min(1, 0.04 + sunI));
+        sky.lerp(_tint, 0.7);
+        fogC.lerp(_tint, 0.8);
+      }
+      if (tintMix > 0.01) {
+        // A tint colours the light that is there: midnight stays dark.
+        const light = Math.min(1, 0.35 + sunI);
+        _tint.copy(tintColor).multiplyScalar(light);
+        sky.lerp(_tint, tintMix);
+        fogC.lerp(_tint, tintMix * 0.85);
       }
       if (scene.background instanceof THREE.Color) scene.background.copy(sky);
       if (scene.fog instanceof THREE.Fog) {
@@ -1251,11 +1432,17 @@ export default function GTAEngine3D() {
         // clear days reveal the whole metropolitan region: the old town AND
         // the real OSM districts on the horizon (Fürth, Erlangen, Berlin,
         // 1200–3400 units out). Weather still swallows them — as in life.
-        scene.fog.far = raining ? 150 : foggy ? 95 : 2600;
+        scene.fog.far = raining ? 150 : foggy ? 95 : snowing ? 420 : 2600;
       }
       // World.tsx's old always-on 1.2 light is gone, so this sun carries the
       // scene alone — scaled up accordingly (ACES handles the range).
-      sun.intensity = sunI * 2.3;
+      sun.intensity = sunI * 2.6;
+      skylight.intensity = 0.55 + sunI * 2.4;
+      const cover = snowfield.material.opacity;
+      snowfield.material.opacity = snowing
+        ? Math.min(0.9, cover + dt * 0.16)
+        : Math.max(0, cover - dt * 0.3);
+      snowfield.visible = snowfield.material.opacity > 0.01;
       const ang = (t - 0.25) * Math.PI * 2;
       // Orbit around the PLAYER, not the origin: the shadow frustum is only
       // ±170m, so both light and shadows must travel with you.
@@ -1269,8 +1456,8 @@ export default function GTAEngine3D() {
       sun.target.position.set(anchor.x, 0, anchor.z);
       // Sky dome + sun disc are camera-relative scenery
       skyDome.position.copy(camera.position);
-      skyUniforms.topColor.value.copy(sky).multiplyScalar(0.62);
-      skyUniforms.bottomColor.value.copy(fogC).multiplyScalar(1.12);
+      skyUniforms.topColor.value.copy(sky).multiplyScalar(0.9);
+      skyUniforms.bottomColor.value.copy(fogC);
       _sunDir.copy(sun.position).sub(anchor).normalize();
       sunDisc.position.copy(camera.position).addScaledVector(_sunDir, 5400);
       sunDisc.material.opacity = Math.min(1, sunI * 1.6 + 0.08);
@@ -1282,18 +1469,17 @@ export default function GTAEngine3D() {
         const hours = t * 24;
         const hh = String(Math.floor(hours)).padStart(2, "0");
         const mm = String(Math.floor((hours % 1) * 60)).padStart(2, "0");
-        const snapshot = makeGameModelSnapshot();
-        const icon = weatherIcon(currentWeather, t).toUpperCase();
-        clockEl.textContent = `TAG ${day} · ${hh}:${mm} · ${icon} · T ${snapshot.temperature.toFixed(1)}`;
+        clockEl.textContent = `Day ${day} · ${hh}:${mm} · ${weatherIcon(currentWeather, t)}`;
       }
       syncModelWeather();
-      if (raining) {
+      if (raining || snowing) {
         rain.position.set(camera.position.x, 0, camera.position.z);
         const p = rainGeo.attributes.position as THREE.BufferAttribute;
         for (let k = 0; k < RAIN_N; k++) {
-          let y = p.getY(k) - dt * 42;
+          let y = p.getY(k) - dt * pace * (snowing ? 6 + (k % 5) : 42);
           if (y < 0) y = 45 + Math.random() * 5;
           p.setY(k, y);
+          if (snowing) p.setX(k, p.getX(k) + Math.sin(atmoT * 2 + k) * dt * 2);
         }
         p.needsUpdate = true;
       }
@@ -2545,8 +2731,8 @@ export default function GTAEngine3D() {
         leg.position.set(x, 0.5, 0);
         bench.add(leg);
       });
-      bench.position.set(7.5, 0, -10.5);
-      bench.rotation.y = Math.PI;
+      bench.position.set(-10, 0, -4);
+      bench.rotation.y = -Math.PI / 2;
       homeCourt.add(bench);
 
       [-8.5, 8.5].forEach((x) => {
@@ -2645,8 +2831,8 @@ export default function GTAEngine3D() {
     camera.lookAt(worldSpawn.position.x, 0, worldSpawn.position.z);
 
     const pBody = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 3.5, 0.8),
-      new THREE.MeshLambertMaterial({ color: 0xffffff }),
+      new THREE.CapsuleGeometry(0.62, 2.2, 4, 12),
+      new THREE.MeshLambertMaterial({ color: 0xf4f1ea }),
     );
     pBody.position.y = 1.75;
     playerGroup.add(pBody);
@@ -3016,13 +3202,6 @@ export default function GTAEngine3D() {
       label.position.y = 5.8;
       group.add(label);
 
-      const detail = makeTextSprite(
-        `T ${zone.temperature.toFixed(1)} · ${compactModelName(zone.model)}`,
-        "#9fe8ff",
-      );
-      detail.position.y = 4.15;
-      group.add(detail);
-
       const light = new THREE.PointLight(zone.color, 1.15, 24);
       light.position.y = 4;
       group.add(light);
@@ -3128,6 +3307,7 @@ export default function GTAEngine3D() {
         console.warn("game model switch failed:", error);
       }
 
+      mind.weather = null;
       const snapshot = makeGameModelSnapshot();
       setWeather(snapshot.weather);
       setModelHud((prev) =>
@@ -3427,6 +3607,10 @@ export default function GTAEngine3D() {
       null,
     ];
 
+    const COATS = [
+      0xd9574a, 0xe8a33d, 0x3f8f6b, 0x3b7dd8, 0x7a5bbf, 0xe7dccb, 0x37475a,
+      0xd97fa0,
+    ];
     const pedestrianCount = worldSettings.pedestrianCount;
     const spawnPedestrian = (
       personality: (typeof CHARACTERS)[keyof typeof CHARACTERS] | null,
@@ -3435,10 +3619,13 @@ export default function GTAEngine3D() {
     ) => {
       const ped = new THREE.Group();
       const body = new THREE.Mesh(
-        new THREE.BoxGeometry(1, 3, 0.8),
-        new THREE.MeshLambertMaterial({ color: Math.random() * 0xffffff }),
+        new THREE.CapsuleGeometry(0.55, 1.9, 4, 10),
+        new THREE.MeshLambertMaterial({
+          color: COATS[Math.floor(Math.random() * COATS.length)],
+        }),
       );
       body.position.y = 1.5;
+      body.castShadow = true;
       ped.add(body);
       const head = new THREE.Mesh(
         new THREE.SphereGeometry(0.5, 8, 8),
@@ -4287,7 +4474,9 @@ export default function GTAEngine3D() {
       frame++;
       money = moneyRef.current;
 
+      updateMind(Math.min(deltaTime, 0.1), now);
       updateAtmosphere(deltaTime);
+      floatEverybody(now);
       if (!interiorRef.current?.isInside()) {
         const gridActor =
           playerState === "driving" ? activeCar.position : playerGroup.position;
@@ -4443,7 +4632,9 @@ export default function GTAEngine3D() {
       {
         // ride the living hills: the terrain height comes from the NCA
         const rider = playerState === "driving" ? activeCar : playerGroup;
-        const floorY = terrainHeightAt(rider.position.x, rider.position.z);
+        const floorY =
+          terrainHeightAt(rider.position.x, rider.position.z) +
+          drift(3, now) * 0.6;
         rider.position.y = Math.max(
           0,
           rider.position.y +
@@ -4673,6 +4864,7 @@ export default function GTAEngine3D() {
               health -= 1;
               if (now - lastCarImpact > 220) {
                 lastCarImpact = now;
+                bumps++;
                 applyVehicleDamage(
                   activeCar,
                   Math.min(0.35, impactSpeed * 0.5),
@@ -4712,6 +4904,7 @@ export default function GTAEngine3D() {
                 collide = true;
                 if (now - lastCarImpact > 220) {
                   lastCarImpact = now;
+                  bumps++;
                   if (!worldSettings.softTraffic) {
                     const dmgAmt = Math.min(0.4, impactSpeed * 0.6);
                     applyVehicleDamage(activeCar, dmgAmt);
@@ -4860,8 +5053,28 @@ export default function GTAEngine3D() {
             ped.targetZ = ped.mesh.position.z + awayFromCar.z * 20;
           }
 
+          ped.mesh.position.y = drift(ped.speed * 900, now);
+          const height = ped.mesh.position.y;
+          const heard = mind.crowd !== "walk" && distToPlayer < 110;
+
           // State machine
-          if (ped.state === "fleeing") {
+          if (heard && mind.crowd === "freeze") {
+            // Everyone holds their breath.
+          } else if (heard && mind.crowd === "dance") {
+            const beat = now * 0.007 * pace + ped.speed * 300;
+            ped.mesh.rotation.y += 0.07 * pace * Math.sin(beat * 0.5);
+            ped.mesh.rotation.z = Math.sin(beat) * 0.16;
+            ped.mesh.position.y = height + Math.abs(Math.sin(beat)) * 0.9;
+          } else if (heard && mind.crowd === "follow") {
+            ped.mesh.lookAt(playerPos.x, height, playerPos.z);
+            // Each keeps a different distance, so they circle, not pile up.
+            const near = 7 + ((ped.speed * 1000) % 7);
+            if (distToPlayer > near) ped.mesh.translateZ(0.16 * pace);
+          } else if (heard && mind.crowd === "flee") {
+            ped.mesh.lookAt(playerPos.x, height, playerPos.z);
+            ped.mesh.rotateY(Math.PI);
+            ped.mesh.translateZ(0.2 * pace);
+          } else if (ped.state === "fleeing") {
             // Run away fast
             const toTarget = new THREE.Vector3(
               ped.targetX - ped.mesh.position.x,
@@ -4874,8 +5087,8 @@ export default function GTAEngine3D() {
               ped.targetX = newTarget.x;
               ped.targetZ = newTarget.z;
             } else {
-              ped.mesh.lookAt(new THREE.Vector3(ped.targetX, 0, ped.targetZ));
-              ped.mesh.translateZ(ped.speed * 3); // Run fast
+              ped.mesh.lookAt(ped.targetX, height, ped.targetZ);
+              ped.mesh.translateZ(ped.speed * 3 * pace); // Run fast
             }
           } else if (ped.state === "idle") {
             ped.idleTimer--;
@@ -4904,8 +5117,8 @@ export default function GTAEngine3D() {
                 ped.targetZ = newTarget.z;
               }
             } else {
-              ped.mesh.lookAt(new THREE.Vector3(ped.targetX, 0, ped.targetZ));
-              ped.mesh.translateZ(ped.speed);
+              ped.mesh.lookAt(ped.targetX, height, ped.targetZ);
+              ped.mesh.translateZ(ped.speed * pace);
             }
           }
 
@@ -5351,7 +5564,7 @@ export default function GTAEngine3D() {
           if (Math.abs(cc.yaw) < 0.002) cc.yaw = 0;
         }
         const offset = new THREE.Vector3(0, 10 * cc.pitch, -22);
-        offset.multiplyScalar(cc.zoom);
+        offset.multiplyScalar(cc.zoom * size);
         offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), cc.yaw);
         if (speed > 0.8) {
           offset.x += (Math.random() - 0.5) * 0.2;
@@ -5461,6 +5674,8 @@ export default function GTAEngine3D() {
       stopped = true;
       cancelAnimationFrame(animationFrameId);
       clockEl.remove();
+      cityLinkRef.current = null;
+      garden.clear();
       trafficRef.current?.dispose();
       trafficRef.current = null;
       disposeKenneyCar(carGroup);
@@ -5512,187 +5727,51 @@ export default function GTAEngine3D() {
         style={{ width: "100%", height: "100vh", position: "relative" }}
       />
 
-      <button
-        type="button"
-        onClick={toggleOsm}
-        aria-pressed={osmEnabled}
-        aria-label="Toggle OpenStreetMap world"
-        title={
-          osmEnabled
-            ? "Switch to the curated city with soft traffic"
-            : "Load the real OpenStreetMap districts and Neon Grid mission"
-        }
-        style={{
-          position: "absolute",
-          top: isMobile ? 72 : 20,
-          right: isMobile ? 12 : 20,
-          zIndex: 26,
-          border: "1px solid rgba(125, 231, 255, 0.55)",
-          borderRadius: 6,
-          background: "rgba(4, 10, 18, 0.82)",
-          color: osmEnabled ? "#ffd166" : "#7de7ff",
-          fontFamily: "monospace",
-          fontSize: isMobile ? 9 : 11,
-          fontWeight: 700,
-          padding: "7px 9px",
-          cursor: "pointer",
-        }}
-      >
-        {osmEnabled ? "OSM ON · REAL MAP" : "OSM OFF · CURATED"}
-      </button>
-
-      {/* HUD */}
       {!stats.isCutscene && (
-        <div
-          style={{
-            position: "absolute",
-            top: isMobile ? 72 : 20,
-            left: isMobile ? 12 : 20,
-            maxWidth: isMobile ? 150 : undefined,
-            fontFamily: "Impact, sans-serif",
-            color: "white",
-            textShadow: "2px 2px 0 #000",
-            pointerEvents: "none",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span
-              style={{ fontSize: isMobile ? "28px" : "40px", color: "#4caf50" }}
-            >
-              ${stats.money}
-            </span>
-            <span style={{ fontSize: isMobile ? "16px" : "24px" }}>
-              {stats.speed}{" "}
-              <span style={{ fontSize: isMobile ? "10px" : "14px" }}>MPH</span>
+        <div className={`ui ${styles.status}`}>
+          <div className={styles.chip}>
+            <b>${stats.money}</b>
+            <span>
+              {onFoot ? "on foot" : `${Math.abs(Number(stats.speed))} km/h`}
             </span>
             {stats.gamma > 1.02 && (
-              <span
-                style={{
-                  fontSize: isMobile ? "16px" : "22px",
-                  color: stats.gamma > 1.5 ? "#ff66ff" : "#66ddff",
-                  textShadow: "0 0 8px currentColor",
-                }}
-                title="Lorentz factor — you are approaching the game's speed of light"
-              >
-                γ={stats.gamma.toFixed(2)}
+              <span title="Lorentz factor: you are approaching this game's speed of light">
+                γ {stats.gamma.toFixed(2)}
               </span>
             )}
+            {stats.relationship !== 50 && (
+              <span>❤️ Maria {stats.relationship}%</span>
+            )}
           </div>
-
-          {/* Wanted Stars */}
-          <div
-            style={{ fontSize: isMobile ? "16px" : "24px", color: "#ffeb3b" }}
-          >
-            {Array(5)
-              .fill(0)
-              .map((_, i) => (
-                <span
-                  key={i}
-                  style={{
-                    opacity: i < stats.wanted ? 1 : 0.2,
-                    filter:
-                      i < stats.wanted ? "drop-shadow(0 0 5px gold)" : "none",
-                  }}
-                >
-                  ★
-                </span>
-              ))}
-          </div>
-
-          {/* Health Bar */}
-          <div
-            style={{
-              width: isMobile ? "140px" : "250px",
-              height: isMobile ? "12px" : "20px",
-              background: "#222",
-              border: isMobile ? "1px solid #fff" : "2px solid #fff",
-              marginTop: isMobile ? "3px" : "5px",
-              transform: "skewX(-20deg)",
-            }}
-          >
+          {stats.wanted > 0 && (
             <div
-              style={{
-                width: `${Math.max(0, stats.health)}%`,
-                height: "100%",
-                background: stats.health < 30 ? "#ff3333" : "#d32f2f",
-                transition: "width 0.2s",
-              }}
-            />
-          </div>
-
-          <div
-            style={{
-              marginTop: isMobile ? "5px" : "8px",
-              width: isMobile ? "150px" : "250px",
-              boxSizing: "border-box",
-              background: "rgba(4, 10, 18, 0.66)",
-              border: "1px solid rgba(70, 224, 255, 0.35)",
-              borderRadius: "6px",
-              padding: isMobile ? "5px 7px" : "7px 9px",
-              fontFamily: "monospace",
-              textShadow: "none",
-              color: "#dff7ff",
-            }}
-          >
-            <div
-              style={{
-                fontSize: isMobile ? "8px" : "10px",
-                color: "#7de7ff",
-                letterSpacing: "1px",
-              }}
+              className={styles.chip}
+              role="img"
+              aria-label={`Wanted: ${Math.ceil(stats.wanted)} of 5 stars`}
             >
-              ACTIVE MODEL
-            </div>
-            <div
-              style={{
-                fontSize: isMobile ? "10px" : "13px",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-              title={`${modelHud.providerName} / ${modelHud.model}`}
-            >
-              {modelHud.providerName} / {compactModelName(modelHud.model)}
-            </div>
-            <div
-              style={{ fontSize: isMobile ? "9px" : "12px", color: "#b6c8d4" }}
-            >
-              TEMP {modelHud.temperature.toFixed(1)} / WEATHER{" "}
-              {modelHud.weather.toUpperCase()}
-            </div>
-          </div>
-
-          {/* Relationship indicator */}
-          {stats.relationship !== 50 && (
-            <div
-              style={{
-                marginTop: "5px",
-                fontSize: isMobile ? "11px" : "14px",
-                color: "#ff69b4",
-              }}
-            >
-              ❤️ Maria: {stats.relationship}%
+              {"★".repeat(Math.ceil(stats.wanted))}
+              <i>{"★".repeat(5 - Math.ceil(stats.wanted))}</i>
             </div>
           )}
-
-          {/* Minimap — click it for the full region map */}
-          <div
+          {stats.health < 100 && (
+            <div
+              className={styles.health}
+              role="meter"
+              aria-label="Health"
+              aria-valuenow={Math.max(0, stats.health)}
+            >
+              <i style={{ width: `${Math.max(0, stats.health)}%` }} />
+            </div>
+          )}
+          <button
+            type="button"
+            className={styles.minimap}
             onClick={() => setShowMap(true)}
-            title="Karte öffnen (M)"
-            style={{
-              display: isMobile ? "none" : "block",
-              marginTop: "20px",
-              border: "2px solid white",
-              borderRadius: "50%",
-              overflow: "hidden",
-              width: "200px",
-              height: "200px",
-              cursor: "pointer",
-              pointerEvents: "auto",
-            }}
+            title="Map (M)"
+            aria-label="Open the map"
           >
             <canvas ref={minimapRef} width={200} height={200} />
-          </div>
+          </button>
         </div>
       )}
 
@@ -5726,6 +5805,15 @@ export default function GTAEngine3D() {
               fontWeight: 700,
             }}
           >
+            <button
+              type="button"
+              className="ui-btn"
+              onClick={toggleOsm}
+              aria-pressed={osmEnabled}
+              title="Real streets from OpenStreetMap, or the small built city"
+            >
+              Real streets
+            </button>
             <span>
               {osmEnabled
                 ? showFullRegion
@@ -5835,208 +5923,92 @@ export default function GTAEngine3D() {
         </>
       )}
 
-      {/* Dialogue Box */}
       {(dialogue || activeConversation) && (
-        <div
-          style={{
-            position: "absolute",
-            bottom: "15%",
-            left: "50%",
-            transform: "translateX(-50%)",
-            width: "min(720px, calc(100vw - 32px))",
-            boxSizing: "border-box",
-            background: "rgba(7, 11, 14, 0.94)",
-            borderLeft: "8px solid #4caf50",
-            padding: "25px",
-            color: "white",
-            fontFamily: "monospace",
-            boxShadow: "0 0 20px rgba(0,0,0,0.5)",
-            zIndex: 20,
-          }}
-        >
-          <h3
-            style={{
-              margin: "0 0 10px 0",
-              color: "#4caf50",
-              fontSize: "24px",
-              textTransform: "uppercase",
-              letterSpacing: "2px",
-            }}
-          >
-            {activeConversation?.name || dialogue?.title}
-          </h3>
-          {activeConversation ? (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-                maxHeight: "30vh",
-                overflowY: "auto",
-                paddingRight: 4,
-              }}
-            >
-              {activeConversation.turns.slice(-8).map((turn, index) => (
-                <div
-                  key={`${turn.role}-${index}`}
-                  style={{
-                    alignSelf:
-                      turn.role === "player" ? "flex-end" : "flex-start",
-                    maxWidth: "84%",
-                    padding: "8px 10px",
-                    borderLeft:
-                      turn.role === "npc" ? "3px solid #4caf50" : undefined,
-                    background:
-                      turn.role === "player"
-                        ? "rgba(125, 231, 255, 0.14)"
-                        : "rgba(255, 255, 255, 0.06)",
-                    fontSize: 16,
-                    lineHeight: 1.4,
-                    whiteSpace: "pre-wrap",
-                  }}
-                >
-                  {turn.text}
-                </div>
-              ))}
-              {conversationSending && (
-                <div style={{ color: "#8aac94", fontSize: 14 }}>...</div>
-              )}
-            </div>
-          ) : (
-            <p
-              style={{
-                fontSize: "20px",
-                lineHeight: "1.5",
-                margin: 0,
-                whiteSpace: "pre-wrap",
-                textShadow: "1px 1px 2px black",
-              }}
-            >
-              {dialogue?.text}
-            </p>
-          )}
+        <section className={`ui ui-win ${styles.dialogue}`}>
+          <header>
+            <h2>{activeConversation?.name || dialogue?.title}</h2>
+          </header>
+          <div className="ui-body">
+            {activeConversation ? (
+              <div className={styles.turns}>
+                {activeConversation.turns.slice(-8).map((turn, index) => (
+                  <p key={`${turn.role}-${index}`} data-who={turn.role}>
+                    {turn.text}
+                  </p>
+                ))}
+                {conversationSending && <p data-who="npc">…</p>}
+              </div>
+            ) : (
+              <p className={styles.line}>{dialogue?.text}</p>
+            )}
 
-          {activeConversation && (
-            <form
-              onSubmit={submitConversation}
-              style={{ display: "flex", gap: 8, marginTop: 14 }}
-            >
-              <input
-                autoFocus
-                value={conversationInput}
-                onChange={(event) => setConversationInput(event.target.value)}
-                onKeyDown={(event) => event.stopPropagation()}
-                onKeyUp={(event) => event.stopPropagation()}
-                placeholder={`Nachricht an ${activeConversation.name}`}
-                aria-label={`Nachricht an ${activeConversation.name}`}
-                disabled={conversationSending}
-                style={{
-                  minWidth: 0,
-                  flex: 1,
-                  height: 40,
-                  boxSizing: "border-box",
-                  border: "1px solid rgba(255,255,255,0.3)",
-                  background: "rgba(255,255,255,0.08)",
-                  color: "white",
-                  padding: "0 12px",
-                  font: "15px monospace",
-                  outline: "none",
-                }}
-              />
+            {activeConversation && (
+              <form onSubmit={submitConversation}>
+                <input
+                  autoFocus
+                  value={conversationInput}
+                  onChange={(event) => setConversationInput(event.target.value)}
+                  onFocus={letGoOfKeys}
+                  onKeyDown={(event) => {
+                    event.stopPropagation();
+                    if (event.key === "Escape") closeDialogue();
+                  }}
+                  onKeyUp={(event) => event.stopPropagation()}
+                  placeholder={`Say something to ${activeConversation.name}`}
+                  aria-label={`Say something to ${activeConversation.name}`}
+                  maxLength={400}
+                  disabled={conversationSending}
+                />
+                <button
+                  type="submit"
+                  className="ui-btn ui-go"
+                  disabled={!conversationInput.trim() || conversationSending}
+                >
+                  Say
+                </button>
+              </form>
+            )}
+
+            {dialogue?.options && !activeConversation && (
+              <div className={styles.options}>
+                {dialogue.options.map((opt, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className="ui-btn"
+                    onClick={() => opt.action?.()}
+                  >
+                    <small>{i + 1}</small>
+                    {opt.text}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {(activeConversation || !dialogue?.options) && (
               <button
-                type="submit"
-                disabled={!conversationInput.trim() || conversationSending}
-                title="Nachricht senden"
-                style={{
-                  width: 44,
-                  height: 40,
-                  border: 0,
-                  background: "#4caf50",
-                  color: "#071008",
-                  fontSize: 20,
-                  cursor: "pointer",
-                  opacity:
-                    !conversationInput.trim() || conversationSending ? 0.45 : 1,
-                }}
+                type="button"
+                className={`ui-link ${styles.leave}`}
+                onClick={closeDialogue}
               >
-                ↑
+                {activeConversation ? "Say goodbye" : "Go on"}
               </button>
-            </form>
-          )}
-
-          {/* Dialogue Options */}
-          {dialogue?.options && !activeConversation && (
-            <div
-              style={{
-                marginTop: "15px",
-                borderTop: "1px solid #333",
-                paddingTop: "15px",
-              }}
-            >
-              {dialogue.options.map((opt, i) => (
-                <div
-                  key={i}
-                  onClick={() => {
-                    opt.action?.();
-                  }}
-                  style={{
-                    padding: "8px",
-                    margin: "5px 0",
-                    background: "rgba(76, 175, 80, 0.2)",
-                    border: "1px solid #4caf50",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span style={{ color: "#4caf50", marginRight: "10px" }}>
-                    [{i + 1}]
-                  </span>
-                  {opt.text}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!activeConversation && !dialogue?.options && (
-            <p
-              style={{
-                textAlign: "right",
-                fontSize: "14px",
-                opacity: 0.7,
-                margin: "15px 0 0 0",
-                color: "#aaa",
-              }}
-            >
-              [SPACE] CONTINUE
-            </p>
-          )}
-        </div>
+            )}
+          </div>
+        </section>
       )}
 
-      {/* Surrender Prompt */}
       {showSurrenderPrompt && (
-        <div
-          style={{
-            position: "absolute",
-            top: "20%",
-            left: "50%",
-            transform: "translateX(-50%)",
-            background: "rgba(0, 0, 200, 0.8)",
-            padding: "20px",
-            color: "white",
-            fontFamily: "monospace",
-            fontSize: "18px",
-            textAlign: "center",
-            border: "3px solid white",
-            zIndex: 25,
-          }}
-        >
-          🚔 SURRENDER? 🚔
-          <br />
-          Press [SPACE] to give up peacefully
-          <br />
-          <span style={{ fontSize: "14px", opacity: 0.7 }}>
-            or keep running...{" "}
-          </span>
+        <div className={`ui ${styles.surrender}`}>
+          <h2>Surrender?</h2>
+          <button
+            type="button"
+            className="ui-btn ui-go"
+            onClick={() => handleMobileAction("brake")}
+          >
+            Give up peacefully
+          </button>
+          <p>Or keep running.</p>
         </div>
       )}
       {showPrayerModal && (
@@ -6047,238 +6019,39 @@ export default function GTAEngine3D() {
           }}
         />
       )}
-      {!onFoot && radioBanner.visible && (
-        <div
-          style={{
-            position: "absolute",
-            bottom: isMobile ? 150 : 36,
-            left: "50%",
-            transform: "translateX(-50%)",
-            pointerEvents: "none",
-            zIndex: 8,
-            textAlign: "center",
-            minWidth: 280,
-          }}
-        >
-          <div
-            style={{
-              fontFamily: '"Pricedown", "Impact", "Arial Black", sans-serif',
-              fontSize: isMobile ? 34 : 52,
-              letterSpacing: "2px",
-              textTransform: "uppercase",
-              color: "#fff6d8",
-              lineHeight: 0.95,
-              textShadow:
-                "3px 3px 0 #000, -1px -1px 0 #000, 0 0 12px rgba(0,0,0,0.85)",
-              WebkitTextStroke: "1px rgba(0,0,0,0.8)",
-            }}
-          >
-            {radioBanner.title}
+      <div className={`ui ${styles.news}`} aria-live="polite">
+        {!onFoot && radioBanner.visible && (
+          <div className={styles.note}>
+            <b>♪ {radioBanner.title}</b>
+            <span>{radioBanner.subtitle}</span>
           </div>
-          <div
-            style={{
-              margin: "6px auto 0",
-              width: "72%",
-              height: 3,
-              background:
-                "linear-gradient(90deg, transparent, #ff4fd8, #7cf6ff, transparent)",
-            }}
-          />
-          <div
-            style={{
-              marginTop: 4,
-              fontFamily: '"Arial Narrow", Arial, sans-serif',
-              fontSize: isMobile ? 13 : 16,
-              letterSpacing: "2px",
-              color: "#ffe08a",
-              textShadow: "1px 1px 0 #000",
-            }}
-          >
-            {radioBanner.subtitle}
-          </div>
-        </div>
-      )}
-      {!onFoot && (
-        <button
-          type="button"
-          onClick={() => void radioRef.current?.cycle()}
-          title="Switch radio station"
-          aria-label="Switch radio station"
-          style={{
-            position: "absolute",
-            bottom: isMobile ? 98 : 24,
-            right: 24,
-            zIndex: 8,
-            pointerEvents: "auto",
-            border: "1px solid rgba(255, 224, 138, 0.55)",
-            borderRadius: 5,
-            background: "rgba(15, 11, 6, 0.72)",
-            color: "#ffe6b0",
-            fontFamily: "monospace",
-            fontSize: 11,
-            fontWeight: 700,
-            letterSpacing: "0.5px",
-            padding: "6px 10px",
-            cursor: "pointer",
-          }}
-        >
-          {isMobile ? "TAP RADIO" : "R · SWITCH RADIO"}
-        </button>
-      )}
-      {/* GTA Vice City Style Notifications - Non-intrusive */}
-      <div
-        style={{
-          position: "absolute",
-          bottom: isMobile ? "42%" : "25%",
-          left: isMobile ? "16px" : "30px",
-          right: isMobile ? "16px" : undefined,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: isMobile ? "center" : "flex-start",
-          gap: "10px",
-          maxWidth: isMobile ? "calc(100vw - 32px)" : undefined,
-          pointerEvents: "none",
-          zIndex: 5,
-        }}
-      >
+        )}
         {notifications.map((notif) => (
           <div
             key={notif.id}
-            style={{
-              opacity: notif.opacity,
-              transition: "opacity 0.5s ease-out",
-              textAlign: "left",
-              textShadow:
-                "2px 2px 4px rgba(0,0,0,0.8), 0 0 10px rgba(0,0,0,0.5)",
-            }}
+            className={styles.note}
+            style={{ opacity: notif.opacity }}
           >
-            {/* Zone/Location - Big stylized text */}
-            {(notif.type === "zone" || notif.type === "location") && (
-              <>
-                <div
-                  style={{
-                    fontFamily: '"Pricedown", "Impact", sans-serif',
-                    fontSize: isMobile ? "24px" : "42px",
-                    lineHeight: 1.1,
-                    color: "#fff",
-                    letterSpacing: isMobile ? "1px" : "2px",
-                    textTransform: "uppercase",
-                    WebkitTextStroke: "1px #000",
-                    background: isMobile ? "rgba(4, 10, 18, 0.72)" : undefined,
-                    borderRadius: isMobile ? "6px" : undefined,
-                    padding: isMobile ? "6px 10px" : undefined,
-                  }}
-                >
-                  {notif.title}
-                </div>
-                {notif.subtitle && (
-                  <div
-                    style={{
-                      fontFamily: '"Arial Narrow", Arial, sans-serif',
-                      fontSize: isMobile ? "12px" : "16px",
-                      color: "#ffcc00",
-                      fontStyle: "italic",
-                      marginTop: isMobile ? "4px" : "-5px",
-                      textAlign: isMobile ? "center" : "left",
-                    }}
-                  >
-                    {notif.subtitle}
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Business - Smaller, elegant */}
-            {notif.type === "business" && (
-              <>
-                <div
-                  style={{
-                    fontFamily: '"Georgia", serif',
-                    fontSize: "28px",
-                    color: "#fff",
-                    fontWeight: "bold",
-                  }}
-                >
-                  {notif.title}
-                </div>
-                {notif.subtitle && (
-                  <div
-                    style={{
-                      fontFamily: "Arial, sans-serif",
-                      fontSize: "14px",
-                      color: "#aaa",
-                      maxWidth: "300px",
-                    }}
-                  >
-                    {notif.subtitle}
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Money notification */}
-            {notif.type === "money" && (
-              <div
-                style={{
-                  fontFamily: '"Impact", sans-serif',
-                  fontSize: "32px",
-                  color: "#4caf50",
-                  letterSpacing: "1px",
-                }}
-              >
-                +${notif.title}
-              </div>
-            )}
-
-            {/* Mission notification */}
-            {notif.type === "mission" && (
-              <div
-                style={{
-                  fontFamily: '"Impact", sans-serif',
-                  fontSize: isMobile ? "24px" : "36px",
-                  color: "#ffcc00",
-                  letterSpacing: "2px",
-                  textTransform: "uppercase",
-                  animation: "pulse 0.5s ease-in-out",
-                }}
-              >
-                {notif.title}
-              </div>
-            )}
-            {notif.type === "hint" && (
-              <div
-                style={{
-                  maxWidth: isMobile ? "calc(100vw - 32px)" : 360,
-                }}
-              >
-                <div
-                  style={{
-                    fontFamily: '"Pricedown", "Impact", sans-serif',
-                    fontSize: isMobile ? "20px" : "28px",
-                    color: "#fff",
-                    letterSpacing: "1px",
-                    textTransform: "uppercase",
-                    WebkitTextStroke: "1px #000",
-                  }}
-                >
-                  {notif.title}
-                </div>
-                {notif.subtitle && (
-                  <div
-                    style={{
-                      fontFamily: '"Arial Narrow", Arial, sans-serif',
-                      fontSize: isMobile ? "14px" : "18px",
-                      color: "#ffcc00",
-                    }}
-                  >
-                    {notif.subtitle}
-                  </div>
-                )}
-              </div>
-            )}
+            <b>{notif.type === "money" ? `+${notif.title}` : notif.title}</b>
+            {notif.subtitle && <span>{notif.subtitle}</span>}
           </div>
         ))}
       </div>
+      {!onFoot && !isMobile && (
+        <button
+          type="button"
+          className={`ui ui-btn ${styles.radio}`}
+          onClick={() => void radioRef.current?.cycle()}
+          title="Change the station (R)"
+        >
+          Radio
+        </button>
+      )}
+      <CityMind
+        link={cityLinkRef}
+        quiet={Boolean(dialogue || activeConversation || showMap)}
+        onType={letGoOfKeys}
+      />
       <aside
         aria-label="Neon grid mission"
         hidden={!osmEnabled}
@@ -6364,6 +6137,7 @@ export default function GTAEngine3D() {
           onMove={handleMobileMove}
           onAction={handleMobileAction}
           showMissionButton={true}
+          useLabel={onFoot ? "Use" : "Get out"}
           onRadio={() => void radioRef.current?.cycle()}
         />
       )}

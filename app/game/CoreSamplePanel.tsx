@@ -122,53 +122,43 @@ export default function CoreSamplePanel() {
     setLegacySample(null);
   };
 
-  const compactSummary =
-    sample && city
-      ? `${city.map.roads.length} ROADS · ${city.buildings.length} BUILDINGS · G ENTER CITY`
-      : sample
-        ? `${sample.excavated} EXCAVATED · LOCAL FIELD`
-        : city
-          ? `${city.map.roads.length} ROADS · ${city.buildings.length} BUILDINGS · G ENTER CITY`
-          : "LOCAL WORLD LAB";
-
   return (
-    <aside
-      className={expanded ? styles.panel : `${styles.panel} ${styles.compact}`}
-      aria-label="Shared world packet"
-    >
+    <aside className={`ui ${styles.panel}`} aria-label="Shared world packet">
       <div className={styles.header}>
-        <div>
-          <span>WORLD PACKET // MAIN 3D</span>
-          <strong>
-            {sample
-              ? `${sample.metrics.phase.toUpperCase()} FIELD`
-              : city
-                ? "SIMCITY WORLD READY"
-                : "WORLD LAB"}
-          </strong>
-        </div>
+        <b>{sample ? `Your ${sample.metrics.phase} field` : "Your Sim City"}</b>
         <div className={styles.actions}>
+          {city && (
+            <button
+              type="button"
+              className="ui-btn ui-go"
+              title="G"
+              onClick={() =>
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "g" }))
+              }
+            >
+              Go there
+            </button>
+          )}
           <button
             type="button"
-            className={styles.toggle}
+            className="ui-btn"
             onClick={() => setExpanded((value) => !value)}
             aria-expanded={expanded}
             aria-controls="world-packet-details"
-            aria-label={
-              expanded ? "Collapse world packet" : "Expand world packet"
-            }
+            aria-label={expanded ? "Less" : "More"}
           >
             {expanded ? "−" : "+"}
           </button>
-          <button type="button" onClick={clear} aria-label="Clear world packet">
+          <button
+            type="button"
+            className="ui-btn"
+            onClick={clear}
+            aria-label="Remove it"
+          >
             ×
           </button>
         </div>
       </div>
-
-      {!expanded ? (
-        <div className={styles.compactSummary}>{compactSummary}</div>
-      ) : null}
 
       {expanded ? (
         <div id="world-packet-details" className={styles.details}>
@@ -196,40 +186,31 @@ export default function CoreSamplePanel() {
           ) : city ? (
             <div className={styles.metrics}>
               <div>
-                <span>ROADS</span>
+                <span>Roads</span>
                 <strong>{city.map.roads.length}</strong>
               </div>
               <div>
-                <span>BUILDINGS</span>
+                <span>Buildings</span>
                 <strong>{city.buildings.length}</strong>
               </div>
               <div>
-                <span>ZONES</span>
+                <span>Zones</span>
                 <strong>{city.map.zones.length}</strong>
-              </div>
-              <div>
-                <span>SOURCE</span>
-                <strong>LOCAL</strong>
               </div>
             </div>
           ) : null}
 
           <div className={styles.excavated}>
-            {sample && city
-              ? `${city.map.roads.length} ROADS // ${city.buildings.length} BUILDINGS // PRESS G TO ENTER`
-              : sample
-                ? `${sample.excavated} EXCAVATED CELLS // LOCAL FIELD`
-                : city
-                  ? `${city.map.name} // DRIVE +X OR PRESS G`
-                  : "LOCAL WORLD LAB"}
+            {sample ? `${sample.excavated} cells dug. ` : ""}
+            {city ? `${city.map.name}, east of the cyan gate.` : ""}
           </div>
 
           <div className={styles.links}>
             <Link href="/game?mode=field" className={styles.link}>
-              DIG LAB →
+              Dig Lab
             </Link>
             <Link href="/game?mode=simcity" className={styles.link}>
-              EDIT SIM CITY →
+              Edit the city
             </Link>
             <a
               href="/Black%20Hole%20Slingshot.html"
@@ -237,7 +218,7 @@ export default function CoreSamplePanel() {
               rel="noreferrer"
               className={styles.link}
             >
-              BLACK HOLE SLINGSHOT ↗
+              Black Hole Slingshot
             </a>
           </div>
         </div>

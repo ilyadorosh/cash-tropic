@@ -1,0 +1,90 @@
+.bar {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  > div > button {
+    min-height: 38px;
+  }
+
+  ul {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: min(290px, calc(100vw - 28px));
+    max-height: calc(100dvh - 80px);
+    padding: 6px;
+    overflow-y: auto;
+    border: var(--ui-edge) solid var(--ui-line);
+    border-radius: var(--ui-r);
+    background: var(--ui-win);
+    box-shadow: var(--ui-shadow);
+    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: blur(var(--ui-blur));
+  }
+
+  li button {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: calc(var(--ui-r) * 0.6);
+    background: none;
+    color: var(--ui-ink);
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+
+    span {
+      color: var(--ui-soft);
+      font-size: 0.9em;
+    }
+
+    &:hover {
+      background: var(--ui-belt);
+    }
+
+    &[aria-current="true"] {
+      background: var(--ui-go);
+      color: var(--ui-go-ink);
+
+      span {
+        color: inherit;
+      }
+    }
+  }
+}
+
+// The kit opens the wardrobe to the left; here there is only room to the right.
+.bar :global(.ui-looks) {
+  margin: 0;
+
+  > button {
+    min-height: 38px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: var(--ui-r-btn);
+    background: var(--ui-btn);
+    box-shadow: var(--ui-btn-shadow);
+    color: var(--ui-btn-ink);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  > div {
+    right: auto;
+    left: 0;
+
+    @media (max-width: 620px) {
+      position: fixed;
+      top: 60px;
+      left: 14px;
+    }
+  }
+}

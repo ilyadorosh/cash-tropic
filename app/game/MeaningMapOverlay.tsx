@@ -321,33 +321,9 @@ export default function MeaningMapOverlay() {
         <button
           onClick={() => setOpen((v) => !v)}
           title="Map of Meaning (N)"
-          style={{
-            position: "absolute",
-            bottom: mobile
-              ? "max(286px, env(safe-area-inset-bottom))"
-              : "max(16px, env(safe-area-inset-bottom))",
-            right: 16,
-            zIndex: 40,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "10px 18px",
-            borderRadius: 999,
-            border: "0.5px solid rgba(255,255,255,0.22)",
-            background: "rgba(28,28,30,0.72)",
-            backdropFilter: "blur(20px) saturate(180%)",
-            WebkitBackdropFilter: "blur(20px) saturate(180%)",
-            color: "#f5f5f7",
-            fontFamily: FONT,
-            fontSize: 15,
-            fontWeight: 500,
-            letterSpacing: "-0.01em",
-            cursor: "pointer",
-            boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
-            touchAction: "manipulation",
-          }}
+          className={`ui ui-btn ${styles.launch}`}
         >
-          <span style={{ fontSize: 17 }}>🗺️</span> Meaning
+          Meaning
         </button>
       )}
 

@@ -84,6 +84,9 @@ export class TrafficSystem {
   private options: TrafficOptions;
   private spawnTimer = 0;
 
+  /** Speed of life: 1 is normal, less is slow motion. */
+  pace = 1;
+
   constructor(scene: THREE.Scene, options: Partial<TrafficOptions> = {}) {
     this.scene = scene;
     this.options = { ...DEFAULT_TRAFFIC_OPTIONS, ...options };
@@ -400,7 +403,7 @@ export class TrafficSystem {
 
       const target = new THREE.Vector3(
         vehicle.targetNode.position.x,
-        0,
+        vehicle.mesh.position.y,
         vehicle.targetNode.position.z,
       );
 
@@ -435,7 +438,9 @@ export class TrafficSystem {
         }
 
         // Move
-        vehicle.mesh.position.add(direction.multiplyScalar(vehicle.speed));
+        vehicle.mesh.position.add(
+          direction.multiplyScalar(vehicle.speed * this.pace),
+        );
 
         // Rotate to face direction
         const angle = Math.atan2(direction.x, direction.z);
