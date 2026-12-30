@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import MobileControls from "../game/MobileControls";
+import { createTesseract } from "./tesseract";
 
 interface Stats {
   speed: number;
@@ -721,7 +722,6 @@ export default function TensorGame() {
     createHypercube(0, 0, 50, 0, 12, 10, 0x00ffaa); // Center forward
     createHypercube(40, 0, 40, 5, 10, 8, 0x00aaff); // NE, shifted in W
     createHypercube(-40, 0, 40, -5, 10, 8, 0xff00aa); // NW, shifted in W
-    createHypercube(0, 10, 0, 0, 8, 15, 0xffff00); // Floating center (big W extent!)
     createHypercube(50, 5, 0, 8, 8, 6, 0x00ff00); // East, in W+
     createHypercube(-50, 5, 0, -8, 8, 6, 0xff0066); // West, in W-
 
@@ -1019,7 +1019,7 @@ export default function TensorGame() {
       opacity: 0.9,
     });
     const centerPyramid = new THREE.Mesh(centerPyramidGeo, centerPyramidMat);
-    centerPyramid.position.set(0, 10, 0);
+    centerPyramid.position.set(0, 60, 0);
     scene.add(centerPyramid);
 
     // Glow for center pyramid
@@ -1031,8 +1031,14 @@ export default function TensorGame() {
       wireframe: true,
     });
     const centerGlow = new THREE.Mesh(centerGlowGeo, centerGlowMat);
-    centerGlow.position.set(0, 10, 0);
+    centerGlow.position.set(0, 60, 0);
     scene.add(centerGlow);
+
+    // The first thing you see, right above the road ahead.
+    // It turns by itself, and by however you turn through the fourth direction.
+    const tesseract = createTesseract(9);
+    tesseract.group.position.set(0, 16, 34);
+    scene.add(tesseract.group);
 
     // ========== HYPERCONES (4D launch pads!) ==========
     // These give you momentum boost when you drive over them
@@ -1145,7 +1151,7 @@ export default function TensorGame() {
     createHyperCone(0, 16, 55, 0, 0, 0.5, -0.5, 0, 0xffff00); // High platform launcher
 
     // === SUPER LAUNCHER (big boost in center back) ===
-    createHyperCone(0, 1, -5, 0, 0, 2.5, 0, 0, 0xffffff); // Center mega-jump!
+    createHyperCone(0, 1, 9, 0, 0, 2.5, 0, 0, 0xffffff); // Mega-jump, up to the tesseract!
 
     // Initialize 3D minimap and populate with platforms
     initMiniMap();
@@ -1434,8 +1440,9 @@ export default function TensorGame() {
     }
 
     // ========== ANIMATION LOOP ==========
+    let frame = 0;
     function animate() {
-      requestAnimationFrame(animate);
+      frame = requestAnimationFrame(animate);
 
       const time = Date.now() * 0.001;
 
@@ -1799,13 +1806,15 @@ export default function TensorGame() {
       // === ANIMATE CENTER PYRAMID ===
       centerPyramid.rotation.y = time * 0.5;
       centerPyramid.rotation.x = Math.sin(time * 0.3) * 0.3;
-      centerPyramid.position.y = 10 + Math.sin(time) * 2;
+      // High up, so it doesn't swallow the car at the start.
+      centerPyramid.position.y = 60 + Math.sin(time) * 2;
       centerGlow.rotation.y = -time * 0.3;
       centerGlow.rotation.z = time * 0.2;
       centerGlow.position.y = centerPyramid.position.y;
 
       // 4D project center pyramid based on player W
       const centerProj = project4D(0, 0, 0, -playerW);
+      tesseract.turn(time * 0.45 + rotXW, time * 0.17, rotZW);
       centerPyramid.position.x = centerProj.x;
       centerPyramid.position.z = centerProj.z;
       centerGlow.position.x = centerProj.x;
@@ -2090,6 +2099,7 @@ export default function TensorGame() {
     window.addEventListener("resize", handleResize);
 
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
@@ -2142,7 +2152,8 @@ export default function TensorGame() {
             padding: "30px",
             borderRadius: "10px",
             border: "2px solid #00ffff",
-            cursor: "pointer",
+            // The click goes through to the world, which starts the game.
+            pointerEvents: "none",
             maxWidth: "480px",
           }}
         >
