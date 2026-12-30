@@ -920,7 +920,7 @@ export default function GTAEngine3D() {
     // A phone has buttons with words on them instead.
     if (window.matchMedia("(pointer: coarse)").matches) return;
     const hints: Array<[string, string]> = [
-      ["W A S D", "Drive"],
+      ["W A S D", "Move"],
       ["E", "Get out, get in, use things"],
       ["T", "Talk to the city"],
       ["M", "Map"],
@@ -1107,7 +1107,7 @@ export default function GTAEngine3D() {
     scene.add(skylight);
     // Snow lies ankle deep: one sheet a little above the streets.
     const snowfield = new THREE.Mesh(
-      new THREE.PlaneGeometry(9000, 9000),
+      new THREE.PlaneGeometry(9000, 9000, 48, 48),
       new THREE.MeshLambertMaterial({
         color: 0xf6faff,
         transparent: true,
@@ -2731,8 +2731,8 @@ export default function GTAEngine3D() {
         leg.position.set(x, 0.5, 0);
         bench.add(leg);
       });
-      bench.position.set(-10, 0, -4);
-      bench.rotation.y = -Math.PI / 2;
+      bench.position.set(10.4, 0, 0);
+      bench.rotation.y = Math.PI / 2;
       homeCourt.add(bench);
 
       [-8.5, 8.5].forEach((x) => {
@@ -3851,6 +3851,8 @@ export default function GTAEngine3D() {
     // === INPUT HANDLING ===
     const onKeyDown = async (e: KeyboardEvent) => {
       keys[e.key.toLowerCase()] = true;
+      // E can open a text field, and must not end up as its first letter.
+      if (e.key.toLowerCase() === "e") e.preventDefault();
 
       if (e.key.toLowerCase() === "r") {
         e.preventDefault();
@@ -5782,8 +5784,8 @@ export default function GTAEngine3D() {
           style={{
             position: "absolute",
             inset: 0,
-            background: "rgba(4,8,4,0.88)",
-            zIndex: 30,
+            background: "rgba(4,8,4,0.94)",
+            zIndex: 1100,
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
@@ -6132,7 +6134,7 @@ export default function GTAEngine3D() {
         </div>
       </aside>
       {/* Mobile Controls */}
-      {isMobile && (
+      {isMobile && !showMap && (
         <MobileControls
           onMove={handleMobileMove}
           onAction={handleMobileAction}

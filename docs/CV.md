@@ -154,7 +154,7 @@ Key takeaway: \emph{reductio ad absurdum} — proof by contradiction.
 \item \textbf{Simulation:} Real-time physics engines for education and research.
 \end{itemize}
 
-\cvsection{Key Equations & Obsessions}
+\cvsection{Key Equations \& Obsessions}
 
 \textbf{The Fine Structure Constant} — the most mysterious number in physics:
 $$\alpha = \frac{e^2}{4\pi\varepsilon_0\hbar c} \approx \frac{1}{137.036}$$
@@ -186,9 +186,9 @@ These principles guide my work on energy-efficient computation and entropy-aware
 \cvsection{Links}
 
 \begin{itemize}
-\item \textbf{Live Platform:} actinlove.com
-\item \textbf{GitHub:} github.com/ilyadorosh
-\item \textbf{Physics Demos:} actinlove.com/4d (4D spacetime), actinlove.com/nca (cellular automata), actinlove.com/tensor (relativistic rendering)
+\item \textbf{Live Platform:} \printlink{actinlove.com}{https://www.actinlove.com}
+\item \textbf{GitHub:} \printlink{github.com/ilyadorosh}{https://github.com/ilyadorosh}
+\item \textbf{Physics Demos:} \printlink{4D spacetime}{/4d}, \printlink{cellular automata}{/nca}, \printlink{relativistic rendering}{/tensor}
 \end{itemize}
 
 % \cvsection[page2sidebar]{Motivation}

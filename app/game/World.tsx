@@ -305,7 +305,9 @@ export function initWorld(
   const grassTex = new THREE.CanvasTexture(grassCanvas);
   grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
   grassTex.repeat.set(70, 70); // ~128m per tile — visible variation, no obvious tiling up close
-  const grassGeo = new THREE.PlaneGeometry(9000, 9000);
+  // In tiles: across two triangles nine kilometres wide, depth is too coarse
+  // and the lawn swallows the streets lying on it.
+  const grassGeo = new THREE.PlaneGeometry(9000, 9000, 48, 48);
   const grassMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     map: grassTex,

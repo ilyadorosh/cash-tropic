@@ -947,3 +947,13 @@
     text-align: center;
   }
 }
+
+// Paper has one look, whatever the screen is wearing.
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+}
