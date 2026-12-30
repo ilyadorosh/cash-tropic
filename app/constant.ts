@@ -255,6 +255,10 @@ const openaiModels = [
   // "gpt-4-1106-preview",
 ];
 
+// Default for server-side Groq calls. llama-3.3-70b-versatile was shut down on
+// 2026-08-16; Groq lists this model as its replacement.
+export const GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b";
+
 const groqModels = [
   "openai/gpt-oss-120b",
   "groq/compound",
@@ -265,7 +269,6 @@ const groqModels = [
   // "mixtral-8x7b-32768",
   // "llama-3.1-8b-instant",
   "meta-llama/llama-4-scout-17b-16e-instruct",
-  "llama-3.3-70b-versatile",
 ];
 
 // Verified 2026-07-09 against GET https://api.sambanova.ai/v1/models (no

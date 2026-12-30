@@ -1,3 +1,4 @@
+import { GROQ_DEFAULT_MODEL } from "@/app/constant";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -40,8 +41,9 @@ Be engaging but rigorous. Use emojis sparingly. Keep under 400 words.`;
             "Authorization": `Bearer ${groqKey}` 
           },
           body: JSON.stringify({ 
-            model: "llama-3.3-70b-versatile", 
-            max_tokens: 800, 
+            model: GROQ_DEFAULT_MODEL,
+            reasoning_effort: "low", 
+            max_tokens: 1600, 
             temperature: 0.7, 
             messages: [{ role: "user", content: prompt }] 
           })

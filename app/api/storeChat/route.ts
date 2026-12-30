@@ -13,6 +13,12 @@ import {
 // then POSTs only the messages that haven't been saved yet. GET restores
 // either one chat's messages (?sessionId=) or a user's chat list (?userId=).
 
+// Clients send locale-formatted dates, which are not always parseable.
+function parseMessageDate(value: unknown): Date {
+  const parsed = new Date(value as string);
+  return value && !Number.isNaN(parsed.getTime()) ? parsed : new Date();
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -42,7 +48,7 @@ export async function POST(req: NextRequest) {
         chatId: sessionId,
         role: String(m.role ?? "user"),
         content: m.content ?? "",
-        createdAt: m.date ? new Date(m.date) : new Date(),
+        createdAt: parseMessageDate(m.date),
       })),
     });
 

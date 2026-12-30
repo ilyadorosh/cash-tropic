@@ -1,4 +1,4 @@
-import { GROQ_BASE_URL, GroqPath } from "@/app/constant";
+import { GROQ_BASE_URL, GROQ_DEFAULT_MODEL, GroqPath } from "@/app/constant";
 import { createMessage } from "@/app/store/chat";
 import { Redis } from "@upstash/redis";
 import { NextResponse } from "next/server";
@@ -26,7 +26,8 @@ export async function GET(req: Request, context: any) {
         content: params.query,
       },
     ],
-    model: "llama-3.3-70b-versatile",
+    model: GROQ_DEFAULT_MODEL,
+    reasoning_effort: "low",
     max_tokens: 4000,
     temperature: 0.6,
     top_p: 1,
@@ -51,7 +52,6 @@ export async function GET(req: Request, context: any) {
     duplex: "half",
     signal: controller.signal,
   };
-  console.log("fetchOptions", fetchOptions);
 
   const res = await fetch(fetchUrl, fetchOptions);
   console.log("res", res);

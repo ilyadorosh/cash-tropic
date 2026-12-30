@@ -1,3 +1,4 @@
+import { GROQ_DEFAULT_MODEL } from "@/app/constant";
 import { NextRequest, NextResponse } from "next/server";
 import { requestGroq } from "@/app/api/common";
 
@@ -16,7 +17,8 @@ export async function POST(req: NextRequest) {
           content: `Here's a context piece: "${context}"\n\nRespond briefly with your perspective and add relevant emojis. Keep it to 1-2 sentences max.`,
         },
       ],
-      model: "llama-3.3-70b-versatile",
+      model: GROQ_DEFAULT_MODEL,
+      reasoning_effort: "low",
     };
 
     const mockRequest = new NextRequest(

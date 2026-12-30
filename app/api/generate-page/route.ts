@@ -1,3 +1,4 @@
+import { GROQ_DEFAULT_MODEL } from "@/app/constant";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getProfileByUsername,
@@ -192,7 +193,8 @@ Return ONLY the complete HTML code, starting with <!DOCTYPE html> and ending wit
 async function generateWithLLM(prompt: string): Promise<string> {
   const requestBody = {
     messages: [{ role: "user", content: prompt }],
-    model: "llama-3.3-70b-versatile",
+    model: GROQ_DEFAULT_MODEL,
+    reasoning_effort: "low",
   };
 
   const mockRequest = new NextRequest(

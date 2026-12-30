@@ -7,7 +7,6 @@ import { UserCourseData } from "@/app/lib/course-types";
 
 interface UserWithData {
   username: string;
-  context: string | null;
   courseData: UserCourseData | null;
 }
 
@@ -19,9 +18,8 @@ export default async function UsersPage() {
   const usersWithData: UserWithData[] = await Promise.all(
     keys.map(async (key) => {
       const username = key.replace("userCache:", "");
-      const context = await redis.get<string>(key);
       const courseData = await getUserCourseData(username);
-      return { username, context, courseData };
+      return { username, courseData };
     }),
   );
 
@@ -144,15 +142,6 @@ export default async function UsersPage() {
                   transition: "transform 0.2s, box-shadow 0.2s",
                   cursor: "pointer",
                 }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = "translateY(-2px)";
-                  e.currentTarget.style.boxShadow =
-                    "0 6px 20px rgba(0,0,0,0.1)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = "translateY(0)";
-                  e.currentTarget.style.boxShadow = "var(--card-shadow)";
-                }}
               >
                 <div
                   style={{
@@ -218,27 +207,6 @@ export default async function UsersPage() {
                       🏆 {user.courseData.achievements.length} Erfolge
                     </span>
                     <span>👥 {user.courseData.followers.length} Follower</span>
-                  </div>
-                )}
-
-                {/* Context Preview */}
-                {user.context && (
-                  <div
-                    style={{
-                      fontSize: "0.85rem",
-                      opacity: 0.6,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      display: "-webkit-box",
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: "vertical",
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    {typeof user.context === "string"
-                      ? user.context.substring(0, 100)
-                      : JSON.stringify(user.context).substring(0, 100)}
-                    ...
                   </div>
                 )}
               </div>
