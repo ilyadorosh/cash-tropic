@@ -6,11 +6,21 @@ export const dynamic = "force-dynamic";
 
 const WHY: Record<Reason, string> = {
   still:
-    "The player has been standing still for a while. Invite them to something.",
-  bumps: "The player keeps bumping into things. Tease them kindly, or help.",
-  fast: "The player has been driving very fast for a while. React to it.",
-  stars: "The police have started chasing the player. Take a side.",
+    "The player has been standing still for a while. Say what you notice, and change one small, beautiful thing for them.",
+  bumps:
+    "The player keeps bumping into things. Tease them kindly, and change one thing that helps.",
+  fast: "The player has been driving very fast for a while. Answer that with one change.",
+  stars:
+    "The police have started chasing the player. Take a side, with one change.",
 };
+
+/** Groq counts its limits per model, so the small one can step in at once. */
+const STAND_IN = "openai/gpt-oss-20b";
+/** Longest wait for a full minute to pass, in seconds. */
+const PATIENCE = 6;
+
+const sleep = (seconds: number) =>
+  new Promise((done) => setTimeout(done, seconds * 1000));
 
 const RULES = `You are inside a small, warm 3D driving game set in a toy version of Nuremberg.
 You do not describe changes, you make them: every field you fill in happens in the world at once. Null means "leave it".
@@ -75,32 +85,47 @@ export async function POST(req: NextRequest) {
     }));
 
   try {
-    const res = await fetch(`${GROQ_BASE_URL}/v1/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        model: GROQ_DEFAULT_MODEL,
-        reasoning_effort: "low",
-        temperature: 0.8,
-        max_completion_tokens: 1200,
-        response_format: {
-          type: "json_schema",
-          json_schema: { name: "change", strict: true, schema: CHANGE_SCHEMA },
+    const ask = (model: string) =>
+      fetch(`${GROQ_BASE_URL}/v1/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
         },
-        messages: [
-          { role: "system", content: `${role}\n\n${RULES}` },
-          ...talk,
-          {
-            role: "user",
-            content: `[Scene: ${facts(body?.sight)} City now: ${facts(body?.city)}]\n${say || why}`,
+        body: JSON.stringify({
+          model,
+          reasoning_effort: "low",
+          temperature: 0.8,
+          max_completion_tokens: 1200,
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "change",
+              strict: true,
+              schema: CHANGE_SCHEMA,
+            },
           },
-        ],
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
+          messages: [
+            { role: "system", content: `${role}\n\n${RULES}` },
+            ...talk,
+            {
+              role: "user",
+              content: `[Scene: ${facts(body?.sight)} City now: ${facts(body?.city)}]\n${say || why}`,
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+    let res = await ask(GROQ_DEFAULT_MODEL);
+    if (res.status === 429) {
+      const wait = Number(res.headers.get("retry-after")) || PATIENCE;
+      res = await ask(STAND_IN);
+      if (res.status === 429 && wait <= PATIENCE) {
+        await sleep(wait);
+        res = await ask(GROQ_DEFAULT_MODEL);
+      }
+    }
     if (!res.ok) {
       console.error("[mind]", res.status, (await res.text()).slice(0, 300));
       return NextResponse.json(
