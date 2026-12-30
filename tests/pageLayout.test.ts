@@ -52,16 +52,23 @@ test("the NCA gallery is a full-width touch-scrollable document", () => {
   assert.match(root, /user-select:\s*text/);
 });
 
-test("the dashboard uses normal document flow and a responsive play grid", () => {
-  const css = cssFor("app/dashboard/dashboard.module.scss");
-  const dashboard = declarations(css, ".dashboard");
-  const playGrid = declarations(css, ".playGrid");
+for (const page of ["dashboard", "cv"]) {
+  test(`the ${page} uses normal document flow and responsive columns`, () => {
+    const css = cssFor(`app/${page}/${page}.module.scss`);
+    const root = declarations(css, ".root");
+    const columns = declarations(css, ".page");
 
-  assert.match(dashboard, /position:\s*relative/);
-  assert.doesNotMatch(dashboard, /position:\s*fixed/);
-  assert.match(dashboard, /height:\s*auto/);
-  assert.match(dashboard, /min-height:\s*100dvh/);
-  assert.match(dashboard, /overflow-y:\s*visible/);
-  assert.match(playGrid, /display:\s*grid/);
-  assert.match(playGrid, /grid-template-columns:/);
+    assert.match(root, /position:\s*relative/);
+    assert.doesNotMatch(root, /position:\s*fixed/);
+    assert.match(root, /height:\s*auto/);
+    assert.match(root, /min-height:\s*100dvh/);
+    assert.match(root, /overflow-y:\s*visible/);
+    assert.match(columns, /display:\s*grid/);
+    assert.match(columns, /grid-template-columns:/);
+  });
+}
+
+test("the dashboard menu is a grid", () => {
+  const css = cssFor("app/dashboard/dashboard.module.scss");
+  assert.match(declarations(css, ".icons"), /grid-template-columns:/);
 });
