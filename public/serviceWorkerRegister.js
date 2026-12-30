@@ -1,27 +1,12 @@
-if ('serviceWorker' in navigator) {
-  window.addEventListener('DOMContentLoaded', function () {
-    navigator.serviceWorker.register('/serviceWorker.js').then(function (registration) {
-      console.log('ServiceWorker registration successful with scope: ', registration.scope);
-      const sw = registration.installing || registration.waiting
-      if (sw) {
-        sw.onstatechange = function() {
-          if (sw.state === 'installed') {
-            // SW installed.  Reload for SW intercept serving SW-enabled page.
-            console.log('ServiceWorker installed reload page');
-            window.location.reload();
-          }
-        }
-      }
-      registration.update().then(res => {
-        console.log('ServiceWorker registration update: ', res);
-      });
-      window._SW_ENABLED = true
-    }, function (err) {
-      console.error('ServiceWorker registration failed: ', err);
-    });
-    navigator.serviceWorker.addEventListener('controllerchange', function() {
-      console.log('ServiceWorker controllerchange ');
-      window.location.reload(true);
-    });
+// The worker only keeps pictures for the chat. It takes over quietly: reloading
+// for it loaded every first visit twice and cancelled an early tap on a link.
+if ("serviceWorker" in navigator) {
+  const ready = () => {
+    // Until it controls the page, uploads use the fallback in utils/chat.ts.
+    window._SW_ENABLED = Boolean(navigator.serviceWorker.controller);
+  };
+  navigator.serviceWorker.addEventListener("controllerchange", ready);
+  navigator.serviceWorker.register("/serviceWorker.js").then(ready, (err) => {
+    console.error("ServiceWorker registration failed: ", err);
   });
 }
