@@ -17,9 +17,11 @@ import { ServiceProvider, Path } from "../constant";
 import { useAllModels } from "../utils/hooks";
 import { showToast } from "./ui-lib";
 import { hueOf } from "./plaza-utils";
+import { KNOWN } from "./chat-start";
 
-const MAX_MODELS = 8;
-const MAX_MASKS = 4;
+// One row each, so your chats keep the room. The rest wait in the plaza.
+const MAX_MODELS = 3;
+const MAX_MASKS = 3;
 
 // the same little person the big Plaza draws, in CSS: body + head circles
 function Person(props: {
@@ -40,7 +42,7 @@ function Person(props: {
         flexDirection: "column",
         alignItems: "center",
         gap: 2,
-        width: 54,
+        width: 68,
         padding: "4px 0",
         background: "transparent",
         border: "none",
@@ -56,10 +58,10 @@ function Person(props: {
             borderRadius: square ? "30%" : "50%",
             background: `hsl(${hue} 55% 55%)`,
             border: current
-              ? "2px solid #e6b800"
+              ? "2px solid var(--primary)"
               : `2px solid hsl(${hue} 45% 38%)`,
             boxShadow: current
-              ? "0 0 7px rgba(230,184,0,0.65)"
+              ? "0 0 0 2px var(--primary)"
               : "0 1px 2px rgba(0,0,0,0.25)",
             boxSizing: "border-box",
           }}
@@ -79,14 +81,14 @@ function Person(props: {
       </span>
       <span
         style={{
-          fontSize: 9,
-          lineHeight: "11px",
-          maxWidth: 54,
+          fontSize: 12,
+          lineHeight: "15px",
+          maxWidth: 66,
           overflow: "hidden",
           textOverflow: "ellipsis",
           whiteSpace: "nowrap",
           color: "var(--black)",
-          opacity: current ? 0.95 : 0.7,
+          opacity: current ? 1 : 0.8,
           fontWeight: current ? 700 : 400,
         }}
       >
@@ -137,10 +139,8 @@ export default function SidebarPlaza() {
   };
 
   const labelStyle: React.CSSProperties = {
-    fontSize: 9.5,
-    letterSpacing: 1,
-    textTransform: "uppercase",
-    opacity: 0.5,
+    fontSize: 13,
+    fontWeight: 600,
     color: "var(--black)",
     padding: "2px 4px 0",
   };
@@ -154,7 +154,7 @@ export default function SidebarPlaza() {
     <div
       style={{
         flexShrink: 0,
-        borderTop: "1px solid var(--border-in-light, rgba(128,128,128,0.2))",
+        borderTop: "var(--border-in-light)",
         marginTop: 6,
         paddingTop: 4,
         // plaza floor
@@ -164,7 +164,7 @@ export default function SidebarPlaza() {
         borderRadius: 8,
       }}
     >
-      <div style={labelStyle}>models — tap to talk</div>
+      <div style={labelStyle}>Talk to</div>
       <div style={rowStyle}>
         {models.map((m) => {
           const provider = m?.provider?.providerName;
@@ -172,7 +172,7 @@ export default function SidebarPlaza() {
             <Person
               key={`${m.name}@${provider}`}
               hue={hueOf(provider || m.name)}
-              label={m.displayName || m.name}
+              label={KNOWN[m.name]?.name ?? m.displayName ?? m.name}
               title={`${m.displayName || m.name} (${provider ?? "?"})`}
               current={
                 m.name === currentModel &&
@@ -183,19 +183,23 @@ export default function SidebarPlaza() {
           );
         })}
       </div>
-      <div style={labelStyle}>masks — tap for a new chat</div>
-      <div style={rowStyle}>
-        {masks.map((mask) => (
-          <Person
-            key={mask.id}
-            square
-            hue={hueOf(mask.name)}
-            label={mask.name}
-            title={`${mask.name} — system prompt + model config`}
-            onClick={() => pickMask(mask)}
-          />
-        ))}
-      </div>
+      {masks.length > 0 && (
+        <>
+          <div style={labelStyle}>New chat as</div>
+          <div style={rowStyle}>
+            {masks.map((mask) => (
+              <Person
+                key={mask.id}
+                square
+                hue={hueOf(mask.name)}
+                label={mask.name}
+                title={`${mask.name} — system prompt + model config`}
+                onClick={() => pickMask(mask)}
+              />
+            ))}
+          </div>
+        </>
+      )}
       <div style={{ display: "flex", gap: 6, padding: "4px 4px 6px" }}>
         <button
           style={miniDoor}
@@ -206,21 +210,21 @@ export default function SidebarPlaza() {
             setTimeout(() => window.dispatchEvent(new Event("open-plaza")), 80);
           }}
         >
-          ⚡ plaza
+          Plaza
         </button>
         <button
           style={miniDoor}
           title="the 3D city — models, temperature, the world"
           onClick={() => (window.location.href = "/game")}
         >
-          🎮 city
+          City
         </button>
         <button
           style={miniDoor}
           title="all masks"
           onClick={() => navigate(Path.Masks)}
         >
-          🎭 masks
+          Characters
         </button>
       </div>
     </div>
@@ -229,10 +233,11 @@ export default function SidebarPlaza() {
 
 const miniDoor: React.CSSProperties = {
   flex: 1,
-  fontSize: 10.5,
+  fontSize: 13,
+  minHeight: 34,
   padding: "5px 2px",
   borderRadius: 8,
-  border: "1px solid var(--border-in-light, rgba(128,128,128,0.3))",
+  border: "var(--border-in-light)",
   background: "var(--white)",
   color: "var(--black)",
   cursor: "pointer",

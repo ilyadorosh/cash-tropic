@@ -8,7 +8,7 @@ import { TEMPLATES } from "./chat-templates";
 import styles from "./chat-start.module.scss";
 
 /** What the everyday models are good at, in words rather than numbers. */
-const KNOWN: Record<string, { icon: string; name: string }> = {
+export const KNOWN: Record<string, { icon: string; name: string }> = {
   "openai/gpt-oss-120b": { icon: "🧠", name: "Thorough" },
   "openai/gpt-oss-20b": { icon: "⚡", name: "Quick" },
   "groq/compound": { icon: "🌍", name: "Searches the web" },

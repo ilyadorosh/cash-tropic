@@ -1,0 +1,54 @@
+// The chat in the clothes of the rest of the site. Its own old names point at
+// the look's names, so whatever is built with them changes along.
+body.wear {
+  --white: var(--ui-field);
+  --black: var(--ui-ink);
+  --gray: var(--ui-floor);
+  --primary: var(--ui-link);
+  --second: color-mix(in srgb, var(--ui-link) 13%, var(--ui-field));
+  --hover-color: color-mix(in srgb, var(--ui-ink) 9%, transparent);
+  --bar-color: color-mix(in srgb, var(--ui-ink) 22%, transparent);
+  --shadow: var(--ui-shadow);
+  --card-shadow: none;
+  --border-in-light: 1px solid var(--ui-line);
+  --chat-r: min(var(--ui-r-btn), 16px);
+  --chat-go: var(--ui-go);
+  --chat-go-ink: var(--ui-go-ink);
+
+  background: var(--ui-wall) fixed;
+  font-family: var(--ui-font);
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+
+  :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--ui-link);
+    outline-offset: 2px;
+  }
+
+  // The box around it already shows where you type.
+  #chat-input:focus-visible {
+    outline: none;
+  }
+
+  // Never the display face of a look: capitals change what code means.
+  pre,
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  .markdown-body {
+    color: inherit;
+    font-family: inherit;
+  }
+
+  .window-header {
+    border-bottom: 1px solid var(--ui-line);
+    background: var(--ui-title);
+    color: var(--ui-title-ink);
+  }
+}

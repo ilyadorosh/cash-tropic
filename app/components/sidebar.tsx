@@ -3,16 +3,10 @@ import React, { useEffect, useRef, useMemo, useState, Fragment } from "react";
 import styles from "./home.module.scss";
 
 import { IconButton } from "./button";
-import SettingsIcon from "../icons/settings.svg";
-import GithubIcon from "../icons/github.svg";
 import ChatGptIcon from "../icons/InferiorAI.svg";
-import AddIcon from "../icons/add.svg";
-import CloseIcon from "../icons/close.svg";
-import DeleteIcon from "../icons/delete.svg";
 import MaskIcon from "../icons/mask.svg";
 import DragIcon from "../icons/drag.svg";
 import DiscoveryIcon from "../icons/discovery.svg";
-import LightningIcon from "../icons/lightning.svg";
 
 import Locale from "../locales";
 
@@ -292,73 +286,27 @@ export function SideBar(props: { className?: string }) {
         {/* the chat map IS the list now — one memory, one view */}
       </SideBarBody>
       <TtsControls />
-      <SideBarTail
-        primaryAction={
-          <>
-            <div className={styles["sidebar-action"] + " " + styles.mobile}>
-              <IconButton
-                icon={<DeleteIcon />}
-                onClick={async () => {
-                  if (await showConfirm(Locale.Home.DeleteChat)) {
-                    chatStore.deleteSession(chatStore.currentSessionIndex);
-                  }
-                }}
-              />
-            </div>
-            <div className={styles["sidebar-action"]}>
-              <Link to={Path.Settings}>
-                <IconButton icon={<SettingsIcon />} shadow />
-              </Link>
-            </div>
-            <div className={styles["sidebar-action"]}>
-              <Link to={Path.Love}>
-                <IconButton
-                  icon={<MaskIcon />}
-                  shadow
-                  title="36 Questions to Fall in Love"
-                />
-              </Link>
-            </div>
-            {/* <div className={styles["sidebar-action"]}>
-              <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-                <IconButton icon={<GithubIcon />} shadow />
-              </a>
-            </div> */}
-            <div className={styles["sidebar-action"]}>
-              <Link to={Path.Experimental}>
-                <IconButton icon={<GithubIcon />} shadow />
-              </Link>
-            </div>
-          </>
-        }
-        secondaryAction={
-          <>
-            <div className={styles["sidebar-action"]}>
-              {/* /dashboard is an app-router page outside the SPA router, so
-                  a plain anchor (full navigation) is required here */}
-              <a href="/dashboard" style={{ textDecoration: "none" }}>
-                <IconButton
-                  icon={<LightningIcon />}
-                  text={shouldNarrow ? undefined : "Dashboard"}
-                  title="Dashboard"
-                  shadow
-                />
-              </a>
-            </div>
-            <div className={styles["sidebar-action"]}>
-              <IconButton
-                icon={<AddIcon />}
-                text={shouldNarrow ? undefined : Locale.Home.NewChat}
-                onClick={() => {
-                  chatStore.freshSession();
-                  navigate(Path.Chat);
-                }}
-                shadow
-              />
-            </div>
-          </>
-        }
-      />
+      <div className={styles["sidebar-foot"]}>
+        <button
+          type="button"
+          onClick={() => {
+            chatStore.freshSession();
+            navigate(Path.Chat);
+          }}
+        >
+          {shouldNarrow ? "+" : Locale.Home.NewChat}
+        </button>
+        {!shouldNarrow && (
+          <nav aria-label="More of the site">
+            <Link to={Path.Settings}>{Locale.Settings.Title}</Link>
+            <Link to={Path.Love}>36 questions</Link>
+            <Link to={Path.Experimental}>Experiments</Link>
+            {/* These are outside the chat's own router. */}
+            <a href="/dashboard">Dashboard</a>
+            <a href="/">Island</a>
+          </nav>
+        )}
+      </div>
     </SideBarContainer>
   );
 }

@@ -5,6 +5,8 @@ require("../polyfill");
 import { useState, useEffect } from "react";
 
 import styles from "./home.module.scss";
+import "../looks/looks.scss";
+import "./chat-wear.scss";
 
 import BotIcon from "../icons/bot.svg";
 import LoadingIcon from "../icons/three-dots.svg";
@@ -76,6 +78,9 @@ const NCAPage = dynamic(async () => await import("@/app/nca/NcaGallery"), {
   loading: () => <Loading noLogo />,
 });
 
+/** Looks with light words on dark ground. */
+const NIGHT = ["sys", "vapor", "matrix", "agent"];
+
 export function useSwitchTheme() {
   const config = useAppConfig();
 
@@ -84,6 +89,7 @@ export function useSwitchTheme() {
     document.body.classList.remove("dark");
     document.body.classList.remove("mania");
     document.body.classList.remove("nvidia");
+    document.body.classList.remove("wear");
 
     if (config.theme === "dark") {
       document.body.classList.add("dark");
@@ -93,6 +99,27 @@ export function useSwitchTheme() {
       document.body.classList.add("mania");
     } else if (config.theme === "nvidia") {
       document.body.classList.add("nvidia");
+    }
+
+    // Without a theme of its own, the chat wears the look of the whole site.
+    const look = document.documentElement;
+    if (!look.dataset.look) {
+      try {
+        look.dataset.look = localStorage.getItem("look") ?? "aqua";
+      } catch {
+        look.dataset.look = "aqua";
+      }
+    }
+    const wear = () => {
+      const night = NIGHT.includes(look.dataset.look ?? "");
+      document.body.classList.toggle("dark", night);
+      document.body.classList.toggle("light", !night);
+    };
+    const watch = new MutationObserver(wear);
+    if (config.theme === "auto") {
+      document.body.classList.add("wear");
+      wear();
+      watch.observe(look, { attributeFilter: ["data-look"] });
     }
 
     const metaDescriptionDark = document.querySelector(
@@ -118,6 +145,10 @@ export function useSwitchTheme() {
       metaDescriptionLight?.setAttribute("content", themeColor);
       metaDescriptionNvidia?.setAttribute("content", themeColor);
     }
+    return () => {
+      watch.disconnect();
+      document.body.classList.remove("wear");
+    };
   }, [config.theme]);
 }
 

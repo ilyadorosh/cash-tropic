@@ -356,3 +356,77 @@
 .rtl-screen {
   direction: rtl;
 }
+
+.sidebar-foot {
+  padding-top: 12px;
+
+  > button {
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-radius: var(--chat-r, 10px);
+    background: var(--chat-go, var(--primary));
+    background-origin: border-box;
+    color: var(--chat-go-ink, #fff);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:hover {
+      filter: brightness(1.08);
+    }
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    margin-top: 6px;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    color: inherit;
+    font-size: 14px;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+// In the clothes of the site the window is a real window: glass over the wall
+// where the look has glass, flat where it is flat.
+:global(body.wear) {
+  .container {
+    border: var(--ui-edge) solid var(--ui-line);
+    border-radius: var(--ui-r);
+    background: var(--ui-win);
+    -webkit-backdrop-filter: blur(var(--ui-blur));
+    backdrop-filter: blur(var(--ui-blur));
+  }
+
+  .sidebar {
+    border-right: 1px solid var(--ui-line);
+    background: color-mix(in srgb, var(--ui-floor) 80%, transparent);
+    box-shadow: none;
+  }
+
+  @media only screen and (max-width: 600px) {
+    .container {
+      border: 0;
+      border-radius: 0;
+      // A blur here would trap the menus of the chat inside the window.
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    .sidebar {
+      background: var(--ui-floor);
+    }
+  }
+}

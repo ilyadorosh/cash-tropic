@@ -12,6 +12,20 @@
   max-width: calc(100% - 100px);
   overflow: hidden;
 
+  // In the chat the title is a button: press it to rename.
+  &:is(button) {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
   .window-header-main-title {
     font-size: 20px;
     font-weight: bolder;
@@ -27,8 +41,34 @@
   }
 }
 
+.window-actions + button.window-header-title {
+  margin-left: 12px;
+}
+
 .window-actions {
   display: inline-flex;
+  align-items: center;
+
+  .ui-looks {
+    z-index: 30;
+    margin: 0;
+
+    > button {
+      min-height: 38px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 8px;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-size: 15px;
+      cursor: pointer;
+
+      &:hover {
+        background: var(--hover-color);
+      }
+    }
+  }
 }
 
 .window-action-button:not(:first-child) {

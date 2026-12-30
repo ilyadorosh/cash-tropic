@@ -12,6 +12,7 @@ import { Path } from "@/app/constant";
 import { showConfirm } from "./ui-lib";
 import Locale from "../locales";
 import SidebarPlaza from "./sidebar-plaza";
+import { KNOWN } from "./chat-start";
 
 type ChatId = string;
 interface ChatMeta {
@@ -39,6 +40,23 @@ export default function ChatMapSidebar(): JSX.Element {
 
   const navigate = useNavigate();
 
+  // The store changes its sessions in place, so watch what is shown of them.
+  const pulse = (sessions ?? [])
+    .map((s) => `${s.id} ${s.topic} ${s.lastUpdate} ${s.messages?.length}`)
+    .join();
+  const [dress, setDress] = useState("");
+  useEffect(() => {
+    const read = () =>
+      setDress(
+        `${document.documentElement.dataset.look} ${document.body.className}`,
+      );
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(document.documentElement, { attributeFilter: ["data-look"] });
+    watch.observe(document.body, { attributeFilter: ["class"] });
+    return () => watch.disconnect();
+  }, []);
+
   const chats = useMemo<ChatMeta[]>(() => {
     return (sessions ?? []).map((s: ChatSession, idx) => {
       const messages = Array.isArray(s.messages) ? s.messages : [];
@@ -63,13 +81,15 @@ export default function ChatMapSidebar(): JSX.Element {
         count: messages.length,
       };
     });
-  }, [sessions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessions, pulse]);
 
   const idToIndex = useMemo(() => {
     const map = new Map<string, number>();
     sessions?.forEach((s, i) => map.set(String(s.id ?? i), i));
     return map;
-  }, [sessions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessions, pulse]);
 
   const activeId = useMemo(
     () => String(sessions?.[currentSessionIndex]?.id ?? currentSessionIndex),
@@ -133,7 +153,7 @@ export default function ChatMapSidebar(): JSX.Element {
       ctx.fillStyle = "rgba(128,128,128,0.8)";
       ctx.font = "12px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("no memories yet", width / 2, y + 22);
+      ctx.fillText("No chats yet", width / 2, y + 22);
       return;
     }
 
@@ -162,15 +182,17 @@ export default function ChatMapSidebar(): JSX.Element {
       if (isHover) {
         ctx.beginPath();
         ctx.arc(x, y, radius + 5, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(29,147,171,0.15)";
+        ctx.globalAlpha = 0.15;
+        ctx.fillStyle = primary;
         ctx.fill();
+        ctx.globalAlpha = 1;
       }
       dotMapRef.current.push({ id: c.id, x, y, r: hitR });
     });
 
     const fmt = (ts: number) => new Date(ts).toLocaleDateString();
     ctx.fillStyle = "rgba(128,128,128,0.8)";
-    ctx.font = "10px system-ui, sans-serif";
+    ctx.font = "12px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillText(fmt(timeline[0].lastUpdate), pad, y + 22);
     ctx.textAlign = "right";
@@ -179,7 +201,7 @@ export default function ChatMapSidebar(): JSX.Element {
       width - pad,
       y + 22,
     );
-  }, [chats, hoverId, activeId]);
+  }, [chats, hoverId, activeId, dress]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -252,13 +274,15 @@ export default function ChatMapSidebar(): JSX.Element {
   const searchStyle: React.CSSProperties = {
     padding: "7px 10px",
     borderRadius: 8,
-    border: "1px solid var(--border-in-light, #ddd)",
-    outline: "none",
+    border: "var(--border-in-light)",
+    textAlign: "left",
+    maxWidth: "none",
+    minHeight: 40,
     width: "100%",
     boxSizing: "border-box",
     background: "var(--white)",
     color: "var(--black)",
-    fontSize: 13,
+    fontSize: 16,
   };
 
   return (
@@ -278,14 +302,14 @@ export default function ChatMapSidebar(): JSX.Element {
       />
       <input
         aria-label="Search chats by title or snippet"
-        placeholder="search your memory…"
+        placeholder="Search your chats"
         style={searchStyle}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
 
       <div
-        style={{ overflowY: "auto", flex: 1, paddingRight: 2, minHeight: 0 }}
+        style={{ overflowY: "auto", flex: 1, paddingRight: 2, minHeight: 130 }}
       >
         {filtered.length === 0 ? (
           <div style={{ opacity: 0.6, padding: 12, fontSize: 13 }}>
@@ -322,7 +346,6 @@ export default function ChatMapSidebar(): JSX.Element {
                   flexDirection: "column",
                   gap: 3,
                   cursor: "pointer",
-                  outline: "none",
                   position: "relative",
                   background: isActive
                     ? "var(--white)"
@@ -346,7 +369,7 @@ export default function ChatMapSidebar(): JSX.Element {
                 >
                   <div
                     style={{
-                      fontSize: 13,
+                      fontSize: 15,
                       fontWeight: 600,
                       whiteSpace: "nowrap",
                       overflow: "hidden",
@@ -380,8 +403,8 @@ export default function ChatMapSidebar(): JSX.Element {
                 </div>
                 <div
                   style={{
-                    fontSize: 11,
-                    opacity: 0.65,
+                    fontSize: 13,
+                    opacity: 0.75,
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
@@ -394,25 +417,21 @@ export default function ChatMapSidebar(): JSX.Element {
                     display: "flex",
                     gap: 8,
                     alignItems: "center",
-                    fontSize: 10.5,
-                    opacity: 0.75,
+                    fontSize: 12,
+                    opacity: 0.8,
                   }}
                 >
                   {/* the model is a character, not a hidden setting */}
                   {c.model && (
                     <span
                       style={{
-                        fontFamily: "monospace",
-                        border: "1px solid var(--border-in-light, #ddd)",
-                        borderRadius: 6,
-                        padding: "0 5px",
                         maxWidth: 140,
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
                       }}
                     >
-                      🤖 {c.model}
+                      {KNOWN[c.model]?.name ?? c.model.split("/").pop()}
                     </span>
                   )}
                   <span>{c.count} msgs</span>

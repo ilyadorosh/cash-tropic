@@ -9,39 +9,17 @@ import React, {
   RefObject,
 } from "react";
 
-import SendWhiteIcon from "../icons/send-white.svg";
 import BrainIcon from "../icons/brain.svg";
-import RenameIcon from "../icons/rename.svg";
 import ExportIcon from "../icons/share.svg";
 import ReturnIcon from "../icons/return.svg";
 import CopyIcon from "../icons/copy.svg";
 import LoadingIcon from "../icons/three-dots.svg";
-import LoadingButtonIcon from "../icons/loading.svg";
-import PromptIcon from "../icons/prompt.svg";
-import MaskIcon from "../icons/mask.svg";
 import MaxIcon from "../icons/max.svg";
 import MinIcon from "../icons/min.svg";
 import ResetIcon from "../icons/reload.svg";
-import BreakIcon from "../icons/break.svg";
-import SettingsIcon from "../icons/chat-settings.svg";
 import DeleteIcon from "../icons/clear.svg";
-import PinIcon from "../icons/pin.svg";
-import EditIcon from "../icons/rename.svg";
-import UploadIcon from "../icons/upload.svg";
 import ConfirmIcon from "../icons/confirm.svg";
 import CancelIcon from "../icons/cancel.svg";
-import ImageIcon from "../icons/image.svg";
-
-import LightIcon from "../icons/light.svg";
-import DarkIcon from "../icons/dark.svg";
-import ManiaIcon from "../icons/chatgpt.svg";
-import NvidiaIcon from "../icons/nvidia.svg";
-import AutoIcon from "../icons/auto.svg";
-import BottomIcon from "../icons/bottom.svg";
-import StopIcon from "../icons/pause.svg";
-import RobotIcon from "../icons/robot.svg";
-import PluginIcon from "../icons/plugin.svg";
-import GameIcon from "../icons/game.svg";
 
 import {
   ChatMessage,
@@ -111,7 +89,9 @@ const GameChatNav = dynamic(
   { loading: () => null },
 );
 import SwapDemo from "@/app/components/SwapDemo";
-import { ChatStart } from "./chat-start";
+import { ChatStart, KNOWN } from "./chat-start";
+import { barStyles as tool, More, type Tool, Verbs, Who } from "./chat-tools";
+import { Looks } from "../looks/Looks";
 import { BLANK } from "./chat-templates";
 
 // Add these helpers near the top-level (once per file)
@@ -468,34 +448,22 @@ export function ChatActions(props: {
   setAttachImages: (images: string[]) => void;
   setUploading: (uploading: boolean) => void;
   showPromptModal: () => void;
-  scrollToBottom: () => void;
   showPromptHints: () => void;
-  hitBottom: boolean;
+  showModels: () => void;
   uploading: boolean;
+  canSend: boolean;
+  send: () => void;
 }) {
-  const config = useAppConfig();
   const navigate = useNavigate();
   const chatStore = useChatStore();
-
-  // switch themes
-  const theme = config.theme;
-  function nextTheme() {
-    const themes = [
-      Theme.Auto,
-      Theme.Light,
-      Theme.Dark,
-      Theme.Mania,
-      Theme.Nvidia,
-    ];
-    const themeIndex = themes.indexOf(theme);
-    const nextIndex = (themeIndex + 1) % themes.length;
-    const nextTheme = themes[nextIndex];
-    config.update((config) => (config.theme = nextTheme));
-  }
 
   // stop all responses
   const couldStop = ChatControllerPool.hasPending();
   const stopAll = () => ChatControllerPool.stopAll();
+  const session = chatStore.currentSession();
+  const { mask } = session;
+  const from = session.clearContextIndex ?? 0;
+  const forgot = from > 0 && from === session.messages.length;
 
   // switch model
   const currentModel = chatStore.currentSession().mask.modelConfig.model;
@@ -525,8 +493,6 @@ export function ChatActions(props: {
     );
     return model?.displayName ?? "";
   }, [models, currentModel, currentProviderName]);
-  const [showModelSelector, setShowModelSelector] = useState(false);
-  const [showPluginSelector, setShowPluginSelector] = useState(false);
   const [showUploadImage, setShowUploadImage] = useState(false);
   const [showGameNav, setShowGameNav] = useState(false);
 
@@ -556,168 +522,101 @@ export function ChatActions(props: {
         session.mask.modelConfig.providerName = nextModel?.provider
           ?.providerName as ServiceProvider;
       });
-      showToast(
-        nextModel?.provider?.providerName == "ByteDance"
-          ? nextModel.displayName
-          : nextModel.name,
-      );
+      // Only news in a chat that has already begun.
+      if (chatStore.currentSession().messages.length > 0)
+        showToast(
+          nextModel?.provider?.providerName == "ByteDance"
+            ? nextModel.displayName
+            : nextModel.name,
+        );
     }
   }, [chatStore, currentModel, models]);
 
-  return (
-    <div className={styles["chat-input-actions"]}>
-      {couldStop && (
-        <ChatAction
-          onClick={stopAll}
-          text={Locale.Chat.InputActions.Stop}
-          icon={<StopIcon />}
-        />
-      )}
-      {!props.hitBottom && (
-        <ChatAction
-          onClick={props.scrollToBottom}
-          text={Locale.Chat.InputActions.ToBottom}
-          icon={<BottomIcon />}
-        />
-      )}
-      {props.hitBottom && (
-        <ChatAction
-          onClick={props.showPromptModal}
-          text={Locale.Chat.InputActions.Settings}
-          icon={<SettingsIcon />}
-        />
-      )}
-
-      {showUploadImage && (
-        <ChatAction
-          onClick={props.uploadImage}
-          text={Locale.Chat.InputActions.UploadImage}
-          icon={props.uploading ? <LoadingButtonIcon /> : <ImageIcon />}
-        />
-      )}
-      <ChatAction
-        onClick={nextTheme}
-        text={Locale.Chat.InputActions.Theme[theme]}
-        icon={
-          <>
-            {theme === Theme.Auto ? (
-              <AutoIcon />
-            ) : theme === Theme.Mania ? (
-              <ManiaIcon />
-            ) : theme === Theme.Light ? (
-              <LightIcon />
-            ) : theme === Theme.Dark ? (
-              <DarkIcon />
-            ) : theme === Theme.Nvidia ? (
-              <NvidiaIcon />
-            ) : null}
-          </>
+  const known = KNOWN[currentModel];
+  const tools: Tool[] = [
+    {
+      icon: "📝",
+      name: "Start from a prompt",
+      what: "Or type / at any time",
+      run: props.showPromptHints,
+    },
+    {
+      icon: "🎭",
+      name: "Another character",
+      what: `Now: ${mask.name}`,
+      run: () => navigate(Path.Masks),
+    },
+    {
+      icon: "🚶",
+      name: "Meet the models",
+      what: "Walk around the plaza and talk to one",
+      run: () => setShowGameNav(true),
+    },
+    forgot
+      ? {
+          icon: "🧠",
+          name: "Remember it again",
+          what: "Takes back the forgetting",
+          run: () => remember(undefined),
         }
-      />
+      : {
+          icon: "🧹",
+          name: "Forget what came before",
+          what: `It sees the last ${mask.modelConfig.historyMessageCount} messages and a summary`,
+          run: () => remember(session.messages.length),
+        },
+    {
+      icon: "🎚️",
+      name: "This chat's settings",
+      what: `Creativity ${mask.modelConfig.temperature}, answers up to ${mask.modelConfig.max_tokens} tokens`,
+      run: props.showPromptModal,
+    },
+  ];
+  function remember(from: number | undefined) {
+    chatStore.updateCurrentSession((session) => {
+      session.clearContextIndex = from;
+      if (from !== undefined) session.memoryPrompt = "";
+    });
+  }
 
-      <ChatAction
-        onClick={props.showPromptHints}
-        text={Locale.Chat.InputActions.Prompt}
-        icon={<PromptIcon />}
+  return (
+    <div className={tool.bar}>
+      <Who
+        face={
+          known ? (
+            <span aria-hidden="true">{known.icon}</span>
+          ) : (
+            <MaskAvatar avatar={mask.avatar} model={currentModel} />
+          )
+        }
+        name={known?.name ?? (currentModelName || currentModel)}
+        title={currentModel}
+        onClick={props.showModels}
       />
-
-      <ChatAction
-        onClick={() => {
-          navigate(Path.Masks);
-        }}
-        text={Locale.Chat.InputActions.Masks}
-        icon={<MaskIcon />}
-      />
-
-      <ChatAction
-        onClick={() => setShowGameNav(true)}
-        text={Locale.Chat.InputActions.GameNav}
-        icon={<GameIcon />}
-      />
-
-      <ChatAction
-        text={Locale.Chat.InputActions.Clear}
-        icon={<BreakIcon />}
-        onClick={() => {
-          chatStore.updateCurrentSession((session) => {
-            if (session.clearContextIndex === session.messages.length) {
-              session.clearContextIndex = undefined;
-            } else {
-              session.clearContextIndex = session.messages.length;
-              session.memoryPrompt = ""; // will clear memory
-            }
-          });
-        }}
-      />
-
-      {/* the model is a character you walk up to — plaza first, list as
-          the escape hatch inside it */}
-      <ChatAction
-        onClick={() => setShowGameNav(true)}
-        text={currentModelName}
-        icon={<RobotIcon />}
-      />
-
-      {showModelSelector && (
-        <Selector
-          defaultSelectedValue={`${currentModel}@${currentProviderName}`}
-          items={models.map((m) => ({
-            title: `${m.displayName}${
-              m?.provider?.providerName
-                ? "(" + m?.provider?.providerName + ")"
-                : ""
-            }`,
-            value: `${m.name}@${m?.provider?.providerName}`,
-          }))}
-          onClose={() => setShowModelSelector(false)}
-          onSelection={(s) => {
-            if (s.length === 0) return;
-            const [model, providerName] = s[0].split("@");
-            chatStore.updateCurrentSession((session) => {
-              session.mask.modelConfig.model = model as ModelType;
-              session.mask.modelConfig.providerName =
-                providerName as ServiceProvider;
-              session.mask.syncGlobalConfig = false;
-            });
-            if (providerName == "ByteDance") {
-              const selectedModel = models.find(
-                (m) =>
-                  m.name == model && m?.provider?.providerName == providerName,
-              );
-              showToast(selectedModel?.displayName ?? "");
-            } else {
-              showToast(model);
-            }
-          }}
-        />
+      {showUploadImage && (
+        <button
+          type="button"
+          className={tool.quiet}
+          disabled={props.uploading}
+          onClick={props.uploadImage}
+        >
+          {props.uploading ? "Loading…" : "Picture"}
+        </button>
       )}
-
-      {/* <ChatAction
-        onClick={() => setShowPluginSelector(true)}
-        text={Locale.Plugin.Name}
-        icon={<PluginIcon />}
-      /> */}
-      {showPluginSelector && (
-        <Selector
-          multiple
-          defaultSelectedValue={chatStore.currentSession().mask?.plugin}
-          items={[
-            {
-              title: Locale.Plugin.Artifacts,
-              value: Plugin.Artifacts,
-            },
-          ]}
-          onClose={() => setShowPluginSelector(false)}
-          onSelection={(s) => {
-            const plugin = s[0];
-            chatStore.updateCurrentSession((session) => {
-              session.mask.plugin = s;
-            });
-            if (plugin) {
-              showToast(plugin);
-            }
-          }}
-        />
+      <More tools={tools} />
+      {couldStop ? (
+        <button type="button" className={tool.send} onClick={stopAll}>
+          {Locale.Chat.InputActions.Stop}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={tool.send}
+          disabled={!props.canSend}
+          onClick={props.send}
+        >
+          {Locale.Chat.Send}
+        </button>
       )}
 
       {showGameNav && (
@@ -725,7 +624,7 @@ export function ChatActions(props: {
           onClose={() => setShowGameNav(false)}
           onOpenList={() => {
             setShowGameNav(false);
-            setShowModelSelector(true);
+            props.showModels();
           }}
         />
       )}
@@ -1385,6 +1284,30 @@ function ChatInner() {
     session.mask.context.length === 0 &&
     accessStore.isAuthorized();
 
+  const editMessage = async (message: RenderMessage) => {
+    const text = await showPrompt(
+      Locale.Chat.Actions.Edit,
+      getMessageTextContent(message),
+      10,
+    );
+    const images = getMessageImages(message);
+    const content: string | MultimodalContent[] = images.length
+      ? [
+          { type: "text", text },
+          ...images.map((url) => ({
+            type: "image_url" as const,
+            image_url: { url },
+          })),
+        ]
+      : text;
+    chatStore.updateCurrentSession((session) => {
+      const m = session.mask.context
+        .concat(session.messages)
+        .find((m) => m.id === message.id);
+      if (m) m.content = content;
+    });
+  };
+
   /** Puts a template in the box with its blank selected, ready to replace. */
   const fillTemplate = (text: string) => {
     setUserInput(text);
@@ -1413,52 +1336,21 @@ function ChatInner() {
           </div>
         )}
 
-        <div className={`window-header-title ${styles["chat-body-title"]}`}>
-          <div
-            className={`window-header-main-title ${styles["chat-body-main-title"]}`}
-            onClickCapture={() => setIsEditingMessage(true)}
-          >
+        <button
+          type="button"
+          className={`window-header-title ${styles["chat-body-title"]}`}
+          title={Locale.Chat.Rename}
+          onClick={() => setIsEditingMessage(true)}
+        >
+          <span className="window-header-main-title">
             {!session.topic ? DEFAULT_TOPIC : session.topic}
-          </div>
-          <div className="window-header-sub-title">
+          </span>
+          <span className="window-header-sub-title">
             {Locale.Chat.SubTitle(session.messages.length)}
-          </div>
-          <button
-            onClick={() => setShowHeaderModelSelector(true)}
-            title="Change model"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              marginTop: 4,
-              padding: "2px 10px",
-              fontSize: 12,
-              fontFamily: "monospace",
-              border: "1px solid var(--border-in-light, #ddd)",
-              borderRadius: 20,
-              background: "var(--white)",
-              color: "var(--black)",
-              cursor: "pointer",
-              maxWidth: "100%",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            🤖 {session.mask.modelConfig.model}
-            <span style={{ opacity: 0.5 }}>▾</span>
-          </button>
-        </div>
+          </span>
+        </button>
         <div className="window-actions">
-          {!isMobileScreen && (
-            <div className="window-action-button">
-              <IconButton
-                icon={<RenameIcon />}
-                bordered
-                onClick={() => setIsEditingMessage(true)}
-              />
-            </div>
-          )}
+          <Looks onWear={() => config.update((c) => (c.theme = Theme.Auto))} />
           <div className="window-action-button">
             <IconButton
               icon={<ExportIcon />}
@@ -1557,40 +1449,6 @@ function ChatInner() {
                 <div className={styles["chat-message-container"]}>
                   <div className={styles["chat-message-header"]}>
                     <div className={styles["chat-message-avatar"]}>
-                      <div className={styles["chat-message-edit"]}>
-                        <IconButton
-                          icon={<EditIcon />}
-                          onClick={async () => {
-                            const newMessage = await showPrompt(
-                              Locale.Chat.Actions.Edit,
-                              getMessageTextContent(message),
-                              10,
-                            );
-                            let newContent: string | MultimodalContent[] =
-                              newMessage;
-                            const images = getMessageImages(message);
-                            if (images.length > 0) {
-                              newContent = [{ type: "text", text: newMessage }];
-                              for (let i = 0; i < images.length; i++) {
-                                newContent.push({
-                                  type: "image_url",
-                                  image_url: {
-                                    url: images[i],
-                                  },
-                                });
-                              }
-                            }
-                            chatStore.updateCurrentSession((session) => {
-                              const m = session.mask.context
-                                .concat(session.messages)
-                                .find((m) => m.id === message.id);
-                              if (m) {
-                                m.content = newContent;
-                              }
-                            });
-                          }}
-                        ></IconButton>
-                      </div>
                       {isUser ? (
                         <Avatar avatar={config.avatar} />
                       ) : (
@@ -1608,67 +1466,6 @@ function ChatInner() {
                         </>
                       )}
                     </div>
-
-                    {showActions && (
-                      <div className={styles["chat-message-actions"]}>
-                        <div className={styles["chat-input-actions"]}>
-                          {message.streaming ? (
-                            <ChatAction
-                              text={Locale.Chat.Actions.Stop}
-                              icon={<StopIcon />}
-                              onClick={() => onUserStop(message.id ?? i)}
-                            />
-                          ) : (
-                            <>
-                              <ChatAction
-                                text={Locale.Chat.Actions.Retry}
-                                icon={<ResetIcon />}
-                                onClick={() => onResend(message)}
-                              />
-
-                              <ChatAction
-                                text={Locale.Chat.Actions.Delete}
-                                icon={<DeleteIcon />}
-                                onClick={() => onDelete(message.id ?? i)}
-                              />
-
-                              <ChatAction
-                                text={Locale.Chat.Actions.Pin}
-                                icon={<PinIcon />}
-                                onClick={() => onPinMessage(message)}
-                              />
-                              <ChatAction
-                                icon={<UploadIcon />}
-                                text={"Save"}
-                                onClick={() => {
-                                  console.log(
-                                    "Will save. also, Jackpot $200 000 Calculate energy in Joules",
-                                  );
-                                }}
-                              />
-                              <ChatAction
-                                icon={<ResetIcon />}
-                                text={"Translate 🇩🇪"}
-                                onClick={() => {
-                                  speakAloud(message);
-                                  console.log("🇩🇪");
-                                }}
-                              />
-
-                              <ChatAction
-                                text={Locale.Chat.Actions.Copy}
-                                icon={<CopyIcon />}
-                                onClick={() =>
-                                  copyToClipboard(
-                                    getMessageTextContent(message),
-                                  )
-                                }
-                              />
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    )}
                   </div>
                   {showTyping && (
                     <div className={styles["chat-message-status"]}>
@@ -1724,6 +1521,48 @@ function ChatInner() {
                     )}
                   </div>
 
+                  {showActions && (
+                    <div className={styles["chat-message-verbs"]}>
+                      <Verbs
+                        verbs={
+                          message.streaming
+                            ? [
+                                [
+                                  Locale.Chat.Actions.Stop,
+                                  () => onUserStop(message.id ?? i),
+                                ],
+                              ]
+                            : [
+                                [
+                                  Locale.Chat.Actions.Copy,
+                                  () =>
+                                    copyToClipboard(
+                                      getMessageTextContent(message),
+                                    ),
+                                ],
+                                ["Read aloud", () => speakAloud(message)],
+                                [
+                                  Locale.Chat.Actions.Retry,
+                                  () => onResend(message),
+                                ],
+                                [
+                                  Locale.Chat.Actions.Pin,
+                                  () => onPinMessage(message),
+                                ],
+                                [
+                                  Locale.Chat.Actions.Edit,
+                                  () => editMessage(message),
+                                ],
+                                [
+                                  Locale.Chat.Actions.Delete,
+                                  () => onDelete(message.id ?? i),
+                                ],
+                              ]
+                        }
+                      />
+                    </div>
+                  )}
+
                   <div className={styles["chat-message-action-date"]}>
                     {isContext
                       ? Locale.Chat.IsContext
@@ -1740,39 +1579,22 @@ function ChatInner() {
       <div className={styles["chat-input-panel"]}>
         <PromptHints prompts={promptHints} onPromptSelect={onPromptSelect} />
 
-        <ChatActions
-          uploadImage={uploadImage}
-          setAttachImages={setAttachImages}
-          setUploading={setUploading}
-          showPromptModal={() => setShowPromptModal(true)}
-          scrollToBottom={scrollToBottom}
-          hitBottom={hitBottom}
-          uploading={uploading}
-          showPromptHints={() => {
-            // Click again to close
-            if (promptHints.length > 0) {
-              setPromptHints([]);
-              return;
-            }
-
-            inputRef.current?.focus();
-            setUserInput("/");
-            onSearch("");
-          }}
-        />
-        <label
-          className={`${styles["chat-input-panel-inner"]} ${
-            attachImages.length != 0
-              ? styles["chat-input-panel-inner-attach"]
-              : ""
-          }`}
-          htmlFor="chat-input"
-        >
+        {!hitBottom && !isFresh && (
+          <button
+            type="button"
+            className={tool.latest}
+            onClick={scrollToBottom}
+          >
+            ↓ {Locale.Chat.InputActions.ToBottom}
+          </button>
+        )}
+        <div className={tool.box}>
           <textarea
             id="chat-input"
             ref={inputRef}
-            className={styles["chat-input"]}
-            placeholder={Locale.Chat.Input(submitKey)}
+            placeholder={
+              isMobileScreen ? "Ask anything" : Locale.Chat.Input(submitKey)
+            }
             onInput={(e) => onInput(e.currentTarget.value)}
             value={userInput}
             onKeyDown={onInputKeyDown}
@@ -1782,7 +1604,9 @@ function ChatInner() {
             rows={inputRows}
             autoFocus={autoFocus}
             style={{
-              fontSize: config.fontSize,
+              fontSize: isMobileScreen
+                ? Math.max(16, config.fontSize)
+                : config.fontSize,
             }}
           />
           {attachImages.length != 0 && (
@@ -1808,14 +1632,28 @@ function ChatInner() {
               })}
             </div>
           )}
-          <IconButton
-            icon={<SendWhiteIcon />}
-            text={Locale.Chat.Send}
-            className={styles["chat-input-send"]}
-            type="primary"
-            onClick={() => doSubmit(userInput)}
+          <ChatActions
+            uploadImage={uploadImage}
+            setAttachImages={setAttachImages}
+            setUploading={setUploading}
+            showPromptModal={() => setShowPromptModal(true)}
+            showModels={() => setShowHeaderModelSelector(true)}
+            uploading={uploading}
+            canSend={userInput.trim() !== "" || attachImages.length > 0}
+            send={() => doSubmit(userInput)}
+            showPromptHints={() => {
+              // Click again to close
+              if (promptHints.length > 0) {
+                setPromptHints([]);
+                return;
+              }
+
+              inputRef.current?.focus();
+              setUserInput("/");
+              onSearch("");
+            }}
           />
-        </label>
+        </div>
       </div>
 
       {showExport && (

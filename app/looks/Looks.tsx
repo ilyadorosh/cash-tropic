@@ -22,7 +22,7 @@ const root = () => document.documentElement;
 const EARLY = `try{var l=localStorage.getItem("${KEY}");if(l)document.documentElement.dataset.look=l}catch(e){}`;
 
 /** The button that dresses the whole site. */
-export function Looks() {
+export function Looks({ onWear }: { onWear?(): void }) {
   const [look, setLook] = useState<Look>("aqua");
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -66,6 +66,7 @@ export function Looks() {
   const wear = (id: Look) => {
     root().dataset.look = id;
     setLook(id);
+    onWear?.();
     try {
       localStorage.setItem(KEY, id);
     } catch {
