@@ -54,7 +54,7 @@ const oneOf = (list: readonly string[]) =>
   nullable("string", { enum: [...list, null] });
 
 const FORM = {
-  say: { type: "string", description: "What you say, at most 25 words." },
+  say: { type: "string", description: "What you say." },
   hour: nullable("number", { description: "Time of day, 0 to 24." }),
   weather: oneOf(WEATHERS),
   tint: nullable("string", {

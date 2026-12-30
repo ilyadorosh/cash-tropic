@@ -1,5 +1,6 @@
 "use client";
 
+import { FOUND, TRAVEL } from "../heaven/found";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
 import { initWorld, MAP_LAYOUT } from "./World";
@@ -2268,10 +2269,17 @@ export default function GTAEngine3D() {
       const userId = "player_1"; // TODO: Get from auth
       const { progress, world } =
         await gameManagerRef.current!.loadGame(userId);
+      if (stopped) return;
 
       // Restore player state
+      const gold = goldFromBelow();
+      if (gold) {
+        gameManagerRef.current!.updateMoney(gold);
+        void gameManagerRef.current!.saveGame();
+      }
       money = progress.money;
       moneyRef.current = money;
+      setStats((s) => ({ ...s, money }));
       health = progress.health;
       wantedLevel = progress.wantedLevel;
 
@@ -3086,6 +3094,19 @@ export default function GTAEngine3D() {
       });
     }
 
+    /** Whatever you carried out of Heaven is paid out once. */
+    function goldFromBelow() {
+      try {
+        const gold = Math.floor(Number(localStorage.getItem(FOUND))) || 0;
+        localStorage.removeItem(FOUND);
+        if (gold <= 0) return 0;
+        showNotification("money", `$${gold}`, "Gold from the mountain", 5000);
+        return gold;
+      } catch {
+        return 0;
+      }
+    }
+
     function collectMoneyDrop(index: number) {
       const drop = moneyDrops[index];
       if (!drop) return;
@@ -3277,6 +3298,48 @@ export default function GTAEngine3D() {
     }
 
     const ncaStations = [createNcaStation([58, 0, 188])];
+
+    // The well: a way down into Heaven, open to feet and wheels.
+    const well = new THREE.Group();
+    well.position.set(
+      worldSpawn.position.x - 19,
+      0,
+      worldSpawn.position.z + 22,
+    );
+    {
+      const stone = new THREE.MeshLambertMaterial({ color: 0xb9aec9 });
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const block = new THREE.Mesh(
+          new THREE.BoxGeometry(2, 1.1 + (i % 3) * 0.25, 1.3),
+          stone,
+        );
+        block.position.set(Math.cos(a) * 5, 0.6, Math.sin(a) * 5);
+        block.rotation.y = -a + Math.PI / 2;
+        block.castShadow = true;
+        well.add(block);
+      }
+      const deep = new THREE.Mesh(
+        new THREE.CircleGeometry(4.6, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x2b1650 }),
+      );
+      deep.position.y = 0.35;
+      well.add(deep);
+      [0xb88cff, 0x7fd4ff, 0xffd98a].forEach((color, i) => {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(3.6 - i * 0.8, 0.16, 8, 40),
+          new THREE.MeshBasicMaterial({ color }),
+        );
+        ring.position.y = 4.6;
+        ring.userData.turns = 0.5 + i * 0.35;
+        well.add(ring);
+      });
+      const sign = makeTextSprite("HEAVEN", "#f3ecff");
+      sign.position.y = 9.6;
+      well.add(sign);
+    }
+    scene.add(well);
+    let wellNear = false;
 
     function modelZoneIsActive(zone: ModelZoneDefinition) {
       const config = readActiveGameModelConfig();
@@ -3966,6 +4029,13 @@ export default function GTAEngine3D() {
           return;
         }
 
+        const you =
+          playerState === "driving" ? activeCar.position : playerGroup.position;
+        if (you.distanceTo(well.position) < 9) {
+          window.dispatchEvent(new CustomEvent(TRAVEL, { detail: "heaven" }));
+          return;
+        }
+
         if (playerState === "driving") {
           // Exit vehicle
           playerState = "walking";
@@ -4588,6 +4658,22 @@ export default function GTAEngine3D() {
             zone.near = false;
           }
         }
+
+        for (const part of well.children)
+          if (part.userData.turns)
+            part.rotation.y += deltaTime * part.userData.turns;
+        const toWell = modelActor.distanceTo(well.position);
+        if (toWell < 9 && !wellNear) {
+          wellNear = true;
+          showNotification(
+            "zone",
+            "Heaven",
+            window.matchMedia("(pointer: coarse)").matches
+              ? "Press Use to climb down"
+              : "Press E to climb down",
+            4000,
+          );
+        } else if (toWell > 13) wellNear = false;
 
         for (const station of ncaStations) {
           const active = ncaActive;

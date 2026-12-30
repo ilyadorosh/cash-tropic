@@ -25,7 +25,7 @@ export const CATALOG: CatalogSection[] = [
         href: "/game?mode=vice",
       },
       {
-        title: "Kaivos 4D",
+        title: "Kaivos",
         note: "Slide between slices of a four-dimensional world.",
         href: "/game?mode=kaivos",
       },
@@ -51,8 +51,8 @@ export const CATALOG: CatalogSection[] = [
       },
       {
         title: "Heaven",
-        note: "Sand, water and a way up.",
-        href: "/heaven/index.html",
+        note: "Falling sand in 2.5D, and wishes that work.",
+        href: "/game?mode=heaven",
       },
     ],
   },

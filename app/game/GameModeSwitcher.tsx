@@ -8,6 +8,7 @@ export type GameMode =
   | "loop"
   | "2d"
   | "3d"
+  | "heaven"
   | "kaivos"
   | "logistics"
   | "simcity"
@@ -22,13 +23,14 @@ interface GameModeSwitcherProps {
 
 const modes: Array<{ id: GameMode; label: string; what: string }> = [
   { id: "3d", label: "3D City", what: "Drive, and talk to the city" },
+  { id: "heaven", label: "Heaven", what: "Falling sand, and wishes that work" },
   { id: "vice", label: "Vice Mitte", what: "Neon night in Nürnberg" },
   { id: "simcity", label: "Sim City", what: "Build it, then drive it" },
   { id: "field", label: "Dig Lab", what: "Dig into an energy field" },
   { id: "logistics", label: "Overclock", what: "Keep the heat balanced" },
   { id: "bloom", label: "0D → 5D", what: "Grow from a single point" },
   { id: "loop", label: "Play Loop", what: "Four tiny games in a row" },
-  { id: "kaivos", label: "Kaivos 4D", what: "Slide through a 4D world" },
+  { id: "kaivos", label: "Kaivos", what: "Slide between stacked worlds" },
   { id: "2d", label: "2D", what: "The city from above" },
 ];
 

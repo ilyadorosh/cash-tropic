@@ -41,6 +41,7 @@ function getMode(value: string | string[] | undefined): GameMode {
   return mode === "loop" ||
     mode === "2d" ||
     mode === "3d" ||
+    mode === "heaven" ||
     mode === "kaivos" ||
     mode === "logistics" ||
     mode === "simcity" ||
@@ -55,6 +56,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
   const mode = getMode(searchParams?.mode);
   const titles: Partial<Record<GameMode, string>> = {
     loop: loopTitle,
+    heaven: "Heaven, Action in Love",
     kaivos: kaivosTitle,
     logistics: logisticsTitle,
     simcity: simCityTitle,
@@ -64,6 +66,8 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
   };
   const descriptions: Partial<Record<GameMode, string>> = {
     loop: loopDescription,
+    heaven:
+      "A cave where every grain falls, flows or burns, and wishes come true.",
     kaivos: kaivosDescription,
     logistics: logisticsDescription,
     simcity: simCityDescription,

@@ -51,7 +51,7 @@ export default function OpenGraphImage() {
           fontSize: 30,
         }}
       >
-        2D worlds · 3D city · Kaivos 4D
+        2D worlds · 3D city · Kaivos
       </div>
       <div
         style={{

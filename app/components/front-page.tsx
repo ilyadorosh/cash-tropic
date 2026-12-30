@@ -23,7 +23,7 @@ const LoveOrgan = dynamic(() => import("./love-organ"), {
 });
 const KaivosLauncher = dynamic(() => import("@/app/kaivos/KaivosGame"), {
   ssr: false,
-  loading: () => <p className={styles.muted}>Loading Kaivos 4D…</p>,
+  loading: () => <p className={styles.muted}>Loading Kaivos…</p>,
 });
 
 export type TrendingPage = { from: string; to: string; score: number };
@@ -180,7 +180,7 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
 
             {kaivosOpen && (
               <div className={styles.launcherPanel}>
-                <div className={styles.panelLabel}>Kaivos 4D</div>
+                <div className={styles.panelLabel}>Kaivos</div>
                 <div className={styles.kaivosFrame}>
                   <KaivosLauncher embedded />
                 </div>

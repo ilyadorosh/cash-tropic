@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import { TRAVEL } from "../heaven/found";
 import GameModeSwitcher, { type GameMode } from "./GameModeSwitcher";
 
 const PlayLoop = dynamic(() => import("./PlayLoop"), {
@@ -35,7 +36,12 @@ const ViceCityEngine = dynamic(() => import("./vice/ViceCityEngine"), {
 
 const KaivosGame = dynamic(() => import("../kaivos/KaivosGame"), {
   ssr: false,
-  loading: () => <EngineLoading label="Kaivos 4D" />,
+  loading: () => <EngineLoading label="Kaivos" />,
+});
+
+const Heaven = dynamic(() => import("../heaven/Heaven"), {
+  ssr: false,
+  loading: () => <EngineLoading label="Heaven" />,
 });
 
 const LogisticsGame = dynamic(() => import("./LogisticsGame"), {
@@ -91,10 +97,19 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
     window.history.replaceState(null, "", url);
   };
 
+  // The well in the city is a door, and the engine can't open it by itself.
+  useEffect(() => {
+    const go = (e: Event) => changeMode((e as CustomEvent<GameMode>).detail);
+    window.addEventListener(TRAVEL, go);
+    return () => window.removeEventListener(TRAVEL, go);
+  }, []);
+
   const renderMode = () => {
     switch (mode) {
       case "loop":
         return <PlayLoop />;
+      case "heaven":
+        return <Heaven onLeave={() => changeMode("3d")} />;
       case "kaivos":
         return <KaivosGame embedded />;
       case "logistics":
