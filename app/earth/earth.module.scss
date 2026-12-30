@@ -60,7 +60,7 @@
   display: grid;
   gap: 8px;
   justify-items: start;
-  max-width: min(500px, calc(100% - 28px));
+  max-width: min(540px, calc(100% - 28px));
   pointer-events: none;
 
   button {
@@ -81,6 +81,55 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.friends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.link {
+  width: 100%;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: min(var(--ui-r), 8px);
+  background: var(--ui-floor);
+  color: var(--ui-ink);
+  font: inherit;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.facts > button,
+.facts > .friends {
+  margin-top: 8px;
+}
+
+.invited {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(20, 14, 12, 0.35);
+
+  > div {
+    max-width: 420px;
+    padding: 22px;
+  }
+
+  h2 {
+    margin: 0 0 8px;
+  }
+
+  p {
+    margin: 0 0 14px;
+    line-height: 1.5;
+  }
 }
 
 .facts {

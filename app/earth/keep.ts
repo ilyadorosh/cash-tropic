@@ -68,7 +68,16 @@ export const stay = (me: Place, rest: Place[]) =>
 /** Fills the land with what was kept. Null when there is nothing. */
 export async function load(e: Earth) {
   const kept: Kept | undefined = await run("readonly", (s) => s.get("mine"));
-  if (!kept) return null;
+  const where: Pick<Kept, "me" | "rest"> | undefined = await run(
+    "readonly",
+    (s) => s.get("where"),
+  );
+  if (!kept) {
+    // You looked around, but never touched anything.
+    if (!where) return null;
+    shape(e);
+    return { me: where.me, rest: where.rest ?? [], closed: false };
+  }
   const cells = new Uint8Array(
     await through(kept.cells, new DecompressionStream("deflate-raw")),
   );
@@ -81,10 +90,6 @@ export async function load(e: Earth) {
   else e.cells.set(cells);
   e.load = Math.max(0, Math.min(HOLD, Number(kept.load) || 0));
   e.fresh();
-  const where: Pick<Kept, "me" | "rest"> | undefined = await run(
-    "readonly",
-    (s) => s.get("where"),
-  );
   const { me, rest = [] } = where ?? kept;
   return { me, rest, closed: !!kept.closed };
 }

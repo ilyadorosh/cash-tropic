@@ -30,7 +30,7 @@ const modes: Array<{ id: GameMode; label: string; what: string }> = [
   {
     id: "earth",
     label: "Earthworks",
-    what: "Huge machines, real matter, a collider",
+    what: "Huge machines, an old town, and friends",
   },
   { id: "cave", label: "Undercity", what: "Dig down through falling sand" },
   {

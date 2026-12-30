@@ -5,6 +5,7 @@ import { RING } from "./land";
 import type { Kind } from "./machines";
 import { HOLD, type Piece, STONE } from "./matter";
 import {
+  CALLS,
   createSite,
   cubic,
   type Facts,
@@ -44,6 +45,11 @@ export default function Earthworks() {
   const [mine, setMine] = useState<Piece | null>(null);
   const [block, setBlock] = useState(STONE);
   const [locked, setLocked] = useState(false);
+  /** The code from a friend's link, until you go there or stay home. */
+  const [invited, setInvited] = useState("");
+  const [going, setGoing] = useState("");
+  const [meeting, setMeeting] = useState(false);
+  const [link, setLink] = useState("");
   const [said, setSaid] = useState("");
   const [touch, setTouch] = useState(false);
   const [facts, setFacts] = useState<Facts>({
@@ -52,10 +58,13 @@ export default function Earthworks() {
     closed: false,
     under: false,
     near: "",
+    others: 0,
+    role: "alone",
   });
 
   useEffect(() => {
     setTouch(matchMedia("(pointer: coarse)").matches);
+    setInvited(new URLSearchParams(location.search).get("with") ?? "");
     let s: Site;
     try {
       s = createSite(canvas.current!, over.current!, {
@@ -65,7 +74,9 @@ export default function Earthworks() {
             old.parts === f.parts &&
             old.closed === f.closed &&
             old.under === f.under &&
-            old.near === f.near
+            old.near === f.near &&
+            old.others === f.others &&
+            old.role === f.role
               ? old
               : f,
           ),
@@ -156,6 +167,12 @@ export default function Earthworks() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Somebody came: the panel makes room for them.
+  const company = facts.others > 0;
+  useEffect(() => {
+    if (company) setMeeting(false);
+  }, [company]);
+
   useEffect(() => {
     if (!said) return;
     const t = setTimeout(() => setSaid(""), 4000);
@@ -176,6 +193,50 @@ export default function Earthworks() {
     setChosen("Your copy");
     setSaid(`Copied ${cubic(got.cost)}. Fly on and place it anywhere.`);
   }
+  const share = async () => {
+    setGoing("Opening your land…");
+    try {
+      const room = await site.current!.invite();
+      setLink(`${location.origin}/game?mode=earth&with=${room}`);
+      setGoing("");
+    } catch (e) {
+      setGoing(e instanceof Error ? e.message : "That didn't work.");
+    }
+  };
+  const send = async () => {
+    try {
+      if (touch && navigator.share)
+        await navigator.share({ title: "Dig with me", url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        setSaid("Copied. Send it to a friend.");
+      }
+    } catch {
+      // They changed their mind, or the link has to be copied by hand.
+    }
+  };
+  /** The code leaves the address bar, so a reload brings you home. */
+  const home = () => {
+    setInvited("");
+    setGoing("");
+    history.replaceState(null, "", "/game?mode=earth");
+  };
+  const join = async () => {
+    setGoing("Knocking…");
+    try {
+      await site.current!.visit(invited, (part) =>
+        setGoing(
+          part < 0
+            ? "The land arrived damaged. Try again."
+            : `Bringing the land over: ${Math.round(part * 100)}%`,
+        ),
+      );
+      home();
+      setSaid("You are on your friend's land. Dig!");
+    } catch (e) {
+      setGoing(e instanceof Error ? e.message : "That didn't work.");
+    }
+  };
   const take = (name: string, p: Piece) => {
     site.current?.piece(p);
     setChosen(name);
@@ -303,7 +364,101 @@ export default function Earthworks() {
             </button>
           ))}
         </div>
-        <div className={styles.facts}>
+        <div className={styles.friends}>
+          <button
+            type="button"
+            className="ui-btn"
+            aria-expanded={meeting}
+            onClick={() => setMeeting(!meeting)}
+          >
+            👥{" "}
+            {facts.role === "alone"
+              ? "Dig together"
+              : `${facts.others + 1} here`}
+          </button>
+          {facts.others > 0 &&
+            CALLS.map((c, i) => (
+              <button
+                key={c}
+                type="button"
+                className="ui-btn"
+                aria-label={`Call ${c}`}
+                onClick={() => site.current?.call(i)}
+              >
+                {c}
+              </button>
+            ))}
+        </div>
+        {meeting && (
+          <div className={styles.facts}>
+            {facts.role === "guest" ? (
+              <p>
+                This is your friend&apos;s land. Yours is safe at home.{" "}
+                <button
+                  type="button"
+                  className="ui-btn"
+                  onClick={() => {
+                    setMeeting(false);
+                    void site.current?.goHome();
+                  }}
+                >
+                  Go home
+                </button>
+              </p>
+            ) : link ? (
+              <>
+                <p>
+                  Your land is open as long as this page is. Up to five friends
+                  can come.
+                </p>
+                <input
+                  className={styles.link}
+                  readOnly
+                  value={link}
+                  aria-label="Link to your land"
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <div className={styles.friends}>
+                  <button
+                    type="button"
+                    className="ui-btn ui-go"
+                    onClick={() => void send()}
+                  >
+                    {touch ? "Send link" : "Copy link"}
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-btn"
+                    onClick={() => {
+                      site.current?.closeUp();
+                      setLink("");
+                    }}
+                  >
+                    Close my land
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>
+                  Friends with your link dig on this land with you. Your
+                  browsers talk to each other directly, so you can see each
+                  other&apos;s internet address. Only send it to people you
+                  trust.
+                </p>
+                <button
+                  type="button"
+                  className="ui-btn ui-go"
+                  onClick={() => void share()}
+                >
+                  Open my land
+                </button>
+                {going && <p role="status">{going}</p>}
+              </>
+            )}
+          </div>
+        )}
+        <div className={styles.facts} hidden={meeting}>
           <span
             className={styles.load}
             data-full={facts.load >= HOLD || undefined}
@@ -315,10 +470,36 @@ export default function Earthworks() {
             <b className={styles.name}>
               {MACHINES.find((m) => m.id === kind)!.name}.{" "}
             </b>
-            {goals[kind]} {touch && fresh}
+            {goals[kind]} {touch && facts.role === "alone" && fresh}
           </p>
         </div>
       </div>
+      {ready && invited && (
+        <div className={styles.invited}>
+          <div className="ui-win">
+            <h2>A friend invites you to dig</h2>
+            <p>
+              You go to their land, and yours stays safe at home. Your browsers
+              talk to each other directly, so you can see each other&apos;s
+              internet address.
+            </p>
+            {going && <p role="status">{going}</p>}
+            <div className={styles.friends}>
+              <button
+                type="button"
+                className="ui-btn ui-go"
+                disabled={/…$|%$/.test(going)}
+                onClick={() => void join()}
+              >
+                Go there
+              </button>
+              <button type="button" className="ui-btn" onClick={home}>
+                Stay home
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <p className={styles.said} role="status" data-on={!!said || undefined}>
         {said}
       </p>
@@ -426,7 +607,7 @@ export default function Earthworks() {
               ? "WASD to walk, Q for another material, Esc lets the mouse go."
               : "WASD to walk. Click the picture to look with the mouse."
             : "WASD to steer, drag to look, wheel to zoom."}{" "}
-          {fresh}
+          {facts.role === "alone" && fresh}
         </p>
       )}
     </div>

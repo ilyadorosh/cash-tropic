@@ -90,6 +90,8 @@ export class Earth {
   private shaky = new Set<number>();
   private ticks = 0;
   private checkAt = 0;
+  /** Hears of every change made here, for those who dig along. */
+  onPut?: (i: number, was: number, m: number) => void;
   private awake = new Uint8Array(BX * BY * BZ);
   private next = new Uint8Array(BX * BY * BZ);
   private luck = 1234567;
@@ -116,6 +118,7 @@ export class Earth {
     const was = this.cells[i0];
     this.cells[i0] = m;
     this.changes++;
+    this.onPut?.(i0, was, m);
     if (open(m) && !open(was)) this.miss(x, y, z, isBuilt(was));
     this.dirty.add((x >> 3) + BX * ((y >> 3) + BY * (z >> 3)));
     // Whoever leaned on this cell has to look again.
@@ -126,6 +129,20 @@ export class Earth {
       this.wake(x + i, y + 1, z);
       this.wake(x, y + 1, z + i);
     }
+  }
+  /** A change somebody else made, with everything that follows from it. */
+  edit(i: number, m: number) {
+    this.put(i % NX, Math.floor(i / NX) % NY, Math.floor(i / (NX * NY)), m);
+  }
+  /** Only the picture of a change. What follows from it happens elsewhere. */
+  paint(i: number, m: number) {
+    if (this.cells[i] === m) return;
+    this.cells[i] = m;
+    this.changes++;
+    const x = i % NX;
+    const y = Math.floor(i / NX) % NY;
+    const z = Math.floor(i / (NX * NY));
+    this.dirty.add((x >> 3) + BX * ((y >> 3) + BY * (z >> 3)));
   }
   private wake(x: number, y: number, z: number) {
     if (inside(x, y, z))

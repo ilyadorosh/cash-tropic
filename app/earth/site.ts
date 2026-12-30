@@ -35,7 +35,9 @@ import {
   turned,
   WATER,
 } from "./matter";
+import { invite, knock, type Line, MOST_GUESTS, pipe } from "./link";
 import { FELL, next, type Person, say, settle, stroll } from "./people";
+import { createHost, createVisit, type Host, type Visit } from "./together";
 
 export const MACHINES: Array<{
   id: Kind;
@@ -77,6 +79,17 @@ const COLOURS: Array<[number, number, number]> = [
   [0.85, 0.55, 0.12],
 ];
 const YOU: [number, number, number] = [0.92, 0.42, 0.12];
+/** The host first, then the guests in the order they came. */
+const COATS: Array<[number, number, number]> = [
+  YOU,
+  [0.1, 0.55, 0.78],
+  [0.8, 0.2, 0.5],
+  [0.35, 0.65, 0.2],
+  [0.55, 0.35, 0.8],
+  [0.9, 0.75, 0.15],
+];
+/** What you can call to each other. Only these, so nothing bad gets through. */
+export const CALLS = ["👋", "❤️", "😄", "👀"];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const cubic = (n: number) => `${(n * CUBIC).toLocaleString("en")} m³`;
 /** You look out of its own eyes: no steep view from above, no cutaway. */
@@ -89,6 +102,17 @@ export interface Facts {
   under: boolean;
   /** What you could climb into, or whom you could talk to. */
   near: "" | "talk" | Kind;
+  /** Digging together: how many others are here, and whose land it is. */
+  others: number;
+  role: "alone" | "host" | "guest";
+}
+/** Somebody else on this land, as their browser last told us. */
+interface Other {
+  m: Machine;
+  to: Machine;
+  id: number;
+  call: string;
+  until: number;
 }
 
 /** Everything that lives outside of React. */
@@ -121,6 +145,15 @@ export function createSite(
   let near: Facts["near"] = "";
   let dust: Array<View["dust"][number] & { born: number; most: number }> = [];
   let shake = 0;
+  let role: Facts["role"] = "alone";
+  let host: Host | null = null;
+  let door: Awaited<ReturnType<typeof invite>> | null = null;
+  let visit: Visit | null = null;
+  let to: Line | null = null;
+  let myId = 0;
+  let sendAt = 0;
+  const others = new Map<number, Other>();
+  const lines = new Map<number, Line>();
   let piece: Piece = PIECES[0].piece;
   let copied: Piece | null = null;
   let parts = 0;
@@ -289,11 +322,223 @@ export function createSite(
       for (const m of [walker, ...fleet])
         if (m !== me && (m !== walker || me.kind === "drone"))
           if (m.kind !== "drone" && m.kind !== "lifter") rest(m);
-    e.step();
-    for (let f = e.falls.pop(); f; f = e.falls.pop()) crash(f);
+    // On somebody else's land the ground only moves in their browser.
+    if (role !== "guest") e.step();
+    for (let f = e.falls.pop(); f; f = e.falls.pop()) {
+      crash(f);
+      host?.tell({ t: "fall", ...f });
+    }
+    if (role !== "alone") share();
     clock += STEP;
     if (e.load >= HOLD && (h.dig || me.kind === "borer") && count % 60 === 0)
       tell.say("Your load is full. It has to go somewhere.");
+  }
+
+  // ── Digging together ──────────────────────────────────────────────────────
+
+  /** Fifteen times a second: what changed, and where everybody is. */
+  function share() {
+    for (const o of others.values()) {
+      const { m, to } = o;
+      const near = 1 - Math.exp(-STEP / 0.07);
+      // Too far to have walked there: they called a machine, or jumped in.
+      const jump = Math.hypot(to.x - m.x, to.y - m.y, to.z - m.z) > 14;
+      for (const k of ["x", "y", "z"] as const)
+        m[k] = jump ? to[k] : m[k] + (to[k] - m[k]) * near;
+      m.yaw += wrap(to.yaw - m.yaw) * near;
+      m.pitch += (to.pitch - m.pitch) * near;
+      m.speed = to.speed;
+      m.busy = to.busy;
+      m.spin +=
+        STEP *
+        (m.kind === "foot"
+          ? m.speed * 1.5
+          : m.kind === "drone"
+            ? 40
+            : m.kind === "lifter"
+              ? 26
+              : m.busy * 5);
+    }
+    if (clock < sendAt) return;
+    sendAt = clock + 1 / 15;
+    const here = [myId, me.kind, me.x, me.y, me.z, me.yaw, me.pitch].map((v) =>
+      typeof v === "number" ? Math.round(v * 100) / 100 : v,
+    );
+    here.push(Math.round(me.speed * 10) / 10, me.busy > 0.3 ? 1 : 0);
+    if (host) {
+      host.tick();
+      const all = [here];
+      others.forEach(({ id, to: o }) =>
+        all.push([id, o.kind, o.x, o.y, o.z, o.yaw, o.pitch, o.speed, o.busy]),
+      );
+      const text = JSON.stringify(all);
+      lines.forEach((l) => pipe(l.quick).send(text));
+    } else if (visit && to) {
+      visit.tick();
+      pipe(to.quick).send(JSON.stringify([here]));
+    }
+  }
+  /** Where they say they are. Only numbers that make sense get in. */
+  function seenAt(text: unknown, only?: number) {
+    let list: unknown;
+    try {
+      list = JSON.parse(String(text));
+    } catch {
+      return;
+    }
+    if (!Array.isArray(list)) return;
+    for (const p of list.slice(0, MOST_GUESTS + 1)) {
+      if (!Array.isArray(p)) continue;
+      const id = only ?? Number(p[0]);
+      const kind = MACHINES.find((k) => k.id === p[1])?.id;
+      const n = p.slice(2, 9).map(Number);
+      if (id === myId || !kind || n.length < 7 || !n.every(Number.isFinite))
+        continue;
+      const m: Machine = {
+        kind,
+        x: clamp(n[0], 0, NX),
+        y: clamp(n[1], 0, NY + 60),
+        z: clamp(n[2], 0, NZ),
+        yaw: n[3],
+        pitch: clamp(n[4], -2, 2),
+        speed: clamp(n[5], -60, 60),
+        busy: n[6] ? 1 : 0,
+        turn: 0,
+        fall: 0,
+        spin: 0,
+      };
+      const o = others.get(id);
+      if (o) {
+        o.to = m;
+        if (o.m.kind !== kind) o.m = { ...m };
+      } else if (others.size <= MOST_GUESTS)
+        others.set(id, { id, m: { ...m }, to: m, call: "", until: 0 });
+    }
+  }
+  function called(id: number, which: unknown) {
+    const o = others.get(id);
+    const call = CALLS[Number(which)];
+    if (o && call) Object.assign(o, { call, until: clock + 4 });
+  }
+
+  /** Lets others onto your land. Returns the code for the link. */
+  async function openUp() {
+    if (door) return door.room;
+    host ??= createHost(e, () => closed);
+    const h = host;
+    door = await invite(
+      async (l) => {
+        // Listen first: they may send something while the land is packed.
+        let id = 0;
+        l.onclose = () => {
+          if (!id) return;
+          h.leave(id);
+          others.delete(id);
+          lines.delete(id);
+          h.tell({ t: "bye", id });
+          tell.say("Somebody went home. What they carried is yours now.");
+        };
+        l.sure.onmessage = ({ data }) => {
+          if (data instanceof ArrayBuffer) return h.receive(id, data);
+          try {
+            const what = JSON.parse(data);
+            if (what.t !== "call") return;
+            called(id, what.k);
+            h.tell({ t: "call", id, k: Number(what.k) }, id);
+          } catch {
+            // Not for us.
+          }
+        };
+        l.quick.onmessage = ({ data }) => id && seenAt(data, id);
+        id = await h.join(pipe(l.sure));
+        if (l.sure.readyState !== "open") return h.leave(id);
+        lines.set(id, l);
+        tell.say("A friend is here!");
+      },
+      () => h.size() < MOST_GUESTS,
+      (why) => {
+        door = null;
+        tell.say(why);
+      },
+    );
+    role = "host";
+    return door.room;
+  }
+  function closeUp() {
+    lines.forEach((l) => (l.onclose = undefined));
+    door?.close();
+    door = null;
+    host?.close();
+    host = null;
+    lines.clear();
+    others.clear();
+    role = "alone";
+  }
+  /** Goes to a friend's land. Your own stays as it is, at home. */
+  async function goTo(room: string, progress: (part: number) => void) {
+    while (saving) await new Promise((done) => setTimeout(done, 100));
+    await save();
+    const l = await knock(room);
+    if (gone) return l.close();
+    to = l;
+    await new Promise<void>((done, fail) => {
+      const v = createVisit(
+        e,
+        pipe(l.sure),
+        () => {
+          role = "guest";
+          begin();
+          tell.kind("foot");
+          done();
+        },
+        progress,
+      );
+      visit = v;
+      l.onclose = () => {
+        fail(new Error("Your friend's land is closed."));
+        if (role === "guest")
+          void goHome("Your friend's land is closed. You are home again.");
+      };
+      l.quick.onmessage = ({ data }) => seenAt(data);
+      l.sure.onmessage = ({ data }) => {
+        if (data instanceof ArrayBuffer) return v.receive(data);
+        try {
+          const what = JSON.parse(data);
+          if (what.t === "land") {
+            myId = Number(what.you) || 1;
+            closed = !!what.closed;
+            v.expect(Number(what.bytes));
+          } else if (what.t === "call") called(Number(what.id), what.k);
+          else if (what.t === "bye") others.delete(Number(what.id));
+          else if (what.t === "fall")
+            crash({
+              x: Number(what.x) || 0,
+              y: Number(what.y) || 0,
+              z: Number(what.z) || 0,
+              n: Number(what.n) || 0,
+            });
+        } catch {
+          // Not for us.
+        }
+      };
+    });
+  }
+  async function goHome(why?: string) {
+    visit?.close();
+    visit = null;
+    const l = to;
+    to = null;
+    if (l) {
+      l.onclose = undefined;
+      l.close();
+    }
+    others.clear();
+    myId = 0;
+    role = "alone";
+    if (gone) return;
+    await restore();
+    tell.kind(me.kind);
+    if (why) tell.say(why);
   }
 
   function rest(m: Machine) {
@@ -484,6 +729,26 @@ export function createSite(
       pen.arc(w / 2, h / 2, 2.2, 0, 7);
       pen.fill();
     }
+    others.forEach((o) => {
+      // Behind a hill you still see where your friends are.
+      const high = o.m.kind === "wheel" ? 20 : slim(o.m.kind) ? 1.5 : 9;
+      const q = flat(o.m.x, o.m.y + high, o.m.z);
+      if (!q) return;
+      const [r, g, b] = COATS[o.id % COATS.length].map((v) =>
+        Math.round(255 * Math.sqrt(v)),
+      );
+      pen.fillStyle = `rgb(${r},${g},${b})`;
+      pen.beginPath();
+      pen.moveTo(q.x - 7, q.y - 14);
+      pen.lineTo(q.x + 7, q.y - 14);
+      pen.lineTo(q.x, q.y - 4);
+      pen.fill();
+      if (o.until > clock) {
+        pen.font = "40px serif";
+        pen.textAlign = "center";
+        pen.fillText(o.call, q.x, q.y - 26 - Math.sin(clock * 7) * 4);
+      }
+    });
     for (const p of people) {
       if (!p.shout || p.until < clock) continue;
       const q = flat(p.m.x, p.m.y + 1.25, p.m.z);
@@ -576,7 +841,10 @@ export function createSite(
   function crowd(v: View & { close: boolean }) {
     const list: Box[][] = [];
     if (!(v.close && me.kind === "foot"))
-      list.push(boxes(me, me === walker ? YOU : paint(me)));
+      list.push(
+        boxes(me, me === walker ? COATS[myId % COATS.length] : paint(me)),
+      );
+    others.forEach((o) => list.push(boxes(o.m, COATS[o.id % COATS.length])));
     const away = (m: Machine) =>
       Math.hypot(m.x - v.eye[0], m.y - v.eye[1], m.z - v.eye[2]);
     const all: Array<[number, () => Box[]]> = [];
@@ -593,7 +861,7 @@ export function createSite(
     all.sort((a, b) => a[0] - b[0]);
     // Small screens keep fewer people in the picture.
     all
-      .slice(0, touch ? 11 : CROWD - 1)
+      .slice(0, (touch ? 11 : CROWD - 1) - others.size)
       .forEach(([, make]) => list.push(make()));
     return list;
   }
@@ -723,12 +991,21 @@ export function createSite(
     }
     near =
       me.kind === "foot" ? (someone() ? "talk" : (nearest()?.kind ?? "")) : "";
-    tell.facts({ load: e.load, parts, closed, under: small, near });
+    tell.facts({
+      load: e.load,
+      parts,
+      closed,
+      under: small,
+      near,
+      others: others.size,
+      role,
+    });
   }
 
   async function save() {
     savedAt = clock;
-    if (saving || gone || !me) return;
+    // Somebody else's land is not yours to keep.
+    if (saving || gone || !me || role === "guest") return;
     saving = true;
     const mark = e.changes;
     const here = place(me);
@@ -765,7 +1042,7 @@ export function createSite(
       at("car", 318, 183.5, Math.PI / 2),
       at("drone", 313, 178, 1.6),
       at("wheel", 290, 208, 2.2),
-      at("dozer", 322, 204, 1.2),
+      at("dozer", 330, 210, 1.2),
       at("borer", 270, 186, -1.8),
       at("lifter", 330, 172, 1.4),
       // Parked in the streets, and yours to take.
@@ -795,37 +1072,53 @@ export function createSite(
   window.addEventListener("blur", hide);
   const eye = new ResizeObserver(fit);
 
+  /** Your own land, as you left it. */
+  async function restore() {
+    e.cells.fill(0);
+    e.load = 0;
+    closed = false;
+    let kept: Awaited<ReturnType<typeof load>> = null;
+    try {
+      kept = await load(e);
+    } catch {
+      // Private browsing, or a damaged save: a new land.
+    }
+    if (gone) return;
+    if (!kept) shape(e);
+    begin();
+    if (kept) {
+      closed = kept.closed;
+      const left = [...fleet];
+      for (const p of [kept.me, ...kept.rest]) {
+        const m =
+          p.kind === "foot"
+            ? walker
+            : left.splice(
+                left.findIndex((f) => f.kind === p.kind),
+                1,
+              )[0];
+        if (!m) continue;
+        Object.assign(m, p);
+        if (p === kept.me) me = m;
+      }
+      look.yaw = me.yaw;
+      if (!slim(me.kind)) look.tilt = 0.42;
+      seen = { x: me.x, y: me.y + 1, z: me.z };
+    }
+    saved = e.changes;
+    stayed = "";
+  }
+
+  // A friend is on your land while you look at another tab: it goes on, slowly.
+  const idle = setInterval(() => {
+    if (document.hidden && role === "host" && lines.size)
+      for (let i = 0; i < 30; i++) moment();
+  }, 1000);
+
   return {
     async open() {
-      let kept: Awaited<ReturnType<typeof load>> = null;
-      try {
-        kept = await load(e);
-      } catch {
-        // Private browsing, or a damaged save: a new land.
-      }
+      await restore();
       if (gone) return null;
-      if (!kept) shape(e);
-      begin();
-      if (kept) {
-        closed = kept.closed;
-        const left = [...fleet];
-        for (const p of [kept.me, ...kept.rest]) {
-          const m =
-            p.kind === "foot"
-              ? walker
-              : left.splice(
-                  left.findIndex((f) => f.kind === p.kind),
-                  1,
-                )[0];
-          if (!m) continue;
-          Object.assign(m, p);
-          if (p === kept.me) me = m;
-        }
-        look.yaw = me.yaw;
-        if (!slim(me.kind)) look.tilt = 0.42;
-        seen = { x: me.x, y: me.y + 1, z: me.z };
-      }
-      saved = e.changes;
       eye.observe(canvas);
       fit();
       last = performance.now();
@@ -910,7 +1203,18 @@ export function createSite(
       if (copied) piece = copied;
       return copied;
     },
+    /** Lets friends onto your land. */
+    invite: openUp,
+    closeUp,
+    visit: goTo,
+    goHome,
+    call(k: number) {
+      if (host) host.tell({ t: "call", id: 0, k });
+      else if (to) pipe(to.sure).send(JSON.stringify({ t: "call", k }));
+      tell.say(CALLS[k]);
+    },
     async again() {
+      if (role !== "alone") return;
       e.cells.fill(0);
       e.load = 0;
       shape(e);
@@ -927,6 +1231,8 @@ export function createSite(
     },
     /** For tests. */
     peek: () => ({
+      role,
+      others,
       me,
       e,
       area,
@@ -939,8 +1245,12 @@ export function createSite(
       dust,
     }),
     free() {
+      if (role === "host") closeUp();
       void save();
       gone = true;
+      clearInterval(idle);
+      visit?.close();
+      to?.close();
       cancelAnimationFrame(frame);
       eye.disconnect();
       document.removeEventListener("visibilitychange", hide);
