@@ -6,7 +6,10 @@ import type { Box } from "./machines";
  * cells. There are no triangles, so digging a mountain away costs no more to
  * draw than leaving it. Slower screens get fewer pixels, never less world.
  */
-const MOST = 26;
+/** Machines, cars and people in one picture, and all their parts together. */
+export const CROWD = 22;
+const PARTS = 230;
+const CLOUDS = 4;
 
 const VERT = `#version 300 es
 void main(){
@@ -23,9 +26,11 @@ uniform sampler3D uCells, uFour, uSixteen;
 uniform vec2 uSize;
 uniform vec3 uEye, uRight, uUp, uAhead;
 uniform float uTime, uCut;
-uniform vec4 uBall;
-uniform int uBoxes;
-uniform vec4 uC[${MOST}], uH[${MOST}], uR[${MOST}], uK[${MOST}];
+uniform vec3 uLamp;
+uniform highp sampler2D uThings;
+uniform int uCrowd;
+uniform vec4 uDust[${CLOUDS}];
+uniform float uThick[${CLOUDS}];
 
 const vec3 N = vec3(${NX}., ${NY}., ${NZ}.);
 const vec3 SUN = normalize(vec3(.68, .40, .42));
@@ -57,30 +62,95 @@ vec3 sky(vec3 d){
   return mix(c, vec3(.10, .08, .15), smoothstep(.02, -.55, d.y));
 }
 
-/** Matter: rock soil grass dirt water concrete steel glass roof wood leaf */
-vec3 stuff(int m, vec3 cell, vec3 n){
+/** Lines between stones: 0 on the line, 1 on the stone. */
+float bricks(vec2 u, vec2 size, float line){
+  u /= size; u.x += step(1., mod(u.y, 2.)) * .5;
+  vec2 f = fract(u) * size;
+  return step(line, f.x) * step(line, f.y);
+}
+
+/**
+ * What a cell is made of. Far away it is one colour, near you it has bricks,
+ * beams and windows, all drawn right here: no pictures are ever loaded.
+ */
+vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
   float h = hash(cell);
+  vec2 u = abs(n.y) > .5 ? p.xz : abs(n.x) > .5 ? p.zy : p.xy;
+  vec2 f = fract(u);
+  float close = smoothstep(75., 22., t);
+  // Grain, in steps of a hand.
+  float g = close * (hash(floor(p * 10. + n * .3)) - .5);
   if (m == 1) {
     // Layers, like pages.
     float l = cell.y + noise(cell.xz * .045) * 9.;
     vec3 c = mix(vec3(.30, .29, .31), vec3(.47, .43, .39), step(.5, fract(l / 9.)));
     c = mix(c, vec3(.56, .42, .30), step(.86, fract(l / 23.)));
-    return c * (.86 + .22 * h);
+    return c * (.86 + .22 * h + .2 * g);
   }
-  if (m == 2) return mix(vec3(.30, .18, .10), vec3(.40, .25, .14), step(.6, fract(cell.y * .21 + noise(cell.xz * .1)))) * (.85 + .25 * h);
+  if (m == 2) return mix(vec3(.30, .18, .10), vec3(.40, .25, .14), step(.6, fract(cell.y * .21 + noise(cell.xz * .1)))) * (.85 + .25 * h + .35 * g);
   if (m == 3) {
-    if (n.y < .5) return vec3(.14, .23, .05) * (.8 + .3 * h);
+    if (n.y < .5) {
+      vec3 e = vec3(.14, .23, .05) * (.8 + .3 * h);
+      return mix(e, vec3(.33, .20, .11), close * step(f.y, .72 + .2 * hash(vec3(floor(u.x * 8.), cell.yz)))) * (1. + .35 * g);
+    }
     // Mown in stripes, like the middle of a stadium.
     float s = step(.5, fract((cell.x * .8 + cell.z * .6) / 22.));
-    return mix(vec3(.10, .27, .05), vec3(.18, .40, .07), s) * (.88 + .2 * h);
+    return mix(vec3(.10, .27, .05), vec3(.18, .40, .07), s) * (.88 + .2 * h + .55 * g);
   }
-  if (m == 4) return mix(vec3(.46, .30, .17), vec3(.56, .39, .23), h) * .95;
-  if (m == 6) return vec3(.64, .62, .59) * (.93 + .1 * h) * (1. - .1 * step(.75, fract(cell.y / 4.)));
-  if (m == 7) return vec3(.70, .22, .10) * (.9 + .15 * h);
+  if (m == 4) return mix(vec3(.46, .30, .17), vec3(.56, .39, .23), h) * (.95 + .35 * g);
+  if (m == 6) return vec3(.64, .62, .59) * (.93 + .1 * h + .07 * g) * (1. - .1 * step(.75, fract(cell.y / 4.)));
+  if (m == 7) return vec3(.70, .22, .10) * (.9 + .15 * h) * (1. - close * .35 * step(.8, length(fract(u * 3.) - .5) * -2. + 1.3));
   if (m == 8) return vec3(.16, .34, .42);
-  if (m == 9) return vec3(.60, .15, .08) * (.8 + .35 * h);
-  if (m == 10) return vec3(.19, .11, .06) * (.85 + .3 * h);
-  return mix(vec3(.05, .20, .10), vec3(.12, .32, .10), h);
+  if (m == 9 || m == 25) {
+    // Tiles in rows, each a little different.
+    vec2 w = u * vec2(4., 3.); w.x += step(1., mod(w.y, 2.)) * .5;
+    float tile = hash(vec3(floor(w), cell.z)) * .35 * close + (1. - fract(w.y)) * .25 * close;
+    vec3 c = m == 9 ? vec3(.60, .16, .08) : vec3(.20, .45, .37);
+    return c * (.88 + .25 * h - tile + .3 * close);
+  }
+  if (m == 10) return vec3(.19, .11, .06) * (.85 + .3 * h + .5 * g);
+  if (m == 11) return mix(vec3(.05, .20, .10), vec3(.12, .32, .10), h) * (1. + .9 * g);
+  if (m == 12) {
+    vec3 c = vec3(.36, .33, .30) * (.92 + .14 * h);
+    if (close <= 0.) return c;
+    vec2 w = u * 7.; w.x += step(1., mod(w.y, 2.)) * .5;
+    float r = length(fract(w) - .5);
+    return c * mix(1., (.78 + .3 * smoothstep(.56, .36, r)) * (.86 + .28 * hash(vec3(floor(w), 3.))), close);
+  }
+  if (m == 13) {
+    float b = hash(floor(p * 3.) + 7.);
+    return mix(vec3(.50, .44, .39), b > .6 ? vec3(.52, .24, .16) : vec3(.62, .58, .52), .3 + .5 * close * step(.3, b)) * (.8 + .3 * h);
+  }
+  if (m == 14) {
+    // The red sandstone of Nuremberg.
+    vec3 c = mix(vec3(.55, .37, .29), vec3(.63, .46, .36), h);
+    float k = hash(vec3(floor(u / vec2(.62, .34)), 1.));
+    return c * mix(1., (.88 + .2 * k) * mix(.72, 1., bricks(u, vec2(.62, .34), .03)), close);
+  }
+  if (m == 26) return vec3(1., .72, .36);
+  bool window = m >= 20;
+  int kind = window ? m - 20 : m - 15;
+  vec3 wall = kind == 0 ? vec3(.80, .73, .58) : kind == 1 ? vec3(.80, .55, .25) : kind == 2 ? vec3(.72, .40, .33) : kind == 3 ? vec3(.50, .58, .42) : vec3(.84, .80, .70);
+  wall *= .95 + .06 * h + .05 * g;
+  float mid = smoothstep(170., 60., t);
+  if (kind == 4 && abs(n.y) < .5) {
+    // Oak, tarred black, and every second field has a brace.
+    float beam = max(step(f.x, .15), step(f.y, .16));
+    float slant = hash(cell + 5.) > .5 ? f.x - f.y : f.x + f.y - 1.;
+    if (!window && hash(cell + 2.) > .4) beam = max(beam, step(abs(slant), .10));
+    wall = mix(wall, vec3(.17, .09, .06), mix(.28, beam, mid));
+  }
+  if (abs(n.y) > .5) return kind == 4 ? vec3(.36, .23, .13) * (.8 + .3 * step(.06, fract(u.x * 4.)) + .2 * g) : wall;
+  if (!window) return wall;
+  vec2 w = abs(f - vec2(.5, .52));
+  float pane = step(w.x, .23) * step(w.y, .34);
+  float bars = max(step(w.x, .025), step(abs(f.y - .62), .025));
+  float shut = step(.25, w.x) * step(w.x, .43) * step(w.y, .36);
+  bool lit = hash(cell + 11.) > .62;
+  vec3 c = mix(wall, kind == 2 ? vec3(.80, .74, .62) : vec3(.20, .30, .22), shut * step(.06, fract(f.y * 7.)));
+  c = mix(c, vec3(.88, .84, .76), step(w.x, .27) * step(w.y, .38));
+  c = mix(c, lit ? vec3(1.5, .82, .32) : vec3(.07, .10, .14), pane * (1. - bars));
+  return mix(wall * .68, c, mid);
 }
 
 /** Through the cells: large strides where a whole block is empty. */
@@ -119,21 +189,27 @@ vec3 back(vec3 v, vec4 r){
   v = vec3(v.x, r.z * v.y + r.w * v.z, -r.w * v.y + r.z * v.z);
   return vec3(r.x * v.x + r.y * v.z, v.y, -r.y * v.x + r.x * v.z);
 }
-/** The machine: a handful of boxes inside one ball. */
+vec4 thing(int row, int i){ return texelFetch(uThings, ivec2(i, row), 0); }
+/** Machines and people: each is a handful of boxes inside one ball. */
 int machine(vec3 ro, vec3 rd, inout float far, out vec3 n){
-  vec3 o = ro - uBall.xyz;
-  float b = dot(o, rd), c = dot(o, o) - uBall.w * uBall.w;
   n = vec3(0);
-  if (b * b < c || (c > 0. && b > 0.)) return -1;
   int which = -1;
-  for (int i = 0; i < uBoxes; i++) {
-    vec3 p = into(ro - uC[i].xyz, uR[i]), d = into(rd, uR[i]);
-    vec3 inv = 1. / (abs(d) + 1e-7) * sign(d + 1e-9);
-    vec3 k = abs(inv) * uH[i].xyz, a = -p * inv - k, z = -p * inv + k;
-    float t = max(a.x, max(a.y, a.z)), e = min(z.x, min(z.y, z.z));
-    if (t > e || t < 0. || t > far) continue;
-    far = t; which = i;
-    n = back(-sign(d) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz), uR[i]);
+  for (int g = 0; g < uCrowd; g++) {
+    vec4 ball = thing(g, 0);
+    vec3 o = ro - ball.xyz;
+    float b = dot(o, rd), c = dot(o, o) - ball.w * ball.w;
+    if (b * b < c || (c > 0. && b > 0.) || -b - ball.w > far) continue;
+    ivec2 part = ivec2(thing(g, 1).xy);
+    for (int i = part.x; i < part.y; i++) {
+      vec4 r = thing(i, 2);
+      vec3 p = into(ro - thing(i, 0).xyz, r), d = into(rd, r);
+      vec3 inv = 1. / (abs(d) + 1e-7) * sign(d + 1e-9);
+      vec3 k = abs(inv) * thing(i, 1).xyz, a = -p * inv - k, z = -p * inv + k;
+      float t = max(a.x, max(a.y, a.z)), e = min(z.x, min(z.y, z.z));
+      if (t > e || t < 0. || t > far) continue;
+      far = t; which = i;
+      n = back(-sign(d) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz), r);
+    }
   }
   return which;
 }
@@ -184,7 +260,7 @@ void main(){
   }
   if (box >= 0 && (!got || far < t)) {
     vec3 p = ro + rd * far + bn * .04;
-    vec3 k = uK[box].rgb;
+    vec4 paint = thing(box, 3); vec3 k = paint.rgb;
     float s = max(dot(bn, SUN), 0.);
     if (s > 0.) s *= shade(p, bn);
     col = k * (vec3(1.6, 1.02, .58) * s * 1.7 + mix(vec3(.28, .2, .2), vec3(.34, .46, .74), bn.y * .5 + .5) * room(p, bn));
@@ -192,7 +268,7 @@ void main(){
     col += vec3(1., .85, .65) * pow(max(dot(bn, h), 0.), 40.) * s * .7;
     // Cut open, it lies under the lamp of whoever looks at it.
     if (uCut > 0.) col += k * (.3 + .8 * max(dot(bn, -rd), 0.));
-    col += k * uK[box].w;
+    col += k * paint.w;
     dist = far;
   } else if (got) {
     vec3 p = ro + rd * t;
@@ -201,7 +277,7 @@ void main(){
       ivec3 beside = c + ivec3(n);
       if (texelFetch(uFour, beside >> 2, 0).r > 0. && texelFetch(uCells, beside, 0).r > .003) n = vec3(0, 1, 0);
     }
-    vec3 base = stuff(m, vec3(c), n);
+    vec3 base = stuff(m, vec3(c), n, p, t);
     vec3 q = p + n * .03;
     if (cut) {
       // The cut face glows a little, like a slide under a microscope.
@@ -213,12 +289,15 @@ void main(){
       // A hair of light on every edge near you, so size can be read.
       vec3 f = abs(fract(p) - .5) * (1. - abs(n));
       float edge = smoothstep(.40, .5, max(f.x, max(f.y, f.z))) * smoothstep(70., 20., t);
-      base *= 1. - edge * .13;
+      if (m < 12) base *= 1. - edge * .13;
       vec3 amb = mix(vec3(.30, .21, .20), vec3(.33, .46, .76), n.y * .5 + .5) * o;
       col = base * (vec3(1.6, 1.02, .58) * s * 1.75 + amb);
       // The machine carries lamps. Below ground they are all there is.
-      vec3 l = uBall.xyz + vec3(0, 4, 0) - q; float r = dot(l, l);
+      vec3 l = uLamp - q; float r = dot(l, l);
       col += base * vec3(1., .74, .44) * max(dot(n, normalize(l)), 0.) * 150. / (r + 40.) * (1.1 - o) * .9;
+      if (m == 26) col += base * 1.4;
+      // Lamps are on already behind some of the windows.
+      if (m >= 20 && m < 25 && base.r > 1.) col += base * .5;
       if (m == 8) {
         vec3 r2 = reflect(rd, n);
         float fr = .25 + .75 * pow(1. - max(dot(-rd, n), 0.), 4.);
@@ -249,6 +328,20 @@ void main(){
     vec3 h = normalize(vec3(rd.x, .06, rd.z));
     col = mix(col, sky(h), fog * .8);
   }
+  // Dust, where something came down.
+  for (int i = 0; i < ${CLOUDS}; i++) {
+    if (uThick[i] <= 0.) continue;
+    vec3 o = ro - uDust[i].xyz;
+    float b = dot(o, rd), c = dot(o, o) - uDust[i].w * uDust[i].w, q = b * b - c;
+    if (q <= 0.) continue;
+    q = sqrt(q);
+    float in0 = max(-b - q, 0.), in1 = min(-b + q, dist);
+    if (in1 <= in0) continue;
+    vec3 p = ro + rd * (in0 + in1) * .5;
+    float puff = .55 + .9 * noise(p.xz * .35 + p.y * .2 + float(i) * 7.);
+    float a = 1. - exp(-uThick[i] * puff * (in1 - in0) / uDust[i].w * pow(q / uDust[i].w, 2.5));
+    col = mix(col, vec3(.80, .62, .46), a);
+  }
   col *= .84;
   col = (col * (2.51 * col + .03)) / (col * (2.43 * col + .59) + .14);
   col = pow(clamp(col, 0., 1.), vec3(1. / 2.2));
@@ -264,6 +357,9 @@ export interface View {
   /** Nothing nearer than this is drawn: the world is cut open there. */
   cut: number;
   time: number;
+  /** Where you are: you carry the light that shines below ground. */
+  lamp: [number, number, number];
+  dust: Array<{ x: number; y: number; z: number; r: number; thick: number }>;
 }
 /** How far the picture plane stands away. The overlay uses the same lens. */
 export const LENS = 1.55;
@@ -320,6 +416,16 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       gl.texParameteri(gl.TEXTURE_3D, side, gl.CLAMP_TO_EDGE);
   };
   texture(0, NX, NY, NZ, false);
+  // One row for every thing and every part of it, four numbers in each field.
+  const ROWS = CROWD + PARTS;
+  const things = new Float32Array(ROWS * 16);
+  const sheet = gl.createTexture()!;
+  made.push(sheet);
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D, sheet);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 4, ROWS);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   // How full the blocks of 4 and 16 cells are. Zero means: leap over it.
   const fx = NX / 4;
   const fy = NY / 4;
@@ -438,10 +544,53 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
     whole(2, sixteen, sx, sy, sz);
   }
 
-  const c = new Float32Array(MOST * 4);
-  const h = new Float32Array(MOST * 4);
-  const r = new Float32Array(MOST * 4);
-  const k = new Float32Array(MOST * 4);
+  /** Packs the crowd. What doesn't fit any more stays at home. */
+  function pack(crowd: Box[][]) {
+    let row = CROWD;
+    let n = 0;
+    for (const list of crowd) {
+      if (n === CROWD || row + list.length > ROWS) break;
+      if (!list.length) continue;
+      const mid = [0, 0, 0];
+      for (const b of list)
+        for (let q = 0; q < 3; q++) mid[q] += b[q] / list.length;
+      let ball = 0;
+      const from = row;
+      for (const b of list) {
+        ball = Math.max(
+          ball,
+          Math.hypot(b[0] - mid[0], b[1] - mid[1], b[2] - mid[2]) +
+            Math.hypot(b[3], b[4], b[5]),
+        );
+        things.set(
+          [
+            ...[b[0], b[1], b[2], 0, b[3], b[4], b[5], 0],
+            ...[Math.cos(b[6]), Math.sin(b[6]), Math.cos(b[7]), Math.sin(b[7])],
+            ...[b[8], b[9], b[10], b[11]],
+          ],
+          row++ * 16,
+        );
+      }
+      things.set([mid[0], mid[1], mid[2], ball, from, row], n++ * 16);
+    }
+    gl!.activeTexture(gl!.TEXTURE3);
+    gl!.pixelStorei(gl!.UNPACK_ROW_LENGTH, 0);
+    gl!.pixelStorei(gl!.UNPACK_IMAGE_HEIGHT, 0);
+    gl!.texSubImage2D(
+      gl!.TEXTURE_2D,
+      0,
+      0,
+      0,
+      4,
+      row,
+      gl!.RGBA,
+      gl!.FLOAT,
+      things,
+    );
+    return n;
+  }
+  const dust = new Float32Array(CLOUDS * 4);
+  const thick = new Float32Array(CLOUDS);
 
   return {
     /** Has the graphics card finished translating the shader? */
@@ -459,12 +608,13 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
         );
       return true;
     },
-    draw(v: View, list: Box[]) {
+    draw(v: View, crowd: Box[][]) {
       refresh();
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform1i(u("uCells"), 0);
       gl.uniform1i(u("uFour"), 1);
       gl.uniform1i(u("uSixteen"), 2);
+      gl.uniform1i(u("uThings"), 3);
       gl.uniform2f(u("uSize"), canvas.width, canvas.height);
       gl.uniform3fv(u("uEye"), v.eye);
       gl.uniform3fv(u("uRight"), v.right);
@@ -472,34 +622,15 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       gl.uniform3fv(u("uAhead"), v.ahead);
       gl.uniform1f(u("uTime"), v.time);
       gl.uniform1f(u("uCut"), v.cut);
-      const n = Math.min(MOST, list.length);
-      const mid = [0, 0, 0];
-      for (let i = 0; i < n; i++) {
-        const b = list[i];
-        c.set([b[0], b[1], b[2], 0], i * 4);
-        h.set([b[3], b[4], b[5], 0], i * 4);
-        r.set(
-          [Math.cos(b[6]), Math.sin(b[6]), Math.cos(b[7]), Math.sin(b[7])],
-          i * 4,
-        );
-        k.set([b[8], b[9], b[10], b[11]], i * 4);
-        for (let q = 0; q < 3; q++) mid[q] += b[q] / n;
-      }
-      let ball = 0;
-      for (let i = 0; i < n; i++) {
-        const b = list[i];
-        ball = Math.max(
-          ball,
-          Math.hypot(b[0] - mid[0], b[1] - mid[1], b[2] - mid[2]) +
-            Math.hypot(b[3], b[4], b[5]),
-        );
-      }
-      gl.uniform4f(u("uBall"), mid[0], mid[1], mid[2], ball);
-      gl.uniform1i(u("uBoxes"), n);
-      gl.uniform4fv(u("uC[0]"), c);
-      gl.uniform4fv(u("uH[0]"), h);
-      gl.uniform4fv(u("uR[0]"), r);
-      gl.uniform4fv(u("uK[0]"), k);
+      gl.uniform3fv(u("uLamp"), v.lamp);
+      gl.uniform1i(u("uCrowd"), pack(crowd));
+      thick.fill(0);
+      v.dust.slice(-CLOUDS).forEach((d, i) => {
+        dust.set([d.x, d.y, d.z, d.r], i * 4);
+        thick[i] = d.thick;
+      });
+      gl.uniform4fv(u("uDust[0]"), dust);
+      gl.uniform1fv(u("uThick[0]"), thick);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     free() {

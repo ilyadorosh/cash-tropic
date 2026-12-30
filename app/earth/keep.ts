@@ -1,4 +1,5 @@
-import { type Earth, HOLD, NX, NY, NZ } from "./matter";
+import { shape } from "./land";
+import { type Earth, HOLD, NX, NY, NZ, OLD } from "./matter";
 import type { Kind } from "./machines";
 
 /** The whole land, squeezed, in this browser's own database. */
@@ -6,7 +7,16 @@ interface Kept {
   cells: ArrayBuffer;
   load: number;
   closed: boolean;
-  me: { kind: Kind; x: number; y: number; z: number; yaw: number };
+  me: Place;
+  /** Whatever stands around, and you, if you are not in it. */
+  rest?: Place[];
+}
+export interface Place {
+  kind: Kind;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
 }
 const STORE = "land";
 
@@ -36,14 +46,25 @@ async function run<T>(
 const through = (data: BlobPart, by: any) =>
   new Response(new Blob([data]).stream().pipeThrough(by)).arrayBuffer();
 
-export async function keep(e: Earth, me: Kept["me"], closed: boolean) {
+export async function keep(
+  e: Earth,
+  me: Place,
+  rest: Place[],
+  closed: boolean,
+) {
   const { load } = e;
   const cells = await through(
     e.cells as unknown as BlobPart,
     new CompressionStream("deflate-raw"),
   );
-  await run("readwrite", (s) => s.put({ cells, load, closed, me }, "mine"));
+  await run("readwrite", (s) =>
+    s.put({ cells, load, closed, me, rest }, "mine"),
+  );
 }
+/** Where everybody is. Small, so walking alone doesn't pack the whole land. */
+export const stay = (me: Place, rest: Place[]) =>
+  run("readwrite", (s) => s.put({ me, rest }, "where"));
+
 /** Fills the land with what was kept. Null when there is nothing. */
 export async function load(e: Earth) {
   const kept: Kept | undefined = await run("readonly", (s) => s.get("mine"));
@@ -51,10 +72,20 @@ export async function load(e: Earth) {
   const cells = new Uint8Array(
     await through(kept.cells, new DecompressionStream("deflate-raw")),
   );
-  if (cells.length !== NX * NY * NZ) return null;
-  e.cells.set(cells);
+  if (cells.length === OLD * NY * NZ) {
+    // From before the town. It becomes the western part of the new land.
+    shape(e);
+    for (let i = 0; i < NY * NZ; i++)
+      e.cells.set(cells.subarray(i * OLD, i * OLD + OLD), i * NX);
+  } else if (cells.length !== NX * NY * NZ) return null;
+  else e.cells.set(cells);
   e.load = Math.max(0, Math.min(HOLD, Number(kept.load) || 0));
   e.fresh();
-  return { me: kept.me, closed: !!kept.closed };
+  const where: Pick<Kept, "me" | "rest"> | undefined = await run(
+    "readonly",
+    (s) => s.get("where"),
+  );
+  const { me, rest = [] } = where ?? kept;
+  return { me, rest, closed: !!kept.closed };
 }
-export const forget = () => run("readwrite", (s) => s.delete("mine"));
+export const forget = () => run("readwrite", (s) => s.clear());

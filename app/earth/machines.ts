@@ -14,7 +14,14 @@ import {
   WATER,
 } from "./matter";
 
-export type Kind = "wheel" | "dozer" | "borer" | "lifter";
+export type Kind =
+  | "foot"
+  | "car"
+  | "drone"
+  | "wheel"
+  | "dozer"
+  | "borer"
+  | "lifter";
 export interface Hands {
   /** -1 to 1, along the nose. */
   gas: number;
@@ -23,6 +30,9 @@ export interface Hands {
   lift: number;
   dig: boolean;
   dump: boolean;
+  /** On foot: where to, whichever way you face, and off the ground. */
+  go?: [number, number];
+  jump?: boolean;
 }
 export interface Machine {
   kind: Kind;
@@ -42,13 +52,34 @@ export interface Machine {
 
 /** Cells per second, at full speed. */
 const PACE: Record<Kind, number> = {
+  foot: 8.5,
+  car: 54,
+  drone: 34,
   wheel: 26,
   dozer: 34,
   borer: 24,
   lifter: 58,
 };
 /** Half the footprint, in cells. */
-const FOOT: Record<Kind, number> = { wheel: 5, dozer: 3, borer: 3, lifter: 0 };
+const FOOT: Record<Kind, number> = {
+  foot: 0.3,
+  car: 1,
+  drone: 0.5,
+  wheel: 5,
+  dozer: 3,
+  borer: 3,
+  lifter: 0,
+};
+/** How near you have to be to climb in. */
+export const DOOR: Record<Kind, number> = {
+  foot: 0,
+  car: 5,
+  drone: 4,
+  wheel: 11,
+  dozer: 8,
+  borer: 10,
+  lifter: 9,
+};
 export const WHEEL = 6.5;
 export const BORE = 4.3;
 
@@ -73,8 +104,8 @@ export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Where the wheel, the blade, the head or the hook is. */
 export function tip(m: Machine) {
   const c = Math.cos(m.pitch);
-  const reach = { wheel: 21, dozer: 5, borer: 5, lifter: 0 }[m.kind];
-  const up = { wheel: 7, dozer: 1, borer: 0, lifter: 0 }[m.kind];
+  const reach = m.kind === "wheel" ? 21 : m.kind === "lifter" ? 0 : 5;
+  const up = m.kind === "wheel" ? 7 : m.kind === "dozer" ? 1 : 0;
   const flat = m.kind === "dozer" ? 1 : c;
   return {
     x: m.x + Math.sin(m.yaw) * reach * flat,
@@ -106,9 +137,18 @@ function stand(e: Earth, m: Machine, x: number, z: number, climb: number) {
 
 export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
   const { kind } = m;
+  if (kind === "foot") return walk(m, e, hands, dt);
+  if (kind === "drone") return hover(m, e, hands, dt);
   m.speed += (hands.gas * PACE[kind] - m.speed) * ease(dt, 0.14);
   if (Math.abs(m.speed) < 0.05) m.speed = 0;
-  const quick = { wheel: 1.1, dozer: 1.9, borer: 1.1, lifter: 2.2 }[kind];
+  const quick = {
+    wheel: 1.1,
+    dozer: 1.9,
+    borer: 1.1,
+    lifter: 2.2,
+    // A car only turns while it rolls, and the wrong way round backwards.
+    car: 2.6 * clamp(m.speed / 14, -1, 1) * (1 - Math.abs(m.speed) / 130),
+  }[kind];
   m.turn += (-hands.steer * quick - m.turn) * ease(dt, 0.08);
   m.yaw += m.turn * dt;
   m.spin += dt * (hands.dig ? 5 : kind === "lifter" ? 26 : 0);
@@ -126,19 +166,23 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
   const x = clamp(m.x + Math.sin(m.yaw) * way, 6, NX - 6);
   const z = clamp(m.z + Math.cos(m.yaw) * way, 6, NZ - 6);
   if (kind === "dozer" && hands.dig && way > 0) push(m, e);
-  const y = stand(e, m, x, z, kind === "wheel" ? 4 : 3);
+  const climb = { wheel: 4, dozer: 3, car: 1.6 }[kind];
+  const y = stand(e, m, x, z, climb);
   if (y === null) m.speed *= 0.4;
   else {
     m.x = x;
     m.z = z;
   }
-  settle(m, stand(e, m, m.x, m.z, NY) ?? m.y, dt);
+  // Under an arch the ground is below you, not on top of the arch.
+  const ground =
+    stand(e, m, m.x, m.z, climb) ?? stand(e, m, m.x, m.z, NY) ?? m.y;
+  settle(m, ground, dt);
 
   const t = tip(m);
   if (kind === "wheel") {
     if (hands.dig) e.eat(t.x, t.y, t.z, WHEEL, Math.ceil(5200 * dt));
     if (hands.dump) e.pour(t.x, t.y, t.z, 3, Math.ceil(3400 * dt));
-  } else if (hands.dump)
+  } else if (kind === "dozer" && hands.dump)
     e.pour(
       m.x + Math.sin(m.yaw) * 8,
       m.y + 6,
@@ -146,6 +190,94 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
       3,
       Math.ceil(3000 * dt),
     );
+}
+
+/** Is there room for a body this wide and high? */
+function room(e: Earth, x: number, y: number, z: number, r: number, h: number) {
+  for (let i = 0; i < 4; i++)
+    for (const q of [0.05, h])
+      if (e.solid(x + (i & 1 ? r : -r), y + q, z + (i & 2 ? r : -r)))
+        return false;
+  return true;
+}
+const TALL = 0.9;
+
+function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
+  const [gx, gz] = hands.go ?? [
+    Math.sin(m.yaw) * hands.gas,
+    Math.cos(m.yaw) * hands.gas,
+  ];
+  const wet = e.get(Math.floor(m.x), Math.floor(m.y + 0.5), Math.floor(m.z));
+  const swim = wet === WATER;
+  const far = Math.min(1, Math.hypot(gx, gz));
+  m.speed += (far * PACE.foot * (swim ? 0.6 : 1) - m.speed) * ease(dt, 0.05);
+  if (far > 0.05) {
+    m.yaw += wrap(Math.atan2(gx, gz) - m.yaw) * ease(dt, 0.05);
+    m.turn = Math.atan2(gx, gz);
+  }
+  m.spin += m.speed * dt * 1.5;
+  m.busy += ((hands.dig || hands.dump ? 1 : 0) - m.busy) * ease(dt, 0.06);
+  // Buried? Then up, until there is air.
+  for (let i = 0; i < NY && !room(e, m.x, m.y, m.z, 0.2, 0.6); i++)
+    m.y = Math.floor(m.y) + 1;
+
+  const r = FOOT.foot;
+  const stands = !room(e, m.x, m.y - 0.08, m.z, r, 0.1);
+  for (const [dx, dz] of [
+    [Math.sin(m.turn) * m.speed * dt, 0],
+    [0, Math.cos(m.turn) * m.speed * dt],
+  ]) {
+    const x = clamp(m.x + dx, 1, NX - 1);
+    const z = clamp(m.z + dz, 1, NZ - 1);
+    if (room(e, x, m.y, z, r, TALL)) {
+      m.x = x;
+      m.z = z;
+      continue;
+    }
+    // One step up goes by itself.
+    const up = Math.floor(m.y + 0.001) + 1;
+    if ((stands || swim) && room(e, x, up, z, r, TALL)) {
+      m.x = x;
+      m.z = z;
+      m.y = up;
+      m.fall = 0;
+    }
+  }
+  if (swim) m.fall += ((hands.jump ? 5 : 2.4) - m.fall) * ease(dt, 0.15);
+  else if (stands && m.fall <= 0) m.fall = hands.jump ? 13.5 : 0;
+  else m.fall -= 38 * dt;
+  let way = clamp(m.fall * dt, -0.9, 0.9);
+  if (way < 0) {
+    if (!room(e, m.x, m.y + way, m.z, r, 0.1)) {
+      m.y = Math.max(Math.floor(m.y + way) + 1, m.y + way);
+      m.fall = way = 0;
+    }
+  } else if (way > 0 && !room(e, m.x, m.y + way, m.z, r, TALL))
+    m.fall = way = 0;
+  m.y = Math.max(0, m.y + way);
+}
+
+function hover(m: Machine, e: Earth, hands: Hands, dt: number) {
+  m.speed += (hands.gas * PACE.drone - m.speed) * ease(dt, 0.18);
+  m.turn += (-hands.steer * 2.6 - m.turn) * ease(dt, 0.07);
+  m.yaw += m.turn * dt;
+  m.fall += (hands.lift * 22 - m.fall) * ease(dt, 0.12);
+  m.spin += dt * 40;
+  m.pitch += (m.speed * 0.011 - m.pitch) * ease(dt, 0.1);
+  const r = 0.5;
+  const to = [
+    Math.sin(m.yaw) * m.speed * dt,
+    m.fall * dt,
+    Math.cos(m.yaw) * m.speed * dt,
+  ];
+  // Along a wall it slides, it never sticks.
+  const x = clamp(m.x + to[0], 2, NX - 2);
+  if (room(e, x, m.y, m.z, r, 0.4)) m.x = x;
+  const z = clamp(m.z + to[2], 2, NZ - 2);
+  if (room(e, m.x, m.y, z, r, 0.4)) m.z = z;
+  const y = clamp(m.y + to[1], 1, NY + 40);
+  if (room(e, m.x, y, m.z, r, 0.4)) m.y = y;
+  for (let i = 0; i < NY && !room(e, m.x, m.y, m.z, 0.2, 0.3); i++) m.y += 1;
 }
 
 function settle(m: Machine, ground: number, dt: number) {
@@ -293,9 +425,11 @@ export type Box = [
 const YELLOW = [0.95, 0.6, 0.07] as const;
 const DARK = [0.07, 0.08, 0.1] as const;
 const LIGHT = [0.85, 0.88, 0.9] as const;
+const SKIN = [0.72, 0.46, 0.33] as const;
+type Colour = readonly [number, number, number];
 const RED = [0.78, 0.12, 0.07] as const;
 
-export function boxes(m: Machine): Box[] {
+export function boxes(m: Machine, coat: Colour = RED): Box[] {
   const out: Box[] = [];
   const s = Math.sin(m.yaw);
   const c = Math.cos(m.yaw);
@@ -325,7 +459,61 @@ export function boxes(m: Machine): Box[] {
       glow,
     ]);
 
-  if (m.kind === "wheel") {
+  if (m.kind === "foot") {
+    // Legs and arms swing against each other, the faster the wider.
+    const swing = Math.sin(m.spin) * Math.min(1, m.speed / 5) * 0.75;
+    const hand = -1.3 * m.busy;
+    const limb = (x: number, top: number, len: number, a: number, k: Colour) =>
+      add(
+        x,
+        top - Math.cos(a) * len,
+        -Math.sin(a) * len,
+        len > 0.18 ? 0.075 : 0.05,
+        len,
+        0.08,
+        k,
+        a,
+      );
+    limb(-0.09, 0.44, 0.22, swing, DARK);
+    limb(0.09, 0.44, 0.22, -swing, DARK);
+    add(0, 0.6, 0, 0.17, 0.17, 0.1, coat);
+    limb(-0.23, 0.74, 0.17, -swing, coat);
+    limb(0.23, 0.74, 0.17, m.busy > 0.1 ? hand : swing, coat);
+    add(0, 0.87, 0.01, 0.09, 0.1, 0.1, SKIN);
+    add(0, 0.96, -0.02, 0.1, 0.04, 0.11, [0.13, 0.08, 0.05]);
+  } else if (m.kind === "car") {
+    [-0.42, 0.42].forEach((x) =>
+      [-0.72, 0.72].forEach((z) =>
+        add(x, 0.18, z, 0.1, 0.18, 0.18, DARK, m.speed ? m.x + m.z : 0),
+      ),
+    );
+    add(0, 0.36, 0, 0.47, 0.16, 1.15, coat);
+    add(0, 0.64, -0.12, 0.4, 0.17, 0.58, [0.12, 0.2, 0.26], 0, 0.1);
+    add(0, 0.82, -0.12, 0.41, 0.03, 0.5, coat);
+    add(0, 0.38, 1.14, 0.4, 0.06, 0.03, [1, 0.9, 0.7], 0, 1.6);
+    add(0, 0.42, -1.14, 0.4, 0.05, 0.03, [0.9, 0.05, 0.03], 0, 0.8);
+  } else if (m.kind === "drone") {
+    add(0, 0.2, 0, 0.2, 0.09, 0.3, LIGHT, m.pitch);
+    add(0, 0.12, 0.24, 0.07, 0.07, 0.07, DARK, m.pitch);
+    add(0, 0.24, 0, 0.62, 0.03, 0.05, DARK, m.pitch);
+    add(0, 0.3, -0.24, 0.05, 0.03, 0.03, RED, 0, 2.5);
+    [-0.6, 0.6].forEach((x) =>
+      out.push([
+        m.x + c * x,
+        m.y + 0.34,
+        m.z - s * x,
+        0.4,
+        0.012,
+        0.05,
+        m.spin * Math.sign(x),
+        0,
+        0.1,
+        0.1,
+        0.12,
+        0,
+      ]),
+    );
+  } else if (m.kind === "wheel") {
     add(-4, 1.2, 0, 1.3, 1.2, 6, DARK);
     add(4, 1.2, 0, 1.3, 1.2, 6, DARK);
     add(0, 3.6, -1, 5, 1.3, 6, YELLOW);

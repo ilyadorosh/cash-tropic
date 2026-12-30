@@ -6,6 +6,7 @@ import {
   NX,
   NY,
   NZ,
+  OLD,
   PIECES,
   ROCK,
   SOIL,
@@ -13,6 +14,7 @@ import {
   WATER,
   WOOD,
 } from "./matter";
+import { hills as eastern, LAKE, out, town, yard } from "./town";
 
 /** The collider: a circle deep below the meadow. */
 export const RING = { x: 176, z: 172, y: 20, r: 88, parts: 120 };
@@ -46,9 +48,10 @@ function noise(x: number, z: number, seed: number) {
 const step = (from: number, to: number, v: number) =>
   smooth(Math.max(0, Math.min(1, (v - from) / (to - from))));
 
-export const LAKE = 39;
-
-/** A meadow, a river from the mountains, a village. All from one number. */
+/**
+ * A meadow, a river from the mountains, a village, and behind them the old
+ * town on its hills. All from one number.
+ */
 export function shape(e: Earth, seed = 7) {
   const { cells } = e;
   const high = new Uint8Array(NX * NZ);
@@ -68,6 +71,8 @@ export function shape(e: Earth, seed = 7) {
       let h = hills + far * (16 + ridge * 27);
       const bank = Math.abs(x - bed);
       h += (LAKE - 5 - h) * step(26, 7, bank) * (1 - far * 0.35);
+      // The first half stays as it always was, for lands that are saved.
+      if (x > OLD) h = eastern(x, z, h, noise);
       h = Math.max(30, Math.min(NY - 6, Math.round(h)));
       high[x + NX * z] = h;
       const deep = h - 7 - Math.round(noise(x / 13, z / 13, seed + 5) * 6);
@@ -101,6 +106,8 @@ export function shape(e: Earth, seed = 7) {
       }
   }
 
+  town(cells, high, hash, seed);
+
   // Trees where the hills begin.
   for (let z = 6; z < NZ - 6; z += 5)
     for (let x = 6; x < NX - 6; x += 5) {
@@ -112,6 +119,8 @@ export function shape(e: Earth, seed = 7) {
         noise(tx / 26, tz / 26, seed + 3) * wild > 0.36 &&
         y > LAKE + 1 &&
         y < 68 &&
+        out(tx, tz) > 1.08 &&
+        !yard(tx, tz) &&
         cells[at(tx, y - 1, tz)] === GRASS &&
         cells[at(tx, y, tz)] === 0;
       if (!lives) continue;

@@ -60,12 +60,20 @@
   display: grid;
   gap: 8px;
   justify-items: start;
-  max-width: min(460px, calc(100% - 28px));
+  max-width: min(500px, calc(100% - 28px));
   pointer-events: none;
 
   button {
     pointer-events: auto;
   }
+}
+
+.machines b {
+  margin-left: 6px;
+}
+
+.name {
+  display: none;
 }
 
 .machines,
@@ -224,14 +232,36 @@
     font-size: 0.92em;
   }
 
+  .name {
+    display: inline;
+  }
+
   // Two rows of two, next to the thumb.
   .main {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
 
+  // One row that slides, so the picture stays free.
   .pieces {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
     max-width: calc(100vw - 24px);
+    // Clear of the stick below it.
+    margin-bottom: 24px;
+    overflow-x: auto;
+    pointer-events: auto;
+    scrollbar-width: none;
+
+    button {
+      flex: none;
+      touch-action: pan-x;
+    }
+  }
+
+  // The panel below says which one it is.
+  .machines b {
+    display: none;
   }
 
   .pieces button {

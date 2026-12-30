@@ -1,9 +1,11 @@
 /**
- * A block of ground, 640 by 640 metres and 192 high, in cells of 2 metres.
+ * A block of ground, 1152 by 640 metres and 192 high, in cells of 2 metres.
  * Nothing is ever made or lost: what you dig is in your load until you put it
  * somewhere, and what you build is made from it.
  */
-export const NX = 320;
+export const NX = 576;
+/** The first lands ended here. The town begins behind it. */
+export const OLD = 320;
 export const NY = 96;
 export const NZ = 320;
 /** One cell holds eight cubic metres. */
@@ -26,6 +28,19 @@ export const GLASS = 8;
 export const ROOF = 9;
 export const WOOD = 10;
 export const LEAF = 11;
+export const ROAD = 12;
+/** What is left of a house: it falls and slides like dirt. */
+export const RUBBLE = 13;
+export const STONE = 14;
+export const CREAM = 15;
+export const OCHRE = 16;
+export const ROSE = 17;
+export const SAGE = 18;
+export const TIMBER = 19;
+/** The five walls above, with a window in them. */
+export const WINDOW = 5;
+export const COPPER = 25;
+export const LAMP = 26;
 
 /** The most the machines can carry between them. */
 export const HOLD = 45_000;
@@ -33,7 +48,8 @@ export const HOLD = 45_000;
 export const at = (x: number, y: number, z: number) => x + NX * (y + NY * z);
 export const inside = (x: number, y: number, z: number) =>
   x >= 0 && y >= 0 && z >= 0 && x < NX && y < NY && z < NZ;
-export const isBuilt = (m: number) => m >= CONCRETE && m <= ROOF;
+export const isBuilt = (m: number) =>
+  (m >= CONCRETE && m <= ROOF) || m >= STONE;
 const open = (m: number) => m === AIR || m === WATER;
 
 const SIDES = [
@@ -42,6 +58,15 @@ const SIDES = [
   [-1, 0],
   [0, -1],
 ] as const;
+
+/** How far a wall or a floor can reach out from what holds it. */
+const REACH = 28;
+/** How many cells one cell on the ground can carry. */
+const BEAR = 1000;
+/** The further out a cell hangs, the heavier it weighs on its foot. */
+const LEVER = 0.5;
+/** Larger than this, a building is taken to stand. */
+const VAST = 24_000;
 
 export interface Piece {
   w: number;
@@ -59,6 +84,12 @@ export class Earth {
   readonly dirty = new Set<number>();
   /** Counts every change, so saving knows whether there is anything new. */
   changes = 0;
+  /** What came down lately, for whoever wants to show the dust. */
+  readonly falls: Array<{ x: number; y: number; z: number; n: number }> = [];
+  /** Walls that lost a neighbour, and have to be looked at. */
+  private shaky = new Set<number>();
+  private ticks = 0;
+  private checkAt = 0;
   private awake = new Uint8Array(BX * BY * BZ);
   private next = new Uint8Array(BX * BY * BZ);
   private luck = 1234567;
@@ -81,8 +112,11 @@ export class Earth {
   }
 
   private put(x: number, y: number, z: number, m: number) {
-    this.cells[at(x, y, z)] = m;
+    const i0 = at(x, y, z);
+    const was = this.cells[i0];
+    this.cells[i0] = m;
     this.changes++;
+    if (open(m) && !open(was)) this.miss(x, y, z, isBuilt(was));
     this.dirty.add((x >> 3) + BX * ((y >> 3) + BY * (z >> 3)));
     // Whoever leaned on this cell has to look again.
     for (let i = -1; i < 2; i += 2) {
@@ -98,8 +132,125 @@ export class Earth {
       this.next[(x >> 3) + BX * ((y >> 3) + BY * (z >> 3))] = 1;
   }
 
+  /** Something is gone here. Whatever is built around it may have leaned on it. */
+  private miss(x: number, y: number, z: number, wall: boolean) {
+    if (this.shaky.size > 4000) return;
+    const look = (x: number, y: number, z: number) => {
+      if (inside(x, y, z) && isBuilt(this.cells[at(x, y, z)]))
+        this.shaky.add(at(x, y, z));
+    };
+    look(x, y + 1, z);
+    if (!wall) return;
+    look(x, y - 1, z);
+    SIDES.forEach(([dx, dz]) => look(x + dx, y, z + dz));
+  }
+
+  /**
+   * Does it still stand? Every wall hands its weight down to the ground, by
+   * the shortest way. Too far out, or too much on one foot, and it comes down.
+   */
+  private statics() {
+    const { cells } = this;
+    // Some of them were taken away themselves since.
+    let first = this.shaky.values().next();
+    while (!first.done && !isBuilt(cells[first.value])) {
+      this.shaky.delete(first.value);
+      first = this.shaky.values().next();
+    }
+    if (first.done) return;
+    const all: number[] = [];
+    const id = new Map<number, number>();
+    const add = (i: number) => {
+      if (id.has(i) || !isBuilt(cells[i])) return;
+      id.set(i, all.length);
+      all.push(i);
+    };
+    add(first.value);
+    this.shaky.delete(first.value);
+    // Six neighbours, as steps in the list, with the edges of the world in mind.
+    const next = (i: number, f: (j: number, way: number) => void) => {
+      const x = i % NX;
+      const y = Math.floor(i / NX) % NY;
+      const z = Math.floor(i / (NX * NY));
+      if (y + 1 < NY) f(i + NX, 0);
+      if (y > 0) f(i - NX, 1);
+      if (x > 0) f(i - 1, 1);
+      if (x + 1 < NX) f(i + 1, 1);
+      if (z > 0) f(i - NX * NY, 1);
+      if (z + 1 < NZ) f(i + NX * NY, 1);
+    };
+    for (let k = 0; k < all.length && all.length < VAST; k++) next(all[k], add);
+    // The larger the building, the longer until the next look.
+    this.checkAt = this.ticks + 6 + Math.ceil(all.length / 400);
+    // All of them were looked at now, so nobody asks again.
+    all.forEach((i) => this.shaky.delete(i));
+    if (!all.length || all.length >= VAST) return;
+
+    const n = all.length;
+    const feet: number[] = [];
+    all.forEach((i, k) => {
+      const y = Math.floor(i / NX) % NY;
+      const under = y ? cells[i - NX] : ROCK;
+      let held = !open(under) && !isBuilt(under);
+      // A tunnel is held by the rock around it, a cellar by the ground.
+      if (!held)
+        next(i, (j) => {
+          if (cells[j] === ROCK || cells[j] === SOIL) held = true;
+        });
+      if (held) feet.push(k);
+    });
+    const far = new Uint8Array(n).fill(255);
+    const foot = new Int32Array(n);
+    const load = new Float32Array(n);
+    const order: number[] = [];
+    let now = feet;
+    now.forEach((k) => {
+      far[k] = 0;
+      foot[k] = k;
+    });
+    for (let d = 0; d <= REACH && now.length; d++) {
+      const later: number[] = [];
+      for (let q = 0; q < now.length; q++) {
+        const k = now[q];
+        if (far[k] !== d) continue;
+        order.push(k);
+        load[foot[k]] += 1 + d * LEVER;
+        next(all[k], (j, way) => {
+          const o = id.get(j);
+          if (o === undefined || far[o] <= d + way) return;
+          far[o] = d + way;
+          foot[o] = foot[k];
+          (way ? later : now).push(o);
+        });
+      }
+      now = later;
+    }
+    // Where it is too much, the outermost cells let go first.
+    for (let q = order.length - 1; q >= 0; q--) {
+      const k = order[q];
+      if (load[foot[k]] <= BEAR || far[k] === 0) continue;
+      load[foot[k]] -= 1 + far[k] * LEVER;
+      far[k] = 255;
+    }
+    const down = all.filter((_, k) => far[k] > REACH);
+    if (!down.length) return;
+    const mid = [0, 0, 0];
+    down.forEach((i) => {
+      const x = i % NX;
+      const y = Math.floor(i / NX) % NY;
+      const z = Math.floor(i / (NX * NY));
+      this.put(x, y, z, RUBBLE);
+      mid[0] += x / down.length;
+      mid[1] += y / down.length;
+      mid[2] += z / down.length;
+    });
+    this.falls.push({ x: mid[0], y: mid[1], z: mid[2], n: down.length });
+    if (this.falls.length > 20) this.falls.shift();
+  }
+
   /** One moment of falling and flowing. Returns how many blocks were busy. */
   step() {
+    if (++this.ticks >= this.checkAt) this.statics();
     const now = this.next;
     this.next = this.awake.fill(0);
     this.awake = now;
@@ -124,18 +275,32 @@ export class Earth {
     const { cells } = this;
     const i = at(x, y, z);
     const m = cells[i];
-    if (m === AIR || m === ROCK || m > WATER || y === 0) return;
+    if (
+      m === AIR ||
+      m === ROCK ||
+      y === 0 ||
+      (m > WATER && m !== ROAD && m !== RUBBLE)
+    )
+      return;
     const below = cells[i - NX];
-    if (m === SOIL || m === GRASS) {
+    if (m === SOIL || m === GRASS || m === ROAD) {
       // Packed ground holds until you take away what it stands on.
       if (open(below)) this.put(x, y, z, DIRT);
       return;
     }
-    if (m === DIRT) {
+    if (m === DIRT || m === RUBBLE) {
       if (open(below)) {
         let to = y - 1;
+        // A house comes down slower than sand, and not all of it at once.
+        if (m === RUBBLE && this.roll() % 3) return this.wake(x, y, z);
         // The further it can fall, the faster it goes.
-        while (y - to < 3 && to > 0 && cells[at(x, to - 1, z)] === AIR) to--;
+        while (
+          m === DIRT &&
+          y - to < 3 &&
+          to > 0 &&
+          cells[at(x, to - 1, z)] === AIR
+        )
+          to--;
         this.swap(x, y, z, x, to, z);
         return;
       }
@@ -316,46 +481,64 @@ export class Earth {
     return true;
   }
   /**
-   * Copies what somebody built inside this box. Where nobody built anything,
-   * it copies the ground itself.
+   * Copies the building nearest to this place, all that hangs together. Where
+   * nobody built anything, it copies the ground itself.
    */
   copy(cx: number, cy: number, cz: number, r: number): Piece | null {
-    for (const want of [isBuilt, (m: number) => !open(m)]) {
-      const lo = [NX, NY, NZ];
-      const hi = [-1, -1, -1];
-      const each = (
-        f: (x: number, y: number, z: number, m: number) => void,
-      ) => {
-        for (let z = cz - r; z < cz + r; z++)
-          // A tower comes with all its floors, the ground only as deep as wide.
-          for (
-            let y = Math.max(1, cy - (want === isBuilt ? NY : r));
-            y < cy + r;
-            y++
-          )
-            for (let x = cx - r; x < cx + r; x++)
-              if (inside(x, y, z)) {
-                const m = this.cells[at(x, y, z)];
-                if (want(m)) f(x, y, z, m);
-              }
+    let from: number[] | null = null;
+    let near = Infinity;
+    for (let z = cz - r; z < cz + r; z++)
+      for (let y = Math.max(1, cy - r); y < cy + r; y++)
+        for (let x = cx - r; x < cx + r; x++) {
+          const d = (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2;
+          if (d < near && isBuilt(this.get(x, y, z)) && inside(x, y, z)) {
+            near = d;
+            from = [x, y, z];
+          }
+        }
+    const list: number[][] = [];
+    if (from) {
+      const seen = new Set<number>([at(from[0], from[1], from[2])]);
+      list.push(from);
+      const look = (x: number, y: number, z: number) => {
+        if (
+          Math.max(Math.abs(x - cx), Math.abs(z - cz)) > 26 ||
+          !inside(x, y, z) ||
+          seen.has(at(x, y, z)) ||
+          !isBuilt(this.cells[at(x, y, z)])
+        )
+          return;
+        seen.add(at(x, y, z));
+        list.push([x, y, z]);
       };
-      each((x, y, z) =>
-        [x, y, z].forEach((v, i) => {
-          lo[i] = Math.min(lo[i], v);
-          hi[i] = Math.max(hi[i], v);
-        }),
-      );
-      if (hi[0] < 0) continue;
-      const [w, h, d] = hi.map((v, i) => v - lo[i] + 1);
-      const cells = new Uint8Array(w * h * d);
-      let cost = 0;
-      each((x, y, z, m) => {
-        cells[x - lo[0] + w * (y - lo[1] + h * (z - lo[2]))] = m;
-        cost++;
-      });
-      return { w, h, d, cells, cost };
-    }
-    return null;
+      for (let i = 0; i < list.length; i++) {
+        const [x, y, z] = list[i];
+        look(x, y + 1, z);
+        look(x, y - 1, z);
+        SIDES.forEach(([dx, dz]) => look(x + dx, y, z + dz));
+      }
+    } else
+      for (let z = cz - r; z < cz + r; z++)
+        for (let y = Math.max(1, cy - r); y < cy + r; y++)
+          for (let x = cx - r; x < cx + r; x++)
+            if (inside(x, y, z) && !open(this.cells[at(x, y, z)]))
+              list.push([x, y, z]);
+    if (!list.length) return null;
+    const lo = [NX, NY, NZ];
+    const hi = [-1, -1, -1];
+    list.forEach((c) =>
+      c.forEach((v, i) => {
+        lo[i] = Math.min(lo[i], v);
+        hi[i] = Math.max(hi[i], v);
+      }),
+    );
+    const [w, h, d] = hi.map((v, i) => v - lo[i] + 1);
+    const cells = new Uint8Array(w * h * d);
+    list.forEach(([x, y, z]) => {
+      cells[x - lo[0] + w * (y - lo[1] + h * (z - lo[2]))] =
+        this.cells[at(x, y, z)];
+    });
+    return { w, h, d, cells, cost: list.length };
   }
 
   /** Everything there is, water aside: the ground, the buildings, the load. */

@@ -1,0 +1,953 @@
+import { forget, keep, load, type Place, stay } from "./keep";
+import { RING, ringAt, shape } from "./land";
+import { createLight, CROWD, LENS, type Light, type View } from "./light";
+import {
+  BORE,
+  type Box,
+  boxes,
+  DOOR,
+  type Hands,
+  type Kind,
+  type Machine,
+  run,
+  spot,
+  start,
+  wrap,
+} from "./machines";
+import {
+  AIR,
+  CONCRETE,
+  CUBIC,
+  Earth,
+  GLASS,
+  HOLD,
+  inside,
+  LAMP,
+  NX,
+  NY,
+  NZ,
+  type Piece,
+  PIECES,
+  ROAD,
+  ROOF,
+  STONE,
+  TIMBER,
+  turned,
+  WATER,
+} from "./matter";
+import { FELL, next, type Person, say, settle, stroll } from "./people";
+
+export const MACHINES: Array<{
+  id: Kind;
+  name: string;
+  icon: string;
+  far: number;
+}> = [
+  { id: "foot", name: "On foot", icon: "🚶", far: 5.5 },
+  { id: "car", name: "Car", icon: "🚗", far: 11 },
+  { id: "drone", name: "Drone", icon: "🛸", far: 7 },
+  { id: "wheel", name: "Excavator", icon: "⛏️", far: 66 },
+  { id: "dozer", name: "Dozer", icon: "🚜", far: 38 },
+  { id: "borer", name: "Borer", icon: "🌀", far: 40 },
+  { id: "lifter", name: "Lifter", icon: "🚁", far: 64 },
+];
+/** What you can lay by hand, one cell at a time. */
+export const HAND = [
+  { name: "Stone", m: STONE },
+  { name: "Timber", m: TIMBER },
+  { name: "Glass", m: GLASS },
+  { name: "Roof", m: ROOF },
+  { name: "Concrete", m: CONCRETE },
+  { name: "Paving", m: ROAD },
+  { name: "Lamp", m: LAMP },
+];
+/** How far from behind you look, so the working end is in sight. */
+const SIDE: Partial<Record<Kind, number>> = {
+  wheel: 0.55,
+  dozer: 0.25,
+  borer: 0.95,
+};
+const STEP = 1 / 60;
+const REACH = 7;
+const COLOURS: Array<[number, number, number]> = [
+  [0.72, 0.1, 0.07],
+  [0.1, 0.24, 0.5],
+  [0.82, 0.8, 0.75],
+  [0.16, 0.32, 0.22],
+  [0.85, 0.55, 0.12],
+];
+const YOU: [number, number, number] = [0.92, 0.42, 0.12];
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+export const cubic = (n: number) => `${(n * CUBIC).toLocaleString("en")} m³`;
+/** You look out of its own eyes: no steep view from above, no cutaway. */
+const slim = (k: Kind) => k === "foot" || k === "car" || k === "drone";
+
+export interface Facts {
+  load: number;
+  parts: number;
+  closed: boolean;
+  under: boolean;
+  /** What you could climb into, or whom you could talk to. */
+  near: "" | "talk" | Kind;
+}
+
+/** Everything that lives outside of React. */
+export function createSite(
+  canvas: HTMLCanvasElement,
+  over: HTMLCanvasElement,
+  tell: {
+    facts(f: Facts): void;
+    kind(k: Kind): void;
+    say(text: string): void;
+    broken(why: string): void;
+  },
+) {
+  const e = new Earth();
+  let light: Light = createLight(canvas, e);
+  const pen = over.getContext("2d")!;
+  const held = new Set<string>();
+  const stick = { x: 0, y: 0 };
+  const look = { yaw: 0, tilt: 0.42, zoom: 1, at: -9 };
+  /** You, in person. While you drive you sit inside. */
+  let walker: Machine;
+  /** Whatever you steer: yourself, or one of the fleet. */
+  let me: Machine;
+  let fleet: Machine[] = [];
+  let people: Person[] = [];
+  let block = STONE;
+  let aim: { hit: number[]; free: number[] | null } | null = null;
+  let handAt = 0;
+  let lastBuilt = -99;
+  let near: Facts["near"] = "";
+  let dust: Array<View["dust"][number] & { born: number; most: number }> = [];
+  let shake = 0;
+  let piece: Piece = PIECES[0].piece;
+  let copied: Piece | null = null;
+  let parts = 0;
+  let closed = false;
+  let beam = 0;
+  let clock = 0;
+  let last = 0;
+  let owed = 0;
+  let frame = 0;
+  let area = 0;
+  let slow = 0;
+  let count = 0;
+  let growAt = 0;
+  let savedAt = 0;
+  let saved = 0;
+  let saving = false;
+  let stayed = "";
+  let gone = false;
+  let seen = { x: 0, y: 0, z: 0 };
+  let small = false;
+  let fixed = false;
+  const touch = matchMedia("(pointer: coarse)").matches;
+
+  const hands = (): Hands => ({
+    gas: clamp(
+      (held.has("up") ? 1 : 0) - (held.has("down") ? 1 : 0) - stick.y,
+      -1,
+      1,
+    ),
+    steer: clamp(
+      (held.has("right") ? 1 : 0) - (held.has("left") ? 1 : 0) + stick.x,
+      -1,
+      1,
+    ),
+    lift: (held.has("rise") ? 1 : 0) - (held.has("sink") ? 1 : 0),
+    dig: held.has("dig"),
+    dump: held.has("dump"),
+    jump: held.has("rise"),
+  });
+
+  /** On foot you go where you look, sideways and backwards too. */
+  function onFoot(h: Hands): Hands {
+    const s = Math.sin(look.yaw);
+    const c = Math.cos(look.yaw);
+    return {
+      ...h,
+      go: [s * h.gas - c * h.steer, c * h.gas + s * h.steer],
+    };
+  }
+
+  /** One cell at a time, exactly where you look. */
+  function byHand(h: Hands) {
+    if ((!h.dig && !h.dump) || clock < handAt || !aim) return;
+    if (h.dig) {
+      const [x, y, z] = aim.hit;
+      if (e.load >= HOLD) return;
+      if (e.take(x, y, z)) handAt = clock + 0.1;
+      return;
+    }
+    if (!aim.free) return;
+    const [x, y, z] = aim.free;
+    const body =
+      Math.abs(x + 0.5 - me.x) < 0.8 &&
+      Math.abs(z + 0.5 - me.z) < 0.8 &&
+      y + 1 > me.y &&
+      y < me.y + 0.9;
+    if (body) return;
+    if (e.load < 1) {
+      handAt = clock + 1;
+      return tell.say("Your hands are empty. Dig something first.");
+    }
+    if (e.give(x, y, z, block)) {
+      handAt = clock + 0.14;
+      lastBuilt = clock;
+    }
+  }
+
+  /** The first cell in the middle of the picture, and the free one before it. */
+  function target(v: View) {
+    aim = null;
+    if (me.kind !== "foot") return;
+    const from = Math.hypot(v.eye[0] - me.x, v.eye[2] - me.z);
+    let free: number[] | null = null;
+    // Steps small enough not to slip through a corner.
+    for (let t = Math.max(0, from - 0.6); t < from + REACH; t += 0.06) {
+      const c = [0, 1, 2].map((i) => Math.floor(v.eye[i] + v.ahead[i] * t));
+      const m = e.get(c[0], c[1], c[2]);
+      if (m !== AIR && m !== WATER) {
+        if (inside(c[0], c[1], c[2])) aim = { hit: c, free };
+        return;
+      }
+      if (!free || free.some((q, i) => q !== c[i])) free = c;
+    }
+  }
+
+  const over2 = (m: Machine) => e.top(m.x, m.z) > m.y + 1.5;
+  /** Out of the machine, next to it, on solid ground. */
+  function out() {
+    if (me === walker) return;
+    if (me.kind === "drone") return;
+    const wide = DOOR[me.kind] - 1;
+    const under = over2(me);
+    for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI, 0]) {
+      const x = clamp(me.x + Math.sin(me.yaw + a) * wide, 2, NX - 2);
+      const z = clamp(me.z + Math.cos(me.yaw + a) * wide, 2, NZ - 2);
+      const y = e.top(x, z, under ? me.y + 6 : NY);
+      Object.assign(walker, { x, y, z, yaw: me.yaw, speed: 0, fall: 0 });
+      if (me.kind === "lifter" || Math.abs(y - me.y) < 6) break;
+    }
+  }
+  function nearest() {
+    let best: Machine | null = null;
+    let d = Infinity;
+    for (const m of fleet) {
+      const far = Math.hypot(m.x - me.x, m.z - me.z, (m.y - me.y) / 2);
+      if (m !== me && far < DOOR[m.kind] && far < d) {
+        best = m;
+        d = far;
+      }
+    }
+    return best;
+  }
+  function someone() {
+    let best: Person | null = null;
+    let d = 4;
+    for (const p of people) {
+      const far = Math.hypot(p.m.x - me.x, p.m.y - me.y, p.m.z - me.z);
+      if (far < d) {
+        best = p;
+        d = far;
+      }
+    }
+    return best;
+  }
+  /** Changes over, and looks the same way as before. */
+  function sit(m: Machine) {
+    if (m === me) return;
+    if (m.kind === "foot") {
+      out();
+      held.clear();
+    } else if (me !== walker) out();
+    me = m;
+    look.at = -9;
+    if (!slim(m.kind)) look.tilt = Math.max(look.tilt, 0.42);
+    else if (look.tilt > 0.6) look.tilt = 0.3;
+    if (m.kind === "foot") look.tilt = 0.12;
+    look.zoom = 1;
+    tell.kind(m.kind);
+  }
+
+  function moment() {
+    const h = hands();
+    stroll(people, e, me, clock, STEP);
+    if (me.kind === "foot") {
+      run(me, e, onFoot(h), STEP);
+      byHand(h);
+    } else if (me.kind === "lifter") {
+      run(me, e, { ...h, dig: false, dump: false }, STEP);
+      if (h.dig) {
+        const y = e.top(me.x, me.z);
+        e.eat(me.x, y - 1, me.z, 5, 60);
+      }
+    } else run(me, e, h, STEP);
+    // Whatever nobody steers still falls when you dig below it.
+    if (count % 3 === 0)
+      for (const m of [walker, ...fleet])
+        if (m !== me && (m !== walker || me.kind === "drone"))
+          if (m.kind !== "drone" && m.kind !== "lifter") rest(m);
+    e.step();
+    for (let f = e.falls.pop(); f; f = e.falls.pop()) crash(f);
+    clock += STEP;
+    if (e.load >= HOLD && (h.dig || me.kind === "borer") && count % 60 === 0)
+      tell.say("Your load is full. It has to go somewhere.");
+  }
+
+  function rest(m: Machine) {
+    const y = e.top(m.x, m.z, m.y + 1);
+    m.y += clamp(y - m.y, -1.2, 0.6);
+  }
+  function crash(f: { x: number; y: number; z: number; n: number }) {
+    if (f.n < 12) return;
+    const most = clamp(Math.cbrt(f.n) * 1.5, 4, 26);
+    dust.push({
+      ...f,
+      y: f.y * 0.4 + e.top(f.x, f.z, f.y) * 0.6,
+      r: most / 3,
+      thick: 0,
+      born: clock,
+      most,
+    });
+    dust = dust.slice(-4);
+    const far = Math.hypot(f.x - me.x, f.z - me.z);
+    shake = Math.max(shake, clamp((f.n / 900) * (1 - far / 160), 0, 1.4));
+    const witness = people
+      .filter((p) => Math.hypot(p.m.x - f.x, p.m.z - f.z) < 45)
+      .sort(
+        (a, b) =>
+          Math.hypot(a.m.x - me.x, a.m.z - me.z) -
+          Math.hypot(b.m.x - me.x, b.m.z - me.z),
+      )[0];
+    if (witness && f.n > 60)
+      say(witness, FELL[witness.line++ % FELL.length], clock, 5);
+  }
+
+  /** How far you can see from here to there, before something is in the way. */
+  function free(from: number[], to: number[], step = 0.25) {
+    const d = Math.hypot(...from.map((v, i) => to[i] - v));
+    for (let t = step; t < d; t += step) {
+      const c = from.map((v, i) => v + ((to[i] - v) * t) / d);
+      if (e.solid(c[0], c[1], c[2])) return Math.max(0.4, t - step * 1.5);
+    }
+    return d;
+  }
+
+  function eyes(dt: number): View & { under: boolean; close: boolean } {
+    const { far } = MACHINES.find((k) => k.id === me.kind)!;
+    const thin = slim(me.kind);
+    const foot = me.kind === "foot";
+    // It swings back behind you, once you drive and stop looking around.
+    if (
+      !foot &&
+      clock - look.at > (thin ? 0.7 : 1.2) &&
+      Math.abs(me.speed) > 3
+    ) {
+      // A little from the side, where the arm and the blade can be seen.
+      look.yaw +=
+        wrap(me.yaw - (SIDE[me.kind] ?? 0) - look.yaw) *
+        (1 - Math.exp(-dt / (thin ? 0.22 : 0.45)));
+      if (thin) look.tilt += (0.24 - look.tilt) * (1 - Math.exp(-dt / 0.6));
+    }
+    const below = me.kind === "lifter" ? e.top(me.x, me.z) : me.y;
+    // On foot you look over your own shoulder, so the middle stays free.
+    const aside = foot ? 0.75 : 0;
+    const middle = {
+      x: me.x - Math.cos(look.yaw) * aside,
+      // The lifter shares the picture with the place it hangs over.
+      y:
+        me.kind === "lifter"
+          ? below + (me.y - below) * 0.42
+          : me.y + (foot ? 1.05 : thin ? 1.1 : me.kind === "borer" ? BORE : 7),
+      z: me.z + Math.sin(look.yaw) * aside,
+    };
+    const near = 1 - Math.exp(-dt / (thin ? 0.035 : 0.06));
+    seen.x += (middle.x - seen.x) * near;
+    seen.y += (middle.y - seen.y) * near;
+    seen.z += (middle.z - seen.z) * near;
+    // Upright screens need to stand further back.
+    const wide = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    let d =
+      (far + (thin ? 0 : (me.y - below) * 0.9)) *
+      look.zoom *
+      (wide < 1 && !foot ? 1.3 : 1);
+    const under = !thin && e.top(me.x, me.z) > me.y + 13;
+    small = under;
+    let { tilt } = look;
+    const place = (t: number) => [
+      seen.x - Math.sin(look.yaw) * Math.cos(t) * d,
+      seen.y + Math.sin(t) * d,
+      seen.z - Math.cos(look.yaw) * Math.cos(t) * d,
+    ];
+    let eye = place(tilt);
+    if (thin) {
+      const from = [seen.x, seen.y, seen.z];
+      d = free(from, eye);
+      eye = place(tilt);
+    } else if (!under)
+      for (
+        let i = 0;
+        i < 22 &&
+        ((eye[1] < e.top(eye[0], eye[2]) + 3 && e.top(eye[0], eye[2]) < 96) ||
+          free([seen.x, seen.y - 2, seen.z], eye, 1) < d * 0.9);
+        i++
+      )
+        eye = place((tilt = Math.min(1.45, tilt + 0.06)));
+    const ahead = [seen.x - eye[0], seen.y - eye[1], seen.z - eye[2]].map(
+      (v) => v / d,
+    );
+    if (shake > 0.01) {
+      shake *= Math.exp(-dt / 0.28);
+      eye[1] += Math.sin(clock * 71) * shake * 0.5;
+      eye[0] += Math.sin(clock * 57) * shake * 0.3;
+    }
+    const flat = Math.hypot(ahead[0], ahead[2]) || 1;
+    // Right of the view, in a world where x runs left when you look along z.
+    const right = [-ahead[2] / flat, 0, ahead[0] / flat];
+    const up = [
+      right[1] * ahead[2] - right[2] * ahead[1],
+      right[2] * ahead[0] - right[0] * ahead[2],
+      right[0] * ahead[1] - right[1] * ahead[0],
+    ];
+    return {
+      eye: eye as View["eye"],
+      right: right as View["right"],
+      up: up as View["up"],
+      ahead: ahead as View["ahead"],
+      cut: under ? d - 2 : 0,
+      time: clock,
+      lamp: [me.x, me.y + (thin ? 1.4 : 4), me.z],
+      dust,
+      close: d < 1.3,
+      under,
+    };
+  }
+
+  function sketch(v: View) {
+    const w = over.clientWidth;
+    const h = over.clientHeight;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    if (
+      over.width !== Math.round(w * dpr) ||
+      over.height !== Math.round(h * dpr)
+    ) {
+      over.width = Math.round(w * dpr);
+      over.height = Math.round(h * dpr);
+    }
+    pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pen.clearRect(0, 0, w, h);
+    const flat = (x: number, y: number, z: number) => {
+      const d = [x - v.eye[0], y - v.eye[1], z - v.eye[2]];
+      const on = (a: number[]) => d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+      const far = on(v.ahead);
+      if (far < 2) return null;
+      const s = (LENS * h) / 2 / far;
+      return { x: w / 2 + on(v.right) * s, y: h / 2 - on(v.up) * s, s };
+    };
+    const line = (points: Array<[number, number, number]>, close = false) => {
+      pen.beginPath();
+      let on = false;
+      points.forEach((p) => {
+        const q = flat(...p);
+        if (!q) return void (on = false);
+        if (on) pen.lineTo(q.x, q.y);
+        else pen.moveTo(q.x, q.y);
+        on = true;
+      });
+      if (close) pen.closePath();
+      pen.stroke();
+    };
+
+    if (me.kind === "foot") {
+      if (aim) {
+        // The cell you look at, and a light touch where the next one goes.
+        const [x, y, z] = aim.hit;
+        const k = 1.004;
+        const at = (i: number, j: number, q: number) =>
+          [x + i * k, y + j * k, z + q * k] as [number, number, number];
+        pen.strokeStyle = "rgba(255,255,255,.75)";
+        pen.lineWidth = 1.2;
+        for (const j of [0, 1])
+          line([at(0, j, 0), at(1, j, 0), at(1, j, 1), at(0, j, 1)], true);
+        for (const [i, q] of [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ])
+          line([at(i, 0, q), at(i, 1, q)]);
+      }
+      pen.fillStyle = "#fff";
+      pen.beginPath();
+      pen.arc(w / 2, h / 2, 2.2, 0, 7);
+      pen.fill();
+    }
+    for (const p of people) {
+      if (!p.shout || p.until < clock) continue;
+      const q = flat(p.m.x, p.m.y + 1.25, p.m.z);
+      if (!q || Math.hypot(p.m.x - me.x, p.m.z - me.z) > 60) continue;
+      bubble(
+        p,
+        clamp(q.x, 130, Math.max(130, w - 130)),
+        clamp(q.y, w < 700 ? 300 : 230, h - 130),
+      );
+    }
+    if (me.kind === "borer" && !closed) {
+      // The circle to dig, seen through the ground.
+      for (let i = 0; i < RING.parts; i++) {
+        const p = ringAt(i);
+        const q = flat(p.x, p.y, p.z);
+        if (!q) continue;
+        const done = !e.solid(p.x, p.y, p.z);
+        pen.fillStyle = done ? "#7dffb0" : "#ffb25e";
+        pen.globalAlpha = done ? 0.95 : 0.8;
+        pen.beginPath();
+        pen.arc(q.x, q.y, clamp(q.s * 0.7, 1.4, 7), 0, 7);
+        pen.fill();
+      }
+      pen.globalAlpha = 1;
+    }
+    if (closed) run2(flat, line);
+    if (me.kind === "lifter") {
+      const s = spot(me, e, piece);
+      const top = s.y + piece.h;
+      const ok = piece.cost <= e.load;
+      pen.strokeStyle = ok ? "#ffffff" : "#ff8a70";
+      pen.lineWidth = 1.5;
+      const a = [s.x, s.z];
+      const b = [s.x + piece.w, s.z + piece.d];
+      for (const y of [s.y, top])
+        line(
+          [
+            [a[0], y, a[1]],
+            [b[0], y, a[1]],
+            [b[0], y, b[1]],
+            [a[0], y, b[1]],
+          ],
+          true,
+        );
+      for (const [x, z] of [
+        [a[0], a[1]],
+        [b[0], a[1]],
+        [b[0], b[1]],
+        [a[0], b[1]],
+      ])
+        line([
+          [x, s.y, z],
+          [x, top, z],
+        ]);
+      pen.setLineDash([5, 5]);
+      line([
+        [me.x, me.y - 1, me.z],
+        [me.x, top, me.z],
+      ]);
+      pen.setLineDash([]);
+    }
+  }
+
+  function bubble(p: Person, x: number, y: number) {
+    const [german, english] = p.shout!;
+    const face = getComputedStyle(over).fontFamily;
+    pen.textAlign = "center";
+    pen.textBaseline = "middle";
+    pen.font = `600 16px ${face}`;
+    const a = pen.measureText(german).width;
+    pen.font = `13px ${face}`;
+    const b = pen.measureText(english).width;
+    const c = Math.max(a, b) + 28;
+    pen.fillStyle = "rgba(255,252,246,.96)";
+    pen.beginPath();
+    pen.roundRect(x - c / 2, y - 62, c, 52, 14);
+    pen.moveTo(x - 7, y - 11);
+    pen.lineTo(x, y - 1);
+    pen.lineTo(x + 7, y - 11);
+    pen.fill();
+    pen.fillStyle = "#1d1a18";
+    pen.font = `600 16px ${face}`;
+    pen.fillText(german, x, y - 45);
+    pen.fillStyle = "#6a625b";
+    pen.font = `13px ${face}`;
+    pen.fillText(english, x, y - 25);
+  }
+
+  /** Everyone and everything near enough to be seen, you first. */
+  function crowd(v: View & { close: boolean }) {
+    const list: Box[][] = [];
+    if (!(v.close && me.kind === "foot"))
+      list.push(boxes(me, me === walker ? YOU : paint(me)));
+    const away = (m: Machine) =>
+      Math.hypot(m.x - v.eye[0], m.y - v.eye[1], m.z - v.eye[2]);
+    const all: Array<[number, () => Box[]]> = [];
+    if (me.kind === "drone") all.push([away(walker), () => boxes(walker, YOU)]);
+    fleet.forEach((m) => {
+      const far = away(m);
+      if (m !== me && far < (slim(m.kind) ? 150 : 420))
+        all.push([far, () => boxes(m, paint(m))]);
+    });
+    people.forEach((p) => {
+      const far = away(p.m);
+      if (far < 90) all.push([far, () => boxes(p.m, p.coat)]);
+    });
+    all.sort((a, b) => a[0] - b[0]);
+    // Small screens keep fewer people in the picture.
+    all
+      .slice(0, touch ? 11 : CROWD - 1)
+      .forEach(([, make]) => list.push(make()));
+    return list;
+  }
+  const paint = (m: Machine) => COLOURS[fleet.indexOf(m) % COLOURS.length];
+
+  /** Protons, both ways round, and what happens when they meet. */
+  function run2(
+    flat: (
+      x: number,
+      y: number,
+      z: number,
+    ) => { x: number; y: number; s: number } | null,
+    line: (p: Array<[number, number, number]>) => void,
+  ) {
+    const t = beam % 14;
+    const angle = 0.5 * t * t;
+    pen.globalCompositeOperation = "lighter";
+    const on = (a: number, y = 0, r = 0): [number, number, number] => [
+      RING.x + Math.cos(a) * (RING.r + r),
+      RING.y + y,
+      RING.z + Math.sin(a) * (RING.r + r),
+    ];
+    if (t < 11)
+      for (const [way, hue] of [
+        [1, "255,150,80"],
+        [-1, "90,190,255"],
+      ] as const)
+        for (let i = 0; i < 26; i++) {
+          const q = flat(...on(way * (angle - i * 0.012 * (1 + t))));
+          if (!q) continue;
+          pen.fillStyle = `rgba(${hue},${0.75 * (1 - i / 26)})`;
+          pen.beginPath();
+          pen.arc(q.x, q.y, clamp(q.s * (2.4 - i * 0.06), 1.5, 26), 0, 7);
+          pen.fill();
+        }
+    else {
+      // Curved tracks out of one point, like a picture from a detector.
+      const age = t - 11;
+      const [cx, cy, cz] = on(0);
+      pen.lineWidth = 1.6;
+      for (let i = 0; i < 46; i++) {
+        const a = i * 2.39996;
+        const y = 1 - (i / 45) * 1.6;
+        const r = Math.sqrt(Math.max(0, 1 - y * y));
+        const bend = ((i * 37) % 11) / 5 - 1;
+        const points: Array<[number, number, number]> = [];
+        const long = Math.min(1, age * 1.6) * (30 + ((i * 53) % 40));
+        for (let k = 0; k <= 14; k++) {
+          const far = (k / 14) * long;
+          const b = a + bend * far * 0.03;
+          points.push([
+            cx + Math.cos(b) * r * far,
+            cy + y * far,
+            cz + Math.sin(b) * r * far,
+          ]);
+        }
+        pen.strokeStyle = `hsla(${(i * 47) % 360},95%,68%,${clamp(3 - age, 0, 1) * 0.85})`;
+        line(points);
+      }
+    }
+    pen.globalCompositeOperation = "source-over";
+  }
+
+  function fit() {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
+    const most = w * h * Math.min(1.5, devicePixelRatio || 1) ** 2;
+    if (!area) area = touch ? 190_000 : 420_000;
+    area = clamp(area, 45_000, most);
+    const s = Math.sqrt(area / (w * h));
+    const nw = Math.max(1, Math.round(w * s));
+    const nh = Math.max(1, Math.round(h * s));
+    if (nw !== canvas.width || nh !== canvas.height) {
+      canvas.width = nw;
+      canvas.height = nh;
+    }
+  }
+
+  function beat(now: number) {
+    frame = requestAnimationFrame(beat);
+    try {
+      if (!light.ready()) return void (last = now);
+    } catch (error) {
+      cancelAnimationFrame(frame);
+      return tell.broken(error instanceof Error ? error.message : "");
+    }
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    owed = Math.min(owed + dt, STEP * 4);
+    for (; owed >= STEP; owed -= STEP) moment();
+    // The screen says how many pixels it can take.
+    slow += (dt - slow) * 0.08;
+    if (++count % 20 === 0 && !fixed) {
+      if (slow > 0.022) {
+        area *= 0.8;
+        growAt = clock + 6;
+      } else if (slow < 0.0178 && clock > growAt) area *= 1.12;
+      fit();
+    }
+    if (closed) beam += dt;
+    dust = dust.filter((d) => clock - d.born < 9);
+    dust.forEach((d) => {
+      const age = clock - d.born;
+      d.r = d.most * (0.35 + 0.65 * (1 - Math.exp(-age / 0.8)));
+      d.thick = 4 * Math.min(1, age * 5) * Math.exp(-age / 2.3);
+    });
+    const v = eyes(dt);
+    target(v);
+    light.draw(v, crowd(v));
+    sketch(v);
+    if (count % 12 === 0) survey();
+    if (clock - savedAt > 8) void save();
+  }
+
+  function survey() {
+    parts = 0;
+    for (let i = 0; i < RING.parts; i++) {
+      const p = ringAt(i);
+      if (!e.solid(p.x, p.y, p.z)) parts++;
+    }
+    if (parts === RING.parts && !closed) {
+      closed = true;
+      beam = 0;
+      saved = -1;
+      tell.say("The ring is closed. Protons are on their way.");
+    }
+    near =
+      me.kind === "foot" ? (someone() ? "talk" : (nearest()?.kind ?? "")) : "";
+    tell.facts({ load: e.load, parts, closed, under: small, near });
+  }
+
+  async function save() {
+    savedAt = clock;
+    if (saving || gone || !me) return;
+    saving = true;
+    const mark = e.changes;
+    const here = place(me);
+    const rest = [walker, ...fleet].filter((m) => m !== me).map(place);
+    const spotted = JSON.stringify(here);
+    try {
+      if (spotted !== stayed) await stay(here, rest);
+      stayed = spotted;
+      if (saved !== mark) await keep(e, here, rest, closed);
+      saved = mark;
+    } catch {
+      tell.say("This browser won't let me save your land.");
+      savedAt = Infinity;
+    }
+    saving = false;
+  }
+
+  const place = ({ kind, x, y, z, yaw }: Machine): Place => ({
+    kind,
+    x,
+    y,
+    z,
+    yaw,
+  });
+
+  /** Everything where it stands on the first day. */
+  function begin() {
+    const at = (kind: Kind, x: number, z: number, yaw: number) => {
+      const m = start(kind, x, z, e);
+      m.yaw = yaw;
+      return m;
+    };
+    fleet = [
+      at("car", 318, 183.5, Math.PI / 2),
+      at("drone", 313, 178, 1.6),
+      at("wheel", 290, 208, 2.2),
+      at("dozer", 322, 204, 1.2),
+      at("borer", 270, 186, -1.8),
+      at("lifter", 330, 172, 1.4),
+      // Parked in the streets, and yours to take.
+      at("car", 398, 150, 0),
+      at("car", 440, 184.6, Math.PI / 2),
+      at("car", 472, 176, Math.PI),
+      at("car", 455, 143, -Math.PI / 2),
+    ];
+    people = settle(e);
+    walker = at("foot", 304, 189, 1.5);
+    walker.y = e.top(walker.x, walker.z);
+    me = walker;
+    look.yaw = 1.5;
+    look.tilt = 0.12;
+    look.zoom = 1;
+    seen = { x: me.x, y: me.y + 1, z: me.z };
+    aim = null;
+    dust = [];
+  }
+
+  const hide = () => {
+    held.clear();
+    stick.x = stick.y = 0;
+    if (document.hidden) void save();
+  };
+  document.addEventListener("visibilitychange", hide);
+  window.addEventListener("blur", hide);
+  const eye = new ResizeObserver(fit);
+
+  return {
+    async open() {
+      let kept: Awaited<ReturnType<typeof load>> = null;
+      try {
+        kept = await load(e);
+      } catch {
+        // Private browsing, or a damaged save: a new land.
+      }
+      if (gone) return null;
+      if (!kept) shape(e);
+      begin();
+      if (kept) {
+        closed = kept.closed;
+        const left = [...fleet];
+        for (const p of [kept.me, ...kept.rest]) {
+          const m =
+            p.kind === "foot"
+              ? walker
+              : left.splice(
+                  left.findIndex((f) => f.kind === p.kind),
+                  1,
+                )[0];
+          if (!m) continue;
+          Object.assign(m, p);
+          if (p === kept.me) me = m;
+        }
+        look.yaw = me.yaw;
+        if (!slim(me.kind)) look.tilt = 0.42;
+        seen = { x: me.x, y: me.y + 1, z: me.z };
+      }
+      saved = e.changes;
+      eye.observe(canvas);
+      fit();
+      last = performance.now();
+      frame = requestAnimationFrame(beat);
+      return me.kind;
+    },
+    hold(what: string, on: boolean) {
+      if (on) held.add(what);
+      else held.delete(what);
+      if (on && what === "dump" && me?.kind === "lifter") {
+        const s = spot(me, e, piece);
+        if (piece.cost > e.load)
+          tell.say(`That needs ${cubic(piece.cost)}. Dig some first.`);
+        else if (!e.build(piece, s.x, s.y, s.z))
+          tell.say("It doesn't fit here.");
+        else lastBuilt = clock;
+      }
+    },
+    stick(x: number, y: number) {
+      stick.x = x;
+      stick.y = y;
+    },
+    look(dx: number, dy: number) {
+      look.yaw -= dx * 0.006;
+      look.tilt = clamp(
+        look.tilt + dy * 0.005,
+        slim(me.kind) ? -1.2 : -0.15,
+        1.45,
+      );
+      look.at = clock;
+    },
+    zoom(by: number) {
+      look.zoom = clamp(look.zoom * by, slim(me.kind) ? 0.1 : 0.4, 4.5);
+    },
+    /** Calls a machine to where you are, or gets out of the one you are in. */
+    use(kind: Kind) {
+      if (me.kind === kind) return;
+      if (kind === "foot") return sit(walker);
+      const { x, y, z, yaw } = me;
+      const under = over2(me);
+      const next = fleet.find((m) => m.kind === kind)!;
+      if (kind === "drone" && me !== walker) out();
+      const by = kind === "drone" && me !== walker ? walker : { x, y, z };
+      Object.assign(next, {
+        x: by.x,
+        z: by.z,
+        yaw,
+        speed: 0,
+        turn: 0,
+        fall: 0,
+      });
+      next.y = under && kind !== "lifter" ? y : e.top(by.x, by.z);
+      if (kind === "drone") next.y = by.y + 1.6;
+      if (kind === "lifter") next.y = e.top(x, z) + 24;
+      if (me.kind === "foot") next.yaw = look.yaw;
+      sit(next);
+    },
+    /** In, out, or a word with whoever stands there. */
+    act() {
+      if (me !== walker) return sit(walker);
+      const p = someone();
+      if (p) return next(p, clock, clock - lastBuilt < 90);
+      const m = nearest();
+      if (m) sit(m);
+    },
+    block(m: number) {
+      block = m;
+    },
+    mode: () => me?.kind,
+    piece(p: Piece) {
+      piece = p;
+    },
+    turn() {
+      piece = turned(piece);
+    },
+    copy() {
+      const [x, y, z] =
+        me.kind === "foot" && aim
+          ? aim.hit
+          : [me.x, e.top(me.x, me.z, slim(me.kind) ? me.y : NY) - 4, me.z];
+      copied = e.copy(Math.round(x), Math.round(y), Math.round(z), 18);
+      if (copied) piece = copied;
+      return copied;
+    },
+    async again() {
+      e.cells.fill(0);
+      e.load = 0;
+      shape(e);
+      closed = false;
+      begin();
+      tell.kind("foot");
+      await forget().catch(() => {});
+    },
+    /** For pictures: this many, however long it takes. */
+    pixels(n: number) {
+      fixed = true;
+      area = n;
+      fit();
+    },
+    /** For tests. */
+    peek: () => ({
+      me,
+      e,
+      area,
+      slow,
+      look,
+      closed,
+      people,
+      fleet,
+      walker,
+      dust,
+    }),
+    free() {
+      void save();
+      gone = true;
+      cancelAnimationFrame(frame);
+      eye.disconnect();
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("blur", hide);
+      light.free();
+      light = null as unknown as Light;
+    },
+  };
+}
+export type Site = ReturnType<typeof createSite>;
