@@ -16,14 +16,40 @@ import styles from "./foundry.module.scss";
 import { STORES, type Store } from "./stores";
 
 export const KINDS: Record<Kind, { label: string; color: string }> = {
-  matter: { label: "Matter", color: "#f5c542" },
-  life: { label: "Life", color: "#ff7fb0" },
-  idea: { label: "Idea", color: "#4aa3ff" },
+  matter: { label: "Matter", color: "var(--ui-matter)" },
+  life: { label: "Life", color: "var(--ui-life)" },
+  idea: { label: "Idea", color: "var(--ui-idea)" },
 };
 const TICK = 150;
-const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
-/** The factory floor, drawn in the same style as the SimCity mode. */
+/** The canvas wears the same look as the page: it reads the same variables. */
+const INKS = [
+  "floor",
+  "dot",
+  "belt",
+  "mark",
+  "casing",
+  "matter",
+  "life",
+  "idea",
+  "erase",
+  "keep",
+  "fade",
+  "carve",
+  "chip",
+  "ink",
+  "mono",
+  "crate",
+] as const;
+type Ink = Record<(typeof INKS)[number], string>;
+const inks = () => {
+  const css = getComputedStyle(document.documentElement);
+  return Object.fromEntries(
+    INKS.map((k) => [k, css.getPropertyValue(`--ui-${k}`).trim()]),
+  ) as Ink;
+};
+
+/** The factory floor, drawn in whichever look the page wears. */
 export default function Floor({
   layout,
   tool,
@@ -50,12 +76,22 @@ export default function Floor({
     const ctx = c.getContext("2d")!;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let ts = 40;
+    let ink = inks();
+    const dressed = new MutationObserver(() => (ink = inks()));
+    dressed.observe(document.documentElement, {
+      attributeFilter: ["data-look"],
+    });
     const fit = () => {
       const dpr = Math.min(3, window.devicePixelRatio || 1);
       ts = c.clientWidth / W;
       c.width = Math.round(c.clientWidth * dpr);
       c.height = Math.round(((c.clientWidth * H) / W) * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    const tile = (x: number, y: number, s: number) => {
+      ctx.beginPath();
+      ctx.roundRect(x - s / 2, y - s / 2, s, s, s * Number(ink.crate));
+      ctx.fill();
     };
     const mid = (cell: number) => [
       ((cell % W) + 0.5) * ts,
@@ -69,14 +105,14 @@ export default function Floor({
       color: string,
     ) => {
       ctx.fillStyle = color;
-      ctx.font = `700 ${Math.max(9, size)}px ${MONO}`;
+      ctx.font = `700 ${Math.max(9, size)}px ${ink.mono}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(t, x, y);
     };
     const looks = new Map<
       string,
-      { size: number; symbol: string; color: string }
+      { size: number; symbol: string; kind: Kind }
     >();
     const look = (id: string) => {
       let l = looks.get(id);
@@ -87,7 +123,7 @@ export default function Floor({
         l = {
           size: 0.42 + big * 0.36,
           symbol: r.symbol,
-          color: KINDS[r.kind].color,
+          kind: r.kind,
         };
         looks.set(id, l);
       }
@@ -114,9 +150,9 @@ export default function Floor({
       }
       const part = calm ? 1 : Math.min(1, (t - last) / TICK);
 
-      ctx.fillStyle = "#101a2c";
+      ctx.fillStyle = ink.floor;
       ctx.fillRect(0, 0, W * ts, H * ts);
-      ctx.fillStyle = "#18243a";
+      ctx.fillStyle = ink.dot;
       for (let i = 0; i < W * H; i++) {
         const [x, y] = mid(i);
         ctx.fillRect(x - 1, y - 1, 2, 2);
@@ -126,10 +162,10 @@ export default function Floor({
         const [x, y] = mid(cell);
         ctx.save();
         ctx.translate(x, y);
-        ctx.fillStyle = "#3b4454";
+        ctx.fillStyle = ink.belt;
         ctx.fillRect(-ts / 2 + 1, -ts / 2 + 1, ts - 2, ts - 2);
         ctx.rotate((b.dir * Math.PI) / 2);
-        ctx.strokeStyle = "#8a93a3";
+        ctx.strokeStyle = ink.mark;
         ctx.lineWidth = Math.max(1.5, ts * 0.07);
         ctx.beginPath();
         ctx.rect(-ts / 2 + 1, -ts / 2 + 1, ts - 2, ts - 2);
@@ -144,16 +180,16 @@ export default function Floor({
         ctx.stroke();
         ctx.restore();
         if (b.sort) {
-          ctx.fillStyle = "#0b1220";
-          ctx.fillRect(x - ts * 0.42, y - ts * 0.42, ts * 0.84, ts * 0.84);
-          ctx.fillStyle = KINDS[b.sort].color;
+          ctx.fillStyle = ink.casing;
+          tile(x, y, ts * 0.84);
+          ctx.fillStyle = ink[b.sort];
           ctx.beginPath();
           ctx.moveTo(x, y - ts * 0.34);
           ctx.lineTo(x + ts * 0.34, y);
           ctx.lineTo(x, y + ts * 0.34);
           ctx.lineTo(x - ts * 0.34, y);
           ctx.fill();
-          text(KINDS[b.sort].label[0], x, y + 1, ts * 0.34, "#0b1220");
+          text(KINDS[b.sort].label[0], x, y + 1, ts * 0.34, ink.chip);
         }
       });
 
@@ -161,9 +197,9 @@ export default function Floor({
         const [x, y] = mid(cell);
         const s = ts * 0.94;
         ctx.fillStyle = color;
-        ctx.fillRect(x - s / 2, y - s / 2, s, s);
-        text(String(n), x, y + 1, ts * 0.42, "#0b1220");
-        ctx.font = `700 ${Math.max(10, ts * 0.3)}px ${MONO}`;
+        tile(x, y, s);
+        text(String(n), x, y + 1, ts * 0.42, ink.chip);
+        ctx.font = `700 ${Math.max(10, ts * 0.3)}px ${ink.mono}`;
         const edge = cell % W ? W * ts - 3 : 3;
         ctx.textAlign = cell % W ? "right" : "left";
         ctx.fillStyle = color;
@@ -174,14 +210,9 @@ export default function Floor({
         at.waiting = run.left;
         run.delivered.forEach((d) => at[d.store]++);
       }
-      block(INTAKE, "#e8f2d4", "TO DO", at.waiting);
+      block(INTAKE, ink.ink, "TO DO", at.waiting);
       (Object.keys(STORES) as Store[]).forEach((s) =>
-        block(
-          STORE_AT[s],
-          STORES[s].color,
-          STORES[s].name.toUpperCase(),
-          at[s],
-        ),
+        block(STORE_AT[s], ink[s], STORES[s].name.toUpperCase(), at[s]),
       );
 
       run?.riding.forEach((r) => {
@@ -191,15 +222,15 @@ export default function Floor({
         const y = ay + (by - ay) * part;
         const l = look(r.id);
         const s = l.size * ts;
-        ctx.fillStyle = "#0b1220";
-        ctx.fillRect(x - s / 2 - 2, y - s / 2 - 2, s + 4, s + 4);
-        ctx.fillStyle = l.color;
-        ctx.fillRect(x - s / 2, y - s / 2, s, s);
-        text(l.symbol, x, y + 1, s * 0.52, "#0b1220");
+        ctx.fillStyle = ink.casing;
+        tile(x, y, s + 4);
+        ctx.fillStyle = ink[l.kind];
+        tile(x, y, s);
+        text(l.symbol, x, y + 1, s * 0.52, ink.chip);
       });
       if (run?.stuck != null) {
         const [x, y] = mid(run.stuck);
-        ctx.strokeStyle = "#ff6b6b";
+        ctx.strokeStyle = ink.erase;
         ctx.lineWidth = 3;
         ctx.strokeRect(x - ts / 2, y - ts / 2, ts, ts);
       }
@@ -237,6 +268,7 @@ export default function Floor({
     return () => {
       cancelAnimationFrame(raf);
       resize.disconnect();
+      dressed.disconnect();
       c.removeEventListener("pointerdown", down);
       c.removeEventListener("pointermove", move);
     };

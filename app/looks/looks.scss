@@ -1,0 +1,949 @@
+// Open-licence fonts, served from here. A browser only fetches the ones the
+// chosen look uses.
+@font-face {
+  font-family: "Ubuntu";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/ubuntu-cyrillic-400-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Ubuntu";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/ubuntu-latin-400-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: "Ubuntu";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/ubuntu-cyrillic-700-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Ubuntu";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/ubuntu-latin-700-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-cyrillic-400-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-cyrillic-700-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: "Silkscreen";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/silkscreen-latin-400-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: "Silkscreen";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/silkscreen-latin-700-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/chakra-petch-latin-500-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/chakra-petch-latin-700-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: "Syne";
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/syne-latin-500-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: "Syne";
+  font-weight: 800;
+  font-display: swap;
+  src: url("/fonts/syne-latin-800-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+
+/*
+ * Looks. One set of names, eight answers. Pages never name a colour: they use
+ * these variables, so everything changes together.
+ *
+ * aqua, ubuntu  from "Illia's Desk"        sys, vapor  from "Stylebook, mc.sys"
+ * next          from "Memory 1D"           matrix      from "Kaivos Matrix"
+ * aero          2007 glass                 agent       2000s film interfaces
+ */
+:root,
+[data-look="aqua"] {
+  --ui-font:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui,
+    sans-serif;
+  --ui-head:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui,
+    sans-serif;
+  --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-size: 15px;
+  --ui-blur: 20px;
+  --ui-r: 12px;
+  --ui-r-btn: 8px;
+  --ui-case: none;
+  --ui-crate: 0.2;
+  --ui-btn-shadow: 0 1px 2px rgba(15, 20, 30, 0.18);
+  --ui-edge: 1px;
+  --ui-ink: #1b2027;
+  --ui-soft: #56606d;
+  --ui-wall: linear-gradient(155deg, #bfd9ee, #e9dccb 52%, #e3b3a0);
+  --ui-win: rgba(251, 252, 253, 0.9);
+  --ui-title: rgba(238, 241, 245, 0.7);
+  --ui-title-ink: #1b2027;
+  --ui-line: #cfd5dd;
+  --ui-shadow: 0 18px 44px rgba(15, 20, 30, 0.2);
+  --ui-bar: rgba(250, 251, 253, 0.74);
+  --ui-bar-ink: #1b2027;
+  --ui-btn: linear-gradient(#fff, #f3f5f8);
+  --ui-btn-ink: #1b2027;
+  --ui-go: linear-gradient(#2c7ff0, #0a5fd0);
+  --ui-go-ink: #fff;
+  --ui-link: #0a5cc6;
+  --ui-field: #fff;
+  --ui-floor: #f4f6f9;
+  --ui-dot: #d5dbe3;
+  --ui-belt: #dbe1e9;
+  --ui-mark: #8d99a8;
+  --ui-casing: #ffffff;
+  --ui-matter: #a86a00;
+  --ui-life: #c62f68;
+  --ui-idea: #0a64d8;
+  --ui-erase: #c5271c;
+  --ui-keep: #1c7f45;
+  --ui-fade: #c14a12;
+  --ui-carve: #4a5360;
+  --ui-chip: #fff;
+}
+
+[data-look="aero"] {
+  --ui-font: "Segoe UI", Frutiger, "Helvetica Neue", system-ui, sans-serif;
+  --ui-head: "Segoe UI", Frutiger, "Helvetica Neue", system-ui, sans-serif;
+  --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-size: 15px;
+  --ui-blur: 16px;
+  --ui-r: 8px;
+  --ui-r-btn: 5px;
+  --ui-case: none;
+  --ui-crate: 0.2;
+  --ui-btn-shadow:
+    0 0 0 1px rgba(8, 60, 90, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+  --ui-edge: 1px;
+  --ui-ink: #0b2430;
+  --ui-soft: #355463;
+  --ui-wall:
+    radial-gradient(60% 80% at 20% 110%, #b7f0a0, transparent),
+    radial-gradient(70% 90% at 90% 0%, #8fe3ff, transparent),
+    linear-gradient(160deg, #0b4a74, #1f8fa8 55%, #5cc29a);
+  --ui-win: rgba(244, 252, 255, 0.86);
+  --ui-title: linear-gradient(
+    rgba(255, 255, 255, 0.75),
+    rgba(255, 255, 255, 0.25) 48%,
+    rgba(180, 225, 240, 0.35) 50%,
+    rgba(255, 255, 255, 0.45)
+  );
+  --ui-title-ink: #0b2430;
+  --ui-line: rgba(255, 255, 255, 0.85);
+  --ui-shadow:
+    0 0 0 1px rgba(6, 40, 60, 0.45), 0 16px 40px rgba(3, 30, 46, 0.4);
+  --ui-bar: linear-gradient(
+    rgba(60, 90, 105, 0.85),
+    rgba(10, 28, 38, 0.9) 50%,
+    rgba(2, 14, 22, 0.92)
+  );
+  --ui-bar-ink: #f2fbff;
+  --ui-btn: linear-gradient(#fdfeff, #e3eff5 49%, #c9dde8 51%, #e6f4fa);
+  --ui-btn-ink: #0b2430;
+  --ui-go: linear-gradient(#3f93bd, #1c6f9e 49%, #0b5680 51%, #1c7aa6);
+  --ui-go-ink: #fff;
+  --ui-link: #075a8c;
+  --ui-field: #fff;
+  --ui-floor: #e9f6fa;
+  --ui-dot: #bcd9e4;
+  --ui-belt: #c4dfe9;
+  --ui-mark: #5a8799;
+  --ui-casing: #ffffff;
+  --ui-matter: #8a6500;
+  --ui-life: #b8327a;
+  --ui-idea: #0b68a8;
+  --ui-erase: #b92c20;
+  --ui-keep: #2c7a2e;
+  --ui-fade: #b04c10;
+  --ui-carve: #3e5560;
+  --ui-chip: #fff;
+}
+
+[data-look="ubuntu"] {
+  --ui-font: "Ubuntu", system-ui, sans-serif;
+  --ui-head: "Ubuntu", system-ui, sans-serif;
+  --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-size: 15px;
+  --ui-blur: 0px;
+  --ui-r: 12px;
+  --ui-r-btn: 999px;
+  --ui-case: none;
+  --ui-crate: 0.2;
+  --ui-btn-shadow: none;
+  --ui-edge: 1px;
+  --ui-ink: #2a1a26;
+  --ui-soft: #675a63;
+  --ui-wall:
+    radial-gradient(
+      900px 500px at 85% 115%,
+      rgba(233, 84, 32, 0.6),
+      transparent 60%
+    ),
+    linear-gradient(145deg, #7a2a72, #3b0a2e);
+  --ui-win: #fbf9f8;
+  --ui-title: #efebe9;
+  --ui-title-ink: #2a1a26;
+  --ui-line: #dcd4d0;
+  --ui-shadow: 0 18px 44px rgba(20, 2, 16, 0.45);
+  --ui-bar: #141012;
+  --ui-bar-ink: #f4eff2;
+  --ui-btn: #ece7e4;
+  --ui-btn-ink: #2a1a26;
+  --ui-go: #c7410f;
+  --ui-go-ink: #fff;
+  --ui-link: #b03a0d;
+  --ui-field: #fff;
+  --ui-floor: #f4efec;
+  --ui-dot: #d9cdc7;
+  --ui-belt: #e4dad5;
+  --ui-mark: #97818c;
+  --ui-casing: #ffffff;
+  --ui-matter: #96620a;
+  --ui-life: #b3276b;
+  --ui-idea: #5b3fa8;
+  --ui-erase: #c0271b;
+  --ui-keep: #2f7a34;
+  --ui-fade: #c7410f;
+  --ui-carve: #4b3345;
+  --ui-chip: #ffffff;
+}
+
+[data-look="next"] {
+  --ui-font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --ui-head: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-size: 15px;
+  --ui-blur: 0px;
+  --ui-r: 0px;
+  --ui-r-btn: 0px;
+  --ui-case: none;
+  --ui-crate: 0;
+  --ui-btn-shadow: none;
+  --ui-edge: 1px;
+  --ui-ink: #000;
+  --ui-soft: #555;
+  --ui-wall: #fff;
+  --ui-win: #fff;
+  --ui-title: #000;
+  --ui-title-ink: #fff;
+  --ui-line: #000;
+  --ui-shadow: none;
+  --ui-bar: #fff;
+  --ui-bar-ink: #000;
+  --ui-btn: #fff;
+  --ui-btn-ink: #000;
+  --ui-go: #000;
+  --ui-go-ink: #fff;
+  --ui-link: #000;
+  --ui-field: #fff;
+  --ui-floor: #fff;
+  --ui-dot: #bbb;
+  --ui-belt: #e6e6e6;
+  --ui-mark: #8a8a8a;
+  --ui-casing: #fff;
+  --ui-matter: #000;
+  --ui-life: #4d4d4d;
+  --ui-idea: #757575;
+  --ui-erase: #000;
+  --ui-keep: #4d4d4d;
+  --ui-fade: #757575;
+  --ui-carve: #000;
+  --ui-chip: #fff;
+}
+
+[data-look="sys"] {
+  --ui-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-head: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-size: 14px;
+  --ui-blur: 0px;
+  --ui-r: 0px;
+  --ui-r-btn: 0px;
+  --ui-case: none;
+  --ui-crate: 0;
+  --ui-btn-shadow: none;
+  --ui-edge: 3px;
+  --ui-ink: #d6d6d6;
+  --ui-soft: #a9b8e8;
+  --ui-wall: #0000aa;
+  --ui-win: #0000aa;
+  --ui-title: #0000aa;
+  --ui-title-ink: #ffff55;
+  --ui-line: #55ffff;
+  --ui-shadow: none;
+  --ui-bar: #00aaaa;
+  --ui-bar-ink: #000;
+  --ui-btn: #00aaaa;
+  --ui-btn-ink: #000;
+  --ui-go: #ffff55;
+  --ui-go-ink: #000;
+  --ui-link: #55ffff;
+  --ui-field: #000077;
+  --ui-floor: #00007c;
+  --ui-dot: #3030c0;
+  --ui-belt: #0c0ccc;
+  --ui-mark: #55ffff;
+  --ui-casing: #00004c;
+  --ui-matter: #ffff55;
+  --ui-life: #ff8bff;
+  --ui-idea: #55ffff;
+  --ui-erase: #ff9a9a;
+  --ui-keep: #55ff55;
+  --ui-fade: #ff8bff;
+  --ui-carve: #ffffff;
+  --ui-chip: #000044;
+}
+
+[data-look="vapor"] {
+  --ui-font: "Syne", system-ui, sans-serif;
+  --ui-head: "Syne", system-ui, sans-serif;
+  --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-size: 15px;
+  --ui-blur: 0px;
+  --ui-r: 14px;
+  --ui-r-btn: 999px;
+  --ui-case: none;
+  --ui-crate: 0.2;
+  --ui-btn-shadow: none;
+  --ui-edge: 1px;
+  --ui-ink: #efe6ff;
+  --ui-soft: #bca9e6;
+  --ui-wall: linear-gradient(#1a0933 40%, #5a1a78 70%, #ff71ce 100%, #01cdfe);
+  --ui-win: rgba(30, 11, 58, 0.92);
+  --ui-title: linear-gradient(90deg, #b967ff, #ff71ce);
+  --ui-title-ink: #1a0933;
+  --ui-line: #b967ff;
+  --ui-shadow: 0 0 34px rgba(255, 113, 206, 0.35);
+  --ui-bar: #1a0933;
+  --ui-bar-ink: #fffb96;
+  --ui-btn: #3a1866;
+  --ui-btn-ink: #efe6ff;
+  --ui-go: linear-gradient(90deg, #ff71ce, #01cdfe);
+  --ui-go-ink: #1a0933;
+  --ui-link: #7fe6ff;
+  --ui-field: #130526;
+  --ui-floor: #14062a;
+  --ui-dot: #4a2280;
+  --ui-belt: #34145e;
+  --ui-mark: #b967ff;
+  --ui-casing: #0e0420;
+  --ui-matter: #fffb96;
+  --ui-life: #ff71ce;
+  --ui-idea: #01cdfe;
+  --ui-erase: #ff8f8f;
+  --ui-keep: #05ffa1;
+  --ui-fade: #ff71ce;
+  --ui-carve: #ffffff;
+  --ui-chip: #1a0933;
+}
+
+[data-look="matrix"] {
+  --ui-font: "JetBrains Mono", ui-monospace, monospace;
+  --ui-head: "Silkscreen", "Courier New", monospace;
+  --ui-mono: "Silkscreen", "Courier New", monospace;
+  --ui-size: 14px;
+  --ui-blur: 0px;
+  --ui-r: 4px;
+  --ui-r-btn: 4px;
+  --ui-case: none;
+  --ui-crate: 0;
+  --ui-btn-shadow: none;
+  --ui-edge: 1px;
+  --ui-ink: #e6fff0;
+  --ui-soft: #7fc79c;
+  --ui-wall: radial-gradient(ellipse at 50% 30%, #0b2415, #020604 75%);
+  --ui-win: #06140c;
+  --ui-title: #0a1a10;
+  --ui-title-ink: #3dff8a;
+  --ui-line: #1f6b3d;
+  --ui-shadow: 0 0 28px rgba(61, 255, 138, 0.12);
+  --ui-bar: #020604;
+  --ui-bar-ink: #3dff8a;
+  --ui-btn: #0f2a19;
+  --ui-btn-ink: #e6fff0;
+  --ui-go: #3dff8a;
+  --ui-go-ink: #02140a;
+  --ui-link: #5dff9a;
+  --ui-field: #020a05;
+  --ui-floor: #030a06;
+  --ui-dot: #174a2b;
+  --ui-belt: #0d2616;
+  --ui-mark: #2c8a50;
+  --ui-casing: #020604;
+  --ui-matter: #ffd25a;
+  --ui-life: #ff8a98;
+  --ui-idea: #46ffd0;
+  --ui-erase: #ff7a7a;
+  --ui-keep: #5dff9a;
+  --ui-fade: #ffd25a;
+  --ui-carve: #f1e4c8;
+  --ui-chip: #02140a;
+}
+
+[data-look="agent"] {
+  --ui-font: "Chakra Petch", system-ui, sans-serif;
+  --ui-head: "Chakra Petch", system-ui, sans-serif;
+  --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-size: 15px;
+  --ui-blur: 0px;
+  --ui-r: 2px;
+  --ui-r-btn: 2px;
+  --ui-case: uppercase;
+  --ui-crate: 0;
+  --ui-btn-shadow: none;
+  --ui-edge: 1px;
+  --ui-ink: #e4eef5;
+  --ui-soft: #93a7b5;
+  --ui-wall:
+    radial-gradient(80% 60% at 70% 0%, #21384a, transparent),
+    linear-gradient(#0b1116, #06090c);
+  --ui-win: rgba(13, 20, 26, 0.92);
+  --ui-title: transparent;
+  --ui-title-ink: #8fdcff;
+  --ui-line: #36505f;
+  --ui-shadow: none;
+  --ui-bar: #06090c;
+  --ui-bar-ink: #e4eef5;
+  --ui-btn: #16232c;
+  --ui-btn-ink: #e4eef5;
+  --ui-go: #d8f3ff;
+  --ui-go-ink: #071017;
+  --ui-link: #8fdcff;
+  --ui-field: #080d11;
+  --ui-floor: #0a1014;
+  --ui-dot: #25363f;
+  --ui-belt: #17252e;
+  --ui-mark: #5d8194;
+  --ui-casing: #05080a;
+  --ui-matter: #e9c46a;
+  --ui-life: #ff8f7d;
+  --ui-idea: #7fd4ff;
+  --ui-erase: #ff7667;
+  --ui-keep: #8be0b4;
+  --ui-fade: #ff8f7d;
+  --ui-carve: #ffffff;
+  --ui-chip: #071017;
+}
+
+// ── The kit ────────────────────────────────────────────────────────────────
+.ui {
+  color: var(--ui-ink);
+  font-family: var(--ui-font);
+  font-size: var(--ui-size);
+  line-height: 1.5;
+  text-align: left;
+
+  &,
+  * {
+    box-sizing: border-box;
+  }
+
+  h1,
+  h2,
+  h3,
+  p,
+  ul,
+  ol {
+    margin: 0;
+  }
+
+  ul,
+  ol {
+    padding: 0;
+    list-style: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--ui-head);
+  }
+
+  button,
+  input {
+    font: inherit;
+  }
+
+  a {
+    color: var(--ui-link);
+    text-underline-offset: 3px;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ui-link);
+    outline-offset: 2px;
+  }
+
+  input {
+    width: 100%;
+    max-width: none;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--ui-line);
+    border-radius: min(var(--ui-r-btn), 10px);
+    background: var(--ui-field);
+    color: var(--ui-ink);
+    // Below 16px, iPhones zoom the page when a field is tapped.
+    font-size: 16px;
+    text-align: left;
+
+    &::placeholder {
+      color: var(--ui-soft);
+    }
+  }
+}
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-r-btn);
+  background: var(--ui-btn);
+  background-origin: border-box;
+  box-shadow: var(--ui-btn-shadow);
+  color: var(--ui-btn-ink);
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  text-transform: var(--ui-case);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+
+  &:active:not(:disabled) {
+    filter: brightness(0.9);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  &.ui-go,
+  &[aria-pressed="true"] {
+    background: var(--ui-go);
+    background-origin: border-box;
+    color: var(--ui-go-ink);
+  }
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+.ui-link {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ui-win {
+  border: var(--ui-edge) solid var(--ui-line);
+  border-radius: var(--ui-r);
+  background: var(--ui-win);
+  box-shadow: var(--ui-shadow);
+  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: blur(var(--ui-blur));
+  min-width: 0;
+
+  > header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0 84px;
+    border-bottom: 1px solid var(--ui-line);
+    border-radius: calc(var(--ui-r) - 1px) calc(var(--ui-r) - 1px) 0 0;
+    background: var(--ui-title);
+    color: var(--ui-title-ink);
+    user-select: none;
+    -webkit-user-select: none;
+
+    h2 {
+      overflow: hidden;
+      font-size: 0.95em;
+      font-weight: 700;
+      text-overflow: ellipsis;
+      text-transform: var(--ui-case);
+      white-space: nowrap;
+    }
+  }
+
+  &[data-folded="true"] > header {
+    border-bottom: 0;
+    border-radius: calc(var(--ui-r) - 1px);
+  }
+
+  > .ui-body {
+    padding: 16px;
+  }
+}
+
+// One button folds a window. Each look draws it the way its system did.
+.ui-fold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  i {
+    display: block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #ff5f57;
+
+    &:nth-child(2) {
+      background: #febc2e;
+    }
+
+    &:nth-child(3) {
+      background: #28c840;
+    }
+  }
+}
+
+[data-look="ubuntu"] .ui-fold,
+[data-look="aero"] .ui-fold {
+  right: 0;
+  left: auto;
+}
+
+[data-look="ubuntu"] .ui-fold i {
+  width: 18px;
+  height: 18px;
+  background: #cfc7c3;
+
+  &:nth-child(3) {
+    background: #e95420;
+  }
+}
+
+[data-look="aero"] .ui-fold {
+  gap: 0;
+  align-items: flex-start;
+
+  i {
+    width: 24px;
+    height: 17px;
+    border: 1px solid rgba(8, 60, 90, 0.5);
+    border-top: 0;
+    border-radius: 0;
+    background: linear-gradient(#f4fbfe, #b9d3df 49%, #93b7c7 51%, #c9e5ef);
+
+    &:nth-child(3) {
+      width: 38px;
+      background: linear-gradient(#eda08f, #cf4a30 49%, #a92410 51%, #dd6a4a);
+    }
+  }
+}
+
+[data-look="next"],
+[data-look="agent"],
+[data-look="matrix"],
+[data-look="vapor"],
+[data-look="sys"] {
+  .ui-fold i {
+    width: 13px;
+    height: 13px;
+    border: 2px solid currentColor;
+    border-radius: 0;
+    background: none;
+
+    &:nth-child(n + 2) {
+      display: none;
+    }
+  }
+
+  .ui-win > header {
+    padding: 0 42px;
+  }
+
+  [data-folded="true"] > header .ui-fold i {
+    background: currentColor;
+  }
+}
+
+[data-look="next"] .ui-btn,
+[data-look="agent"] .ui-btn,
+[data-look="matrix"] .ui-btn {
+  border-color: var(--ui-line);
+}
+
+[data-look="sys"] .ui-win {
+  border-style: double;
+
+  > header {
+    border-bottom: 0;
+    justify-content: flex-start;
+    padding: 0 12px 0 40px;
+
+    h2::before {
+      content: "┤ ";
+    }
+
+    h2::after {
+      content: " ├";
+    }
+  }
+}
+
+// Thin corner marks, as on every screen in every film of that decade.
+[data-look="agent"] .ui-win {
+  background-image:
+    linear-gradient(var(--ui-link), var(--ui-link)),
+    linear-gradient(var(--ui-link), var(--ui-link)),
+    linear-gradient(var(--ui-link), var(--ui-link)),
+    linear-gradient(var(--ui-link), var(--ui-link));
+  background-position:
+    0 0,
+    0 0,
+    100% 100%,
+    100% 100%;
+  background-repeat: no-repeat;
+  background-size:
+    22px 2px,
+    2px 22px,
+    22px 2px,
+    2px 22px;
+  background-color: var(--ui-win);
+
+  > header {
+    justify-content: flex-start;
+    padding: 0 12px 0 42px;
+    letter-spacing: 0.08em;
+  }
+}
+
+.ui-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: max(3px, env(safe-area-inset-top)) 12px 3px;
+  background: var(--ui-bar);
+  color: var(--ui-bar-ink);
+  -webkit-backdrop-filter: blur(var(--ui-blur));
+  backdrop-filter: blur(var(--ui-blur));
+
+  h1 {
+    margin-right: 10px;
+    font-size: 1.05em;
+    font-weight: 700;
+  }
+
+  > a,
+  .ui-looks > button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: min(var(--ui-r-btn), 8px);
+    background: none;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, currentColor 14%, transparent);
+    }
+  }
+}
+
+[data-look="next"] .ui-bar {
+  border-bottom: 1px solid #000;
+}
+
+.ui-looks {
+  position: relative;
+  margin-left: auto;
+
+  > div {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 9;
+    display: grid;
+    grid-template-columns: repeat(4, 84px);
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r);
+    background: var(--ui-field);
+    color: var(--ui-ink);
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.35);
+
+    @media (max-width: 420px) {
+      grid-template-columns: repeat(3, 84px);
+    }
+  }
+}
+
+// A tiny desktop, drawn with the very look it stands for.
+.ui-thumb {
+  display: block;
+  width: 84px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  > span {
+    position: relative;
+    display: block;
+    height: 58px;
+    overflow: hidden;
+    border-radius: 6px;
+    outline: 1px solid rgba(128, 128, 128, 0.5);
+    background: var(--ui-wall);
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      height: 8px;
+      background: var(--ui-bar);
+    }
+
+    > span {
+      position: absolute;
+      inset: 15px 12px 7px;
+      overflow: hidden;
+      border: 1px solid var(--ui-line);
+      border-radius: min(var(--ui-r), 5px);
+      background: var(--ui-win);
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: 9px;
+        border-bottom: 1px solid var(--ui-line);
+        background: var(--ui-title);
+      }
+
+      &::after {
+        content: "";
+        position: absolute;
+        bottom: 6px;
+        left: 6px;
+        width: 20px;
+        height: 8px;
+        border-radius: min(var(--ui-r-btn), 4px);
+        background: var(--ui-go);
+      }
+    }
+  }
+
+  &[aria-pressed="true"] > span {
+    outline: 3px solid var(--ui-link);
+    outline-offset: 2px;
+  }
+
+  > b {
+    display: block;
+    margin-top: 5px;
+    font-family: var(--ui-head);
+    font-size: 13px;
+    text-align: center;
+  }
+}

@@ -5,16 +5,10 @@
   display: flex;
   flex-direction: column;
   background: linear-gradient(#141a35 20%, #6b4579 62%, #f58061);
-  color: #fff4e2;
-
-  a,
-  button {
-    font: inherit;
-    color: inherit;
-  }
+  color: #fff;
 
   :focus-visible {
-    outline: 3px solid #ffd27a;
+    outline: 3px solid var(--ui-link);
     outline-offset: 2px;
   }
 }
@@ -41,9 +35,10 @@
     top: 0;
     left: 0;
     padding: 5px 11px;
-    border: 0;
-    border-radius: 999px;
-    background: rgba(24, 29, 54, 0.82);
+    border: 1px solid var(--ui-line);
+    border-radius: min(var(--ui-r), 9px);
+    background: var(--ui-win);
+    color: var(--ui-ink);
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
@@ -52,13 +47,12 @@
     transition: opacity 0.2s;
 
     &:hover {
-      background: #ff6b57;
-      color: #1c1426;
+      background: var(--ui-field);
     }
 
     &[data-lit="true"] {
-      background: #ffd27a;
-      color: #33220c;
+      background: var(--ui-go);
+      color: var(--ui-go-ink);
     }
   }
 }
@@ -70,7 +64,7 @@
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: rgba(255, 244, 226, 0.45);
+  background: rgba(255, 255, 255, 0.45);
   opacity: 0;
   pointer-events: none;
 }
@@ -90,34 +84,11 @@
     gap: 8px;
   }
 
-  button {
-    min-height: 46px;
-    padding: 0 20px;
-    border: 0;
-    border-radius: 999px;
-    background: #1b2140;
-    font-size: 16px;
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: pointer;
-    touch-action: manipulation;
-
-    &:hover {
-      background: #343c66;
-    }
-
-    &[aria-pressed="true"],
-    &.enter {
-      background: #ffd27a;
-      color: #33220c;
-    }
-  }
-
   kbd {
     margin-left: 10px;
     padding: 1px 7px;
     border-radius: 5px;
-    background: rgba(51, 34, 12, 0.18);
+    background: color-mix(in srgb, currentColor 18%, transparent);
     font: inherit;
   }
 }
@@ -147,7 +118,8 @@
       margin-left: -10px;
       padding: 7px 12px;
       border-radius: 12px;
-      background: rgba(24, 29, 54, 0.82);
+      background: var(--ui-win);
+      color: var(--ui-ink);
       font-size: 0.95rem;
       text-shadow: none;
     }
@@ -156,28 +128,19 @@
 
 .links {
   position: absolute;
-  top: max(16px, env(safe-area-inset-top));
+  top: max(14px, env(safe-area-inset-top));
   right: 16px;
-  display: flex;
-  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--ui-line);
+  border-radius: min(var(--ui-r), 12px);
 
-  a,
-  button {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
-    box-sizing: border-box;
-    padding: 0 11px;
+  button:not(:global(.ui-thumb)) {
+    min-height: 34px;
+    padding: 0 10px;
     border: 0;
-    border-radius: 999px;
     background: none;
-    font-size: 15px;
-    text-decoration: none;
+    color: inherit;
     cursor: pointer;
-
-    &:hover {
-      background: rgba(255, 244, 226, 0.16);
-    }
   }
 }
 
@@ -187,8 +150,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: max(4px, env(safe-area-inset-top)) 12px 4px;
-  background: #141a35;
-  font-size: 15px;
+  background: var(--ui-bar);
+  color: var(--ui-bar-ink);
 
   strong {
     overflow: hidden;
@@ -210,7 +173,6 @@
 
   button {
     font-weight: 700;
-    color: #ffd27a;
   }
 }
 
@@ -243,10 +205,10 @@
   width: min(560px, calc(100vw - 32px));
   max-height: min(80dvh, 720px);
   padding: 0;
-  border: 0;
-  border-radius: 18px;
-  background: #fff4e2;
-  color: #29304a;
+  border: var(--ui-edge) solid var(--ui-line);
+  border-radius: var(--ui-r);
+  background: var(--ui-field);
+  color: var(--ui-ink);
 
   &::backdrop {
     background: rgba(12, 15, 32, 0.6);
@@ -268,7 +230,7 @@
   dt {
     margin-top: 14px;
     font-weight: 700;
-    color: #b8392a;
+    color: var(--ui-link);
   }
 
   dd {
@@ -278,13 +240,12 @@
 
   form button {
     margin-top: 22px;
-    min-height: 44px;
-    padding: 0 18px;
-    border: 0;
-    border-radius: 999px;
-    background: #29304a;
-    color: #fff4e2;
-    font-weight: 700;
-    cursor: pointer;
+  }
+}
+
+// A phone has no room for the title beside the menu.
+@media (max-width: 620px) {
+  .title {
+    top: calc(max(14px, env(safe-area-inset-top)) + 54px);
   }
 }

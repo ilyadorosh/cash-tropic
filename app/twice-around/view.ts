@@ -19,7 +19,8 @@ import {
  * away when it is further than that. The edge always falls behind the pillar,
  * where nobody can see it. No portals and no second camera are needed.
  */
-const PALETTE = ["#3fd8c6", "#ff6b57", "#ffc45e", "#b48bff"];
+// White rooms; the only colour is light, and it tells you which world this is.
+const PALETTE = ["#0a9dff", "#ff7a00", "#12b76a", "#8a4dff"];
 const HEIGHT = 4.4;
 
 type Base = { value: number };
@@ -28,7 +29,7 @@ export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(72, 1, 0.05, 60);
-  private lamp = new THREE.PointLight("#fff1d8", 9, 0, 0.9);
+  private lamp = new THREE.PointLight("#ffffff", 3.2, 0, 1.1);
   private theta = { value: 0 };
   private period = { value: 0 };
   private room = new THREE.Group();
@@ -49,9 +50,9 @@ export class View {
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-    this.scene.background = new THREE.Color("#0b0e1c");
-    this.scene.fog = new THREE.FogExp2("#0b0e1c", 0.035);
-    this.scene.add(new THREE.HemisphereLight("#cdd6ff", "#3a2c4a", 1.25));
+    this.scene.background = new THREE.Color("#dfe4ea");
+    this.scene.fog = new THREE.FogExp2("#dfe4ea", 0.022);
+    this.scene.add(new THREE.HemisphereLight("#ffffff", "#dde2e8", 2.75));
     this.scene.add(this.lamp, this.room);
     this.camera.rotation.order = "YXZ";
   }
@@ -100,7 +101,9 @@ export class View {
             float at = mod(phi - .6, uPeriod) / 6.2831853;
             int i = int(at);
             int j = int(mod(float(i) + 1., turns));
-            vec3 hue = mix(uPalette[i], uPalette[j], smoothstep(.55, 1., fract(at)));
+            // One colour hands over to the next through white, never through mud.
+            float f = smoothstep(.55, 1., fract(at));
+            vec3 hue = f < .5 ? mix(uPalette[i], vec3(.8), f * 2.) : mix(vec3(.8), uPalette[j], f * 2. - 1.);
             diffuseColor.rgb *= mix(vec3(1.), hue * 1.25, uTint);
           }`,
         );
@@ -116,16 +119,16 @@ export class View {
     );
   }
 
-  private glow(color: string, base: Base, opacity = 1) {
+  private glow(color: string, base: Base, opacity = 1, tint = 0) {
     return this.wind(
       new THREE.MeshBasicMaterial({
         color,
         transparent: opacity < 1,
         opacity,
         depthWrite: opacity === 1,
-        blending: opacity < 1 ? THREE.AdditiveBlending : THREE.NormalBlending,
       }),
       base,
+      tint,
     );
   }
 
@@ -159,7 +162,7 @@ export class View {
     // ── the shell, alike in every world but for its colour ───────────────
     const tiles = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(HEX * 0.985, HEX * 0.97, 0.3, 6),
-      this.solid("#aeb4cc", here, 0.85),
+      this.solid("#d3d8df", here, 0.1),
       TILES.length,
     );
     const o = new THREE.Object3D();
@@ -167,11 +170,11 @@ export class View {
       o.position.set(t.x, -0.15 - rnd() * 0.02, t.z);
       o.updateMatrix();
       tiles.setMatrixAt(i, o.matrix);
-      tiles.setColorAt(i, new THREE.Color().setScalar(0.78 + rnd() * 0.3));
+      tiles.setColorAt(i, new THREE.Color().setScalar(0.94 + rnd() * 0.1));
     });
     tiles.frustumCulled = false;
     this.room.add(tiles);
-    const dark = this.solid("#1a1f38", here);
+    const dark = this.solid("#7d8794", here);
     this.add(
       new THREE.CircleGeometry(16, 6).rotateX(-Math.PI / 2),
       dark,
@@ -180,13 +183,42 @@ export class View {
     );
     this.add(
       new THREE.CircleGeometry(16, 6).rotateX(Math.PI / 2),
-      this.solid("#5a6284", here, 0.7),
+      this.solid("#eceff2", here, 0.05),
       0,
       HEIGHT,
     );
-    const wall = this.solid("#8f97b8", here, 0.85);
-    const trim = this.solid("#d8dcee", here, 0.6);
+    // Ceiling: a few of the tiles are lamps.
+    const lamps = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(HEX * 0.8, HEX * 0.8, 0.06, 6),
+      this.glow("#ffffff", here),
+      TILES.length,
+    );
+    TILES.forEach((t, i) => {
+      o.position.set(t.x, (i + (i >> 2)) % 4 ? HEIGHT + 1 : HEIGHT - 0.02, t.z);
+      o.updateMatrix();
+      lamps.setMatrixAt(i, o.matrix);
+    });
+    lamps.frustumCulled = false;
+    this.room.add(lamps);
+
+    // Walls: loose white panels over a dark gap, between two lines of light.
+    const gap = this.solid("#707b89", here);
+    const strip = this.glow("#ffffff", here, 1, 1);
     const width = (WALL * 2) / Math.sqrt(3);
+    const COLS = 5;
+    const ROWS = [
+      [0.3, 1.5],
+      [1.8, 1.5],
+      [3.3, 0.85],
+    ];
+    const panels = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 0.1),
+      this.solid("#eef1f4", here, 0.07),
+      6 * COLS * ROWS.length,
+    );
+    panels.frustumCulled = false;
+    const spin = new THREE.Object3D();
+    let n = 0;
     for (let i = 0; i < 6; i++) {
       const a = Math.PI / 6 + (i * Math.PI) / 3;
       const side = new THREE.Group();
@@ -195,44 +227,65 @@ export class View {
       this.room.add(side);
       this.add(
         new THREE.BoxGeometry(width + 0.4, HEIGHT, 0.4),
-        wall,
+        gap,
         0,
         HEIGHT / 2,
         -0.2,
         side,
       );
-      this.add(
-        new THREE.BoxGeometry(width, 0.28, 0.12),
-        trim,
-        0,
-        0.14,
-        0.04,
-        side,
-      );
-      this.add(
-        new THREE.BoxGeometry(width, 0.16, 0.12),
-        trim,
-        0,
-        3.4,
-        0.04,
-        side,
-      );
-      for (const x of [-width / 4, width / 4, 0])
+      for (const y of [0.17, HEIGHT - 0.13])
         this.add(
-          new THREE.BoxGeometry(0.16, HEIGHT, 0.2),
-          trim,
-          i === 1 && !x ? 99 : x,
-          HEIGHT / 2,
-          0.05,
+          new THREE.BoxGeometry(width, 0.09, 0.05),
+          strip,
+          0,
+          y,
+          0.03,
           side,
         );
+      spin.position.copy(side.position);
+      spin.rotation.copy(side.rotation);
+      const w = width / COLS;
+      for (let c = 0; c < COLS; c++)
+        for (const [y, h] of ROWS) {
+          o.position.set(
+            (c - (COLS - 1) / 2) * w,
+            y + h / 2,
+            0.03 + rnd() * 0.035,
+          );
+          o.scale.set(w - 0.05, h - 0.05, 1);
+          o.updateMatrix();
+          spin.updateMatrix();
+          panels.setMatrixAt(n, o.matrix.premultiply(spin.matrix));
+          panels.setColorAt(
+            n++,
+            new THREE.Color().setScalar(0.95 + rnd() * 0.06),
+          );
+        }
     }
-    const pillar = new THREE.CylinderGeometry(PILLAR, PILLAR, HEIGHT, 6);
-    this.add(pillar, this.solid("#cfd4ea", here, 0.5), 0, HEIGHT / 2);
-    for (const y of [0.2, HEIGHT - 0.3])
+    o.scale.set(1, 1, 1);
+    this.room.add(panels);
+
+    const white = this.solid("#f3f5f7", here, 0.05);
+    const shade = (r: number, base: Base, x = 0, z = 0) =>
       this.add(
-        new THREE.CylinderGeometry(PILLAR + 0.16, PILLAR + 0.16, 0.4, 6),
-        trim,
+        new THREE.CircleGeometry(r, 24).rotateX(-Math.PI / 2),
+        this.glow("#39424e", base, 0.16),
+        x,
+        0.012,
+        z,
+      );
+    shade(PILLAR + 0.35, here);
+    const pillar = new THREE.CylinderGeometry(PILLAR, PILLAR, HEIGHT, 6);
+    this.add(pillar, white, 0, HEIGHT / 2);
+    for (const y of [0.17, 1.8, 3.3, HEIGHT - 0.13])
+      this.add(
+        new THREE.CylinderGeometry(
+          PILLAR + 0.02,
+          PILLAR + 0.02,
+          y > 1 && y < 4 ? 0.04 : 0.09,
+          6,
+        ),
+        y > 1 && y < 4 ? gap : strip,
         0,
         y,
       );
@@ -241,18 +294,19 @@ export class View {
     for (const b of sim.blocks) {
       const h = 2.3 + rnd() * 0.9;
       const base = { value: b.phi };
+      shade(BLOCK + 0.25, base, b.x, b.z);
       this.add(
-        new THREE.CylinderGeometry(BLOCK, BLOCK * 1.04, h, 6),
-        this.solid("#7a82a6", base, 0.9),
+        new THREE.CylinderGeometry(BLOCK, BLOCK, h, 6),
+        this.solid("#e6eaee", base, 0.06),
         b.x,
         h / 2,
         b.z,
       );
       this.add(
-        new THREE.CylinderGeometry(BLOCK * 1.08, BLOCK * 1.08, 0.18, 6),
-        this.solid("#dfe3f2", base, 0.7),
+        new THREE.CylinderGeometry(BLOCK + 0.015, BLOCK + 0.015, 0.07, 6),
+        this.glow("#ffffff", base, 1, 1),
         b.x,
-        h,
+        h - 0.3,
         b.z,
       );
     }
@@ -261,7 +315,7 @@ export class View {
       for (let i = 0; i < 6; i++) {
         if (w === 0 && i === 1) continue;
         const a = Math.PI / 6 + (i * Math.PI) / 3;
-        const m = this.glow("#fff4dc", { value: a + w * Math.PI * 2 });
+        const m = this.glow("#39424e", { value: a + w * Math.PI * 2 });
         const g = new THREE.Group();
         g.position.set(
           Math.cos(a) * (WALL - 0.17),
@@ -280,14 +334,16 @@ export class View {
             g,
           ).rotation.z = 0.08 * (k % 2 ? -1 : 1);
       }
-    for (const l of sim.lights) {
+    for (const [world, l] of sim.lights.entries()) {
+      const hue = PALETTE[world];
+
       const base = { value: l.phi };
       const g = new THREE.Group();
       g.position.set(l.x, 1.25, l.z);
       this.room.add(g);
       this.add(
         new THREE.OctahedronGeometry(0.27),
-        this.glow("#fff2c4", base),
+        this.glow(hue, base),
         0,
         0,
         0,
@@ -295,7 +351,7 @@ export class View {
       );
       this.add(
         new THREE.IcosahedronGeometry(0.55, 2),
-        this.glow("#ffb347", base, 0.28),
+        this.glow(hue, base, 0.3),
         0,
         0,
         0,
@@ -303,7 +359,7 @@ export class View {
       );
       this.add(
         new THREE.CylinderGeometry(0.05, 0.4, HEIGHT, 12, 1, true),
-        this.glow("#ffb347", base, 0.16),
+        this.glow(hue, base, 0.2),
         0,
         HEIGHT / 2 - 1.25,
         0,
@@ -318,13 +374,13 @@ export class View {
     door.position.set(sim.door.x, 0, sim.door.z);
     door.rotation.y = Math.PI;
     this.room.add(door);
-    const frame = this.solid("#f3e6cf", at);
+    const frame = this.solid("#39424e", at);
     for (const x of [-1.05, 1.05])
       this.add(new THREE.BoxGeometry(0.3, 3, 0.4), frame, x, 1.5, 0.2, door);
     this.add(new THREE.BoxGeometry(2.4, 0.35, 0.4), frame, 0, 3, 0.2, door);
     this.add(
       new THREE.BoxGeometry(1.8, 2.85, 0.02),
-      this.glow("#fff6de", at),
+      this.glow("#ffffff", at),
       0,
       1.42,
       0.115,
@@ -334,7 +390,7 @@ export class View {
       this.lids.push(
         this.add(
           new THREE.BoxGeometry(0.9, 2.85, 0.12),
-          this.solid("#29304f", at),
+          this.solid("#c3cad3", at),
           x,
           1.42,
           0.2,
@@ -342,7 +398,7 @@ export class View {
         ),
       );
     sim.lights.forEach((_, i) => {
-      const m = this.glow("#3c4468", at);
+      const m = this.glow("#5b6573", at);
       this.sockets.push(m);
       this.add(
         new THREE.OctahedronGeometry(0.15),
@@ -357,7 +413,7 @@ export class View {
     // ── the hunter: a lantern that wants its light back ──────────────────
     this.hunter = new THREE.Group();
     this.room.add(this.hunter);
-    this.eye = this.glow("#ff9d3c", this.hunterAt);
+    this.eye = this.glow("#ff3b30", this.hunterAt);
     this.add(
       new THREE.SphereGeometry(0.2, 16, 12),
       this.eye,
@@ -417,7 +473,7 @@ export class View {
     });
     const lit = sim.lights.length - sim.left;
     this.sockets.forEach((m, i) =>
-      m.color.set(i < lit ? "#ffd27a" : "#3c4468"),
+      m.color.set(i < lit ? PALETTE[i] : "#5b6573"),
     );
     this.opened += ((sim.open ? 1 : 0) - this.opened) * Math.min(1, dt * 1.6);
     this.lids.forEach((d, i) => {
@@ -443,7 +499,7 @@ export class View {
       s.rotation.y = a;
     });
     this.hunter.children[0].visible = this.hunter.children[1].visible = awake;
-    this.eye.color.set(sim.mood === "hunt" ? "#ff3b30" : "#ffb347");
+    this.eye.color.set(sim.mood === "hunt" ? "#ff1f1f" : "#ff7a00");
     this.renderer.render(this.scene, this.camera);
   }
 

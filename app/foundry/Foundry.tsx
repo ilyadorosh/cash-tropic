@@ -6,6 +6,7 @@ import { adminFetch, askAdminCode, hasAdminCode } from "@/app/lib/admin-fetch";
 import type { Stone } from "@/app/lib/stone";
 import { type Layout, Run, type Tool, pack, parse, starter } from "./belts";
 import { formula, joules, masked, read, unfit } from "./concepts";
+import { Looks, Win } from "@/app/looks/Looks";
 import Floor, { KINDS } from "./Floor";
 import styles from "./foundry.module.scss";
 import { SPAN, STORES, type Store, cost, price } from "./stores";
@@ -23,15 +24,15 @@ interface State {
 }
 
 const TOOLS: { id: Tool; label: string; color: string }[] = [
-  { id: "belt", label: "Belt", color: "#b9c2d0" },
+  { id: "belt", label: "Belt", color: "var(--ui-mark)" },
   { id: "matter", ...KINDS.matter },
   { id: "life", ...KINDS.life },
   { id: "idea", ...KINDS.idea },
-  { id: "erase", label: "Erase", color: "#ff6b6b" },
+  { id: "erase", label: "Erase", color: "var(--ui-erase)" },
 ];
 const HINT: Record<string, string> = {
-  belt: "Drag to lay belts from TO DO to a store.",
-  erase: "Drag over belts to remove them.",
+  belt: "Drag a belt from TO DO to a store.",
+  erase: "Drag over belts to clear them.",
 };
 const SAMPLES = [
   "Buy coffee and bread",
@@ -94,7 +95,7 @@ function Hold({ label, onDone }: { label: string; onDone(): void }) {
   return (
     <button
       type="button"
-      className={styles.hold}
+      className={`ui-btn ui-go ${styles.hold}`}
       data-held={held}
       onPointerDown={start}
       onPointerUp={stop}
@@ -250,28 +251,22 @@ export default function Foundry() {
   };
   const canWrite = admin && !practice;
   const list = (title: string, items: React.ReactNode[], empty: string) => (
-    <section>
-      <h2>{title}</h2>
+    <Win key={title} title={title}>
       {items.length ? <ul>{items}</ul> : <p className={styles.soft}>{empty}</p>}
-    </section>
+    </Win>
   );
 
   return (
-    <main className={styles.root}>
-      <header>
+    <main className={`ui ${styles.root}`}>
+      <header className="ui-bar">
         <h1>Foundry</h1>
-        <p>
-          Every to-do is a crate. Your belts decide what fades, what is kept and
-          what is carved in stone.
-        </p>
-        <nav>
-          <Link href="/">Island</Link>
-          <Link href="/dashboard">Dashboard</Link>
-        </nav>
+        <Link href="/">Island</Link>
+        <Link href="/dashboard">Dashboard</Link>
+        <Looks />
       </header>
 
       <div className={styles.main}>
-        <div className={styles.works}>
+        <Win title="Every to-do is a crate" className={styles.works}>
           {layout && (
             <Floor
               layout={layout}
@@ -290,22 +285,28 @@ export default function Foundry() {
                 type="button"
                 aria-pressed={tool === t.id}
                 disabled={!!run}
-                style={{ "--tool": t.color } as React.CSSProperties}
+                className="ui-btn"
                 onClick={() => setTool(t.id)}
               >
+                <i style={{ background: t.color }} />
                 {t.label}
               </button>
             ))}
           </div>
           <div className={styles.go}>
             {run ? (
-              <button type="button" onClick={reset} disabled={busy}>
+              <button
+                type="button"
+                className="ui-btn"
+                onClick={reset}
+                disabled={busy}
+              >
                 Back to building
               </button>
             ) : (
               <button
                 type="button"
-                className={styles.primary}
+                className="ui-btn ui-go"
                 onClick={start}
                 disabled={!counts.waiting}
               >
@@ -316,8 +317,8 @@ export default function Foundry() {
               {run
                 ? ended
                   ? run.stuck !== null
-                    ? "Some crates have nowhere to go. Mend the belt at the red square."
-                    : "A trial run. Nothing has been written yet."
+                    ? "Jammed. Mend the belt at the marked square."
+                    : "Trial run. Nothing is written yet."
                   : "Running…"
                 : (HINT[tool] ??
                   `Tap a belt to place a sorter. ${KINDS[tool as "life"].label} goes straight on, the rest turns off.`)}
@@ -325,19 +326,23 @@ export default function Foundry() {
             {!run && (
               <button
                 type="button"
-                className={styles.link}
+                className="ui-link"
                 onClick={() => edit(starter())}
               >
-                Start layout again
+                Reset belts
               </button>
             )}
           </div>
-        </div>
+        </Win>
 
-        <aside className={styles.side}>
+        <Win
+          title={
+            ended && run?.delivered.length ? "What this would do" : "To do"
+          }
+          className={styles.side}
+        >
           {ended && run && run.delivered.length > 0 ? (
             <section className={styles.receipt}>
-              <h2>What this would do</h2>
               {ORDER.filter((s) => receipt[s].length).map((s) => (
                 <div
                   key={s}
@@ -391,7 +396,7 @@ export default function Foundry() {
                 ) : (
                   <button
                     type="button"
-                    className={styles.primary}
+                    className="ui-btn ui-go"
                     onClick={write}
                   >
                     Write {count}
@@ -405,7 +410,7 @@ export default function Foundry() {
                   {!practice && (
                     <button
                       type="button"
-                      className={styles.link}
+                      className="ui-link"
                       onClick={() => setAdmin(askAdminCode())}
                     >
                       Enter the admin code
@@ -416,7 +421,6 @@ export default function Foundry() {
             </section>
           ) : (
             <section>
-              <h2>To do</h2>
               <form onSubmit={add}>
                 <input
                   value={draft}
@@ -425,13 +429,15 @@ export default function Foundry() {
                   aria-label="Add a thought"
                   maxLength={500}
                 />
-                <button type="submit">Add</button>
+                <button type="submit" className="ui-btn">
+                  Add
+                </button>
               </form>
               {!canWrite && state && (
                 <p className={styles.soft}>
                   {practice
-                    ? "Showing examples, because the real list is not reachable."
-                    : "You are trying this out. What you add stays in this tab."}
+                    ? "Examples. The real list is out of reach right now."
+                    : "Try it. What you add stays in this tab."}
                 </p>
               )}
               {!state && <p className={styles.soft}>Loading…</p>}
@@ -455,7 +461,7 @@ export default function Foundry() {
               {note}
             </p>
           )}
-        </aside>
+        </Win>
       </div>
 
       {state && !practice && (
@@ -470,7 +476,7 @@ export default function Foundry() {
                   {canWrite && (
                     <button
                       type="button"
-                      className={styles.link}
+                      className="ui-link"
                       disabled={busy}
                       onClick={() => send({ restore: i.id })}
                     >
@@ -487,8 +493,7 @@ export default function Foundry() {
             state.kept.map((i) => <li key={i.id}>{shown(i.title)}</li>),
             "Nothing is kept yet.",
           )}
-          <section className={styles.stone}>
-            <h2>Carved in stone</h2>
+          <Win title="Carved in stone" className={styles.stone}>
             {state.stones.length ? (
               <>
                 <ol>
@@ -512,7 +517,7 @@ export default function Foundry() {
             ) : (
               <p className={styles.soft}>Empty. The first line matters most.</p>
             )}
-          </section>
+          </Win>
         </div>
       )}
     </main>

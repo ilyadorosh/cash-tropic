@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Sim } from "./sim";
 import { Sound } from "./sound";
+import { Looks } from "@/app/looks/Looks";
 import styles from "./twice-around.module.scss";
 import { View } from "./view";
 
@@ -315,7 +316,7 @@ export default function Game() {
 
   const worlds = ROOMS[room].worlds;
   return (
-    <main className={styles.root}>
+    <main className={`ui ${styles.root}`}>
       <div ref={stage} className={styles.stage} />
       {screen === "playing" && (
         <>
@@ -332,7 +333,7 @@ export default function Game() {
         </>
       )}
       {screen !== "playing" && (
-        <div className={styles.card} data-screen={screen}>
+        <div className={`ui-win ${styles.card}`} data-screen={screen}>
           {screen === "title" && (
             <>
               <h1>Twice Around</h1>
@@ -344,7 +345,11 @@ export default function Game() {
                 Find a light in every world to open the door. Something will
                 want them back.
               </p>
-              <button type="button" onClick={() => game.current?.play()}>
+              <button
+                type="button"
+                className="ui-btn ui-go"
+                onClick={() => game.current?.play()}
+              >
                 Wake up
               </button>
               <p className={styles.keys}>
@@ -357,7 +362,11 @@ export default function Game() {
           {screen === "paused" && (
             <>
               <h2>Paused</h2>
-              <button type="button" onClick={() => game.current?.resume()}>
+              <button
+                type="button"
+                className="ui-btn ui-go"
+                onClick={() => game.current?.resume()}
+              >
                 Keep going
               </button>
             </>
@@ -369,7 +378,11 @@ export default function Game() {
                 It takes the shortest way to you. Put the pillar between you,
                 and walk quietly when it loses you.
               </p>
-              <button type="button" onClick={() => game.current?.play()}>
+              <button
+                type="button"
+                className="ui-btn ui-go"
+                onClick={() => game.current?.play()}
+              >
                 Try this room again
               </button>
             </>
@@ -381,7 +394,11 @@ export default function Game() {
                 Three rooms in {clock(time)}.
                 {best && best < time ? ` Your best is ${clock(best)}.` : ""}
               </p>
-              <button type="button" onClick={() => game.current?.play()}>
+              <button
+                type="button"
+                className="ui-btn ui-go"
+                onClick={() => game.current?.play()}
+              >
                 Play again
               </button>
             </>
@@ -390,22 +407,27 @@ export default function Game() {
             <>
               <h2>This room needs 3D graphics</h2>
               <p>Your browser has WebGL turned off or does not support it.</p>
-              <Link href="/play">See everything else</Link>
+              <Link href="/play" className="ui-btn">
+                See everything else
+              </Link>
             </>
           )}
-          {screen !== "failed" && (
-            <button
-              type="button"
-              className={styles.quiet}
-              aria-pressed={muted}
-              onClick={() => {
-                setMuted(!muted);
-                game.current?.mute(!muted);
-              }}
-            >
-              {muted ? "Sound is off" : "Sound is on"}
-            </button>
-          )}
+          <div className={styles.foot}>
+            {screen !== "failed" && (
+              <button
+                type="button"
+                className="ui-link"
+                aria-pressed={muted}
+                onClick={() => {
+                  setMuted(!muted);
+                  game.current?.mute(!muted);
+                }}
+              >
+                {muted ? "Sound is off" : "Sound is on"}
+              </button>
+            )}
+            <Looks />
+          </div>
         </div>
       )}
     </main>

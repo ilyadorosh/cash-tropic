@@ -22,19 +22,19 @@ export const STORES: Record<
     name: "Keep",
     where: "Postgres",
     promise: "Stays until you delete it",
-    color: "#4cc38a",
+    color: "var(--ui-keep)",
   },
   fade: {
     name: "Fade",
     where: "Redis",
     promise: `Gone in ${FADE_DAYS} days unless you take it back`,
-    color: "#ff8a5c",
+    color: "var(--ui-fade)",
   },
   carve: {
     name: "Carve",
     where: "the stone",
     promise: "Public, and this site can never edit or remove it",
-    color: "#efe6d2",
+    color: "var(--ui-carve)",
   },
 };
 

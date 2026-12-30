@@ -7,6 +7,7 @@ import { START } from "./car";
 import type { IslandActions, Mode } from "./Island";
 import { PLACES, loadLit, placeBySlug, saveLit } from "./places";
 import { THANKS } from "./thanks";
+import { Looks } from "@/app/looks/Looks";
 import styles from "./world.module.scss";
 
 const Island = dynamic(() => import("./Island"), { ssr: false });
@@ -158,7 +159,7 @@ export default function WorldClient() {
   const place = placeBySlug(at ?? null);
   if (place)
     return (
-      <main className={styles.root}>
+      <main className={`ui ${styles.root}`}>
         <div className={styles.bar}>
           <button type="button" onClick={leave}>
             ← Island
@@ -183,7 +184,7 @@ export default function WorldClient() {
     );
 
   return (
-    <main className={styles.root}>
+    <main className={`ui ${styles.root}`}>
       {failed ? (
         <p className={styles.loading}>
           This browser can&apos;t draw the island.{" "}
@@ -211,19 +212,20 @@ export default function WorldClient() {
         <h1>Act in Love</h1>
         <p data-busy={mode !== "look"}>{status()}</p>
       </header>
-      <nav className={styles.links}>
+      <nav className={`ui-bar ${styles.links}`}>
         <Link href="/about">About</Link>
         <Link href="/play">List</Link>
         <button type="button" onClick={openThanks}>
           Thanks
         </button>
+        <Looks />
       </nav>
       {!failed && (
         <div className={styles.tools}>
           {mode === "drive" && near && (
             <button
               type="button"
-              className={styles.enter}
+              className="ui-btn ui-go"
               onClick={() => enter(near)}
             >
               Enter {placeBySlug(near)?.title}
@@ -232,10 +234,18 @@ export default function WorldClient() {
           )}
           {mode === "build" && (
             <div>
-              <button type="button" onClick={() => actions.current?.undo()}>
+              <button
+                type="button"
+                className="ui-btn"
+                onClick={() => actions.current?.undo()}
+              >
                 Undo
               </button>
-              <button type="button" onClick={() => actions.current?.clear()}>
+              <button
+                type="button"
+                className="ui-btn"
+                onClick={() => actions.current?.clear()}
+              >
                 Clear roads
               </button>
             </div>
@@ -243,6 +253,7 @@ export default function WorldClient() {
           <div>
             <button
               type="button"
+              className="ui-btn"
               aria-pressed={mode === "drive"}
               onClick={() => pick("drive")}
             >
@@ -250,6 +261,7 @@ export default function WorldClient() {
             </button>
             <button
               type="button"
+              className="ui-btn"
               aria-pressed={mode === "build"}
               onClick={() => pick("build")}
             >
@@ -275,7 +287,7 @@ export default function WorldClient() {
             ))}
           </dl>
           <form method="dialog">
-            <button>Back to the island</button>
+            <button className="ui-btn ui-go">Back to the island</button>
           </form>
         </div>
       </dialog>
