@@ -281,6 +281,21 @@ export const MAKERS: Record<string, Maker> = {
     ].forEach(([x, y, z, r]) => k.ball(r, "cream", x, y, z));
     return k.done();
   },
+  // A row of piles that keeps putting itself in order.
+  "sand-sort": (k) => {
+    k.box(6.4, 0.5, 2.6, "stone");
+    const highs = [3, 1, 5, 2, 4, 6];
+    const piles = highs.map((h, i) =>
+      k.box(0.8, h * 0.8, 1.4, i % 2 ? "light" : "amber", 0, 0.5),
+    );
+    return k.done((t) => {
+      const u = (Math.sin(t * 0.5) + 1) / 2;
+      const s = u * u * (3 - 2 * u);
+      piles.forEach((p, i) => {
+        p.position.x = (i * (1 - s) + (highs[i] - 1) * s - 2.5) * 0.98;
+      });
+    });
+  },
   "play-loop": (k) => {
     k.cyl(1.4, 2.2, 0.9, "stone", 0, 0, 0, 10);
     k.ball(1.35, "ink", 0, 3.6, 0, 3);

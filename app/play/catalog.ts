@@ -64,6 +64,11 @@ export const CATALOG: CatalogSection[] = [
         note: "Be a small planet, throw black holes, become a star.",
         href: "/game?mode=cosmos",
       },
+      {
+        title: "Sand Sort",
+        note: "Sort by hand, then race six algorithms.",
+        href: "/game?mode=sort",
+      },
     ],
   },
   {

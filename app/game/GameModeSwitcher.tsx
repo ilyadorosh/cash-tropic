@@ -11,6 +11,7 @@ export type GameMode =
   | "cave"
   | "cosmos"
   | "ukraine"
+  | "sort"
   | "kaivos"
   | "logistics"
   | "simcity"
@@ -36,6 +37,7 @@ const modes: Array<{ id: GameMode; label: string; what: string }> = [
     label: "Slingshot Cosmos",
     what: "Be a planet, throw black holes",
   },
+  { id: "sort", label: "Sand Sort", what: "Race six ways to make order" },
   { id: "vice", label: "Vice Mitte", what: "Neon night in Nürnberg" },
   { id: "simcity", label: "Sim City", what: "Build it, then drive it" },
   { id: "field", label: "Dig Lab", what: "Dig into an energy field" },

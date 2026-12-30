@@ -22,7 +22,8 @@ const SPACING = 11.5;
 export const PLACES: Place[] = CATALOG.flatMap((section, s) => {
   const angle = -Math.PI / 4 + (s * Math.PI * 2) / CATALOG.length;
   const n = section.items.length;
-  const front = Math.ceil(n / 2);
+  // The inner row is short. More than five would lean on the neighbours.
+  const front = Math.min(5, Math.ceil(n / 2));
   return section.items.map((item, i) => {
     const row = i < front ? 0 : 1;
     const inRow = row === 0 ? front : n - front;

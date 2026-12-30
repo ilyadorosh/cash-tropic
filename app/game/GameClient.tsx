@@ -52,6 +52,11 @@ const Cosmos = dynamic(() => import("../cosmos/Cosmos"), {
   loading: () => <EngineLoading label="Slingshot Cosmos" />,
 });
 
+const Sort = dynamic(() => import("../sort/Sort"), {
+  ssr: false,
+  loading: () => <EngineLoading label="Sand Sort" />,
+});
+
 const LogisticsGame = dynamic(() => import("./LogisticsGame"), {
   ssr: false,
   loading: () => <EngineLoading label="Overclocked City" />,
@@ -122,6 +127,8 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
         return <Ukraine onLeave={() => changeMode("3d")} />;
       case "cosmos":
         return <Cosmos />;
+      case "sort":
+        return <Sort />;
       case "kaivos":
         return <KaivosGame embedded />;
       case "logistics":

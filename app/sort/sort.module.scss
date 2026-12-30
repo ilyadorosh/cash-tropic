@@ -1,0 +1,239 @@
+// The boxes with sand are always dark, like the ground in Undercity. All the
+// rest wears the chosen look.
+$ground: #191919;
+
+.root {
+  position: absolute;
+  inset: 0;
+  // The menu keeps its own strip, so nothing slides beneath it.
+  padding-top: 62px;
+  overflow: hidden;
+  background: var(--ui-wall);
+}
+
+.scroll {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.page {
+  display: grid;
+  gap: 18px;
+  width: min(1080px, 100%);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 22px 18px calc(28px + env(safe-area-inset-bottom));
+  background: var(--ui-win);
+
+  > *,
+  .growth > *,
+  .lanes > li {
+    min-width: 0;
+  }
+
+  h1 {
+    font-size: clamp(30px, 7vw, 46px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    font-size: 1.05em;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    border-radius: min(var(--ui-r), 8px);
+    background: $ground;
+    // Sideways is the sand's, up and down is the page's.
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 7px;
+  }
+}
+
+.lead {
+  max-width: 52ch;
+  margin-top: -8px !important;
+  color: var(--ui-soft);
+  font-size: 1.1em;
+}
+
+.controls,
+.race,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.controls {
+  gap: 14px 24px;
+}
+
+.size {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 280px;
+
+  b {
+    min-width: 3ch;
+    font-size: 1.5em;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  input {
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: ew-resize;
+    touch-action: pan-y;
+
+    &::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 3px;
+      background: var(--ui-line);
+    }
+
+    &::-moz-range-track {
+      height: 6px;
+      border-radius: 3px;
+      background: var(--ui-line);
+    }
+
+    &::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 26px;
+      height: 26px;
+      margin-top: -10px;
+      border: 0;
+      border-radius: min(var(--ui-r-btn), 13px);
+      background: var(--ui-link);
+      transform: none;
+    }
+
+    &::-moz-range-thumb {
+      width: 26px;
+      height: 26px;
+      border: 0;
+      border-radius: min(var(--ui-r-btn), 13px);
+      background: var(--ui-link);
+    }
+  }
+}
+
+.hand {
+  header p {
+    flex: 1;
+    color: var(--ui-soft);
+  }
+
+  canvas {
+    height: clamp(120px, 22vh, 190px);
+    cursor: grab;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+}
+
+.many {
+  padding: 18px 0;
+  font-size: 1.15em;
+}
+
+.race p {
+  color: var(--ui-soft);
+}
+
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 20px 18px;
+
+  header {
+    justify-content: space-between;
+
+    span {
+      color: var(--ui-soft);
+      font-variant-numeric: tabular-nums;
+
+      &[data-done="true"] {
+        color: var(--ui-ink);
+        font-weight: 700;
+      }
+
+      &[data-done="true"]::after {
+        content: " ✓";
+      }
+    }
+  }
+
+  canvas {
+    height: 96px;
+    cursor: ew-resize;
+  }
+
+  p {
+    margin-top: 7px;
+    color: var(--ui-soft);
+  }
+}
+
+.growth {
+  header {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  canvas {
+    height: 300px;
+    cursor: ew-resize;
+  }
+
+  table {
+    width: 100%;
+    margin-top: 14px;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    padding: 7px 4px;
+    border-bottom: 1px solid var(--ui-line);
+    text-align: right;
+  }
+
+  th:first-child {
+    text-align: left;
+  }
+
+  td:last-child {
+    font-weight: 700;
+  }
+
+  i {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+}
