@@ -430,6 +430,23 @@ export const MAKERS: Record<string, Maker> = {
     }
     return k.done();
   },
+  "memory-1d": (k) => {
+    k.box(8, 0.3, 1.8, "stone");
+    for (let i = 0; i < 8; i++)
+      k.box(
+        0.8,
+        0.8,
+        0.8,
+        [0, 2, 3, 6].includes(i) ? "light" : "ink",
+        i - 3.5,
+        0.5,
+      );
+    const head = new THREE.Group();
+    k.group.add(head);
+    for (const x of [-0.6, 0.6]) k.box(0.2, 2.6, 1.5, "coral", x, 0.3, 0, head);
+    k.box(1.4, 0.3, 1.5, "coral", 0, 2.8, 0, head);
+    return k.done((t) => (head.position.x = Math.sin(t * 0.5) * 3.5));
+  },
   "needs-as-control": (k) => {
     (["stone", "teal", "blue", "amber"] as const).forEach((c, i) => {
       const w = 5.6 - i * 1.3;

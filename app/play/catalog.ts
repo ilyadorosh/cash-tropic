@@ -111,6 +111,11 @@ export const CATALOG: CatalogSection[] = [
     title: "Read and learn",
     items: [
       {
+        title: "Memory 1D",
+        note: "One tape, from Turing machines to DNA.",
+        href: "/lab/memory-1d.html",
+      },
+      {
         title: "Causal Market Map",
         note: "How the pieces of a market push each other.",
         href: "/lab/causal-market-map.html",

@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MEMORY // 1D — Spatial Computation Explorer</title>
+  <!-- Tailwind CSS, compiled for this page -->
+  <link rel="stylesheet" href="/lab/vendor/memory-1d.css" />
+  <!-- Three.js r128 -->
+  <script src="/lab/vendor/three-r128.min.js"></script>
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f5f5f5;
+      --ink: #000000;
+      --muted: #666666;
+      --border: #000000;
+      --border-soft: #e0e0e0;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* NeXT hairline button */
+    .nx-btn {
+      border: 1px solid var(--ink);
+      background: var(--bg);
+      color: var(--ink);
+      transition: background 0.12s ease, color 0.12s ease;
+      cursor: pointer;
+    }
+    .nx-btn:hover {
+      background: var(--ink);
+      color: var(--bg);
+    }
+    .nx-btn.active {
+      background: var(--ink);
+      color: var(--bg);
+    }
+
+    /* Viewport */
+    #viewport-container {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    #viewport-container:active {
+      cursor: grabbing;
+    }
+    #viewport-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Inspector Panel */
+    #inspector-panel {
+      width: 100%;
+      max-width: 390px;
+      border-left: 1px solid var(--ink);
+      background: var(--bg);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+    @media (max-width: 900px) {
+      #inspector-panel {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 30;
+        max-width: 340px;
+        box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+      }
+      #inspector-panel.closed {
+        transform: translateX(100%);
+        pointer-events: none;
+      }
+    }
+    @media (min-width: 901px) {
+      #inspector-panel.closed {
+        display: none;
+      }
+    }
+
+    /* Precision 1D Ruler Track */
+    .ruler-track {
+      position: relative;
+      width: 100%;
+      height: 52px;
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .ruler-thumb {
+      position: absolute;
+      top: 50%;
+      width: 14px;
+      height: 40px;
+      background: #000000;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 20;
+      transition: transform 0.08s ease;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+    }
+    .ruler-thumb::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 7px;
+      bottom: 7px;
+      width: 1px;
+      background: #ffffff;
+      transform: translateX(-50%);
+    }
+    .ruler-track.dragging .ruler-thumb {
+      transform: translate(-50%, -50%) scaleY(1.08);
+    }
+
+    /* Stage Markers */
+    .stage-btn {
+      background: transparent;
+      border: none;
+      padding: 4px 2px;
+      cursor: pointer;
+      color: var(--muted);
+      transition: color 0.14s ease;
+    }
+    .stage-btn:hover,
+    .stage-btn.active {
+      color: var(--ink);
+    }
+    .stage-btn.active .stage-dot {
+      background: #000000;
+      transform: scale(1.25);
+    }
+
+    /* Thin monochrome scrollbar for inspector */
+    .nx-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .nx-scroll::-webkit-scrollbar-track {
+      background: var(--surface);
+    }
+    .nx-scroll::-webkit-scrollbar-thumb {
+      background: #000000;
+    }
+
+    /* Tape cell highlight */
+    .cell-active {
+      background: #000000 !important;
+      color: #ffffff !important;
+    }
+  </style>
+</head>
+<body class="flex flex-col w-full h-full bg-white text-black">
+
+  <!-- TOP HAIRLINE HEADER -->
+  <header class="w-full h-12 shrink-0 border-b border-black flex items-center justify-between px-4 sm:px-5 bg-white z-40">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-2.5 h-2.5 bg-black shrink-0"></div>
+      <span class="font-mono-tech text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase truncate">
+        MEMORY // 1D
+      </span>
+      <span class="hidden md:inline-block font-mono-tech text-[11px] text-neutral-500 tracking-wider border-l border-neutral-300 pl-3 truncate">
+        Computation in Memory
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        id="play-toggle"
+        type="button"
+        title="Play / Pause Auto-Step (Space)"
+        class="nx-btn font-mono-tech text-[10px] sm:text-[11px] tracking-[0.12em] uppercase px-2.5 py-1 flex items-center gap-1.5"
+      >
+        <span id="play-icon">&#9654;</span>
+        <span id="play-label" class="hidden sm:inline">Play</span>
+      </button>
+
+      <button
+        id="step-btn"
+        type="button"
+        title="Step Head Forward (Right Arrow)"
+        class="nx-btn font-mono-tech text-[10px] sm:text-[11px] tracking-[0.12em] uppercase px-2.5 py-1"
+      >
+        Step +1
+      </button>
+
+      <button
+        id="inspector-toggle"
+        type="button"
+        class="nx-btn active font-mono-tech text-[10px] sm:text-[11px] tracking-[0.12em] uppercase px-2.5 py-1"
+      >
+        Inspector
+      </button>
+
+      <button
+        id="audio-toggle"
+        type="button"
+        aria-label="Toggle mechanical sound"
+        class="nx-btn font-mono-tech text-[10px] sm:text-[11px] tracking-[0.12em] uppercase px-2.5 py-1 flex items-center gap-1.5"
+      >
+        <span id="audio-dot" class="w-1.5 h-1.5 border border-current inline-block"></span>
+        <span id="audio-label" class="hidden sm:inline">Audio Off</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MIDDLE WORKSPACE: 3D VIEWPORT + LIVE INSPECTOR -->
+  <div class="relative flex flex-1 min-h-0 w-full overflow-hidden">
+
+    <!-- 3D SPATIAL VIEWPORT -->
+    <main id="viewport-container">
+      <!-- Floating Stage Readout (Top-Left) -->
+      <div class="pointer-events-none absolute top-4 left-4 sm:top-6 sm:left-6 z-10 flex flex-col gap-1 max-w-xs">
+        <div class="flex items-center gap-2">
+          <span id="stage-index" class="font-mono-tech text-xs font-semibold tracking-[0.15em]">01</span>
+          <span class="w-4 h-[1px] bg-black inline-block"></span>
+          <span id="stage-name" class="font-mono-tech text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase">TAPE</span>
+        </div>
+        <p id="stage-desc" class="text-[11px] sm:text-xs text-neutral-500 leading-snug">
+          Turing Machine — infinite symbolic tape, head position &amp; state transitions.
+        </p>
+      </div>
+
+      <!-- Axis Percentage (Top-Right) -->
+      <div class="pointer-events-none absolute top-4 right-4 sm:top-6 sm:right-6 z-10 text-right">
+        <div id="percent-readout" class="font-mono-tech text-2xl sm:text-3xl font-medium tracking-tight leading-none">
+          000%
+        </div>
+        <div class="font-mono-tech text-[10px] text-neutral-400 tracking-[0.16em] uppercase mt-1">
+          Axis // Head <span id="head-readout">00</span>
+        </div>
+      </div>
+
+      <!-- Subtle Hints (Bottom) -->
+      <div class="pointer-events-none absolute bottom-3 left-4 sm:left-6 font-mono-tech text-[10px] text-neutral-400 tracking-[0.12em] uppercase">
+        Drag / Wheel: Scrub &bull; &larr;/&rarr;: Step &bull; Space: Play
+      </div>
+      <div id="meta-readout" class="pointer-events-none absolute bottom-3 right-4 sm:right-6 font-mono-tech text-[10px] text-neutral-400 tracking-[0.12em] uppercase hidden sm:block">
+        64 Cells &bull; Ortho/Persp
+      </div>
+    </main>
+
+    <!-- LIVE TRANSPARENT CODE & MEMORY INSPECTOR -->
+    <aside id="inspector-panel" class="flex flex-col shrink-0 h-full overflow-hidden">
+      <div class="h-10 shrink-0 border-b border-black bg-[#F5F5F5] px-4 flex items-center justify-between">
+        <span class="font-mono-tech text-[11px] font-semibold tracking-[0.16em] uppercase">
+          Live Memory Inspector
+        </span>
+        <span id="inspector-addr" class="font-mono-tech text-[10px] text-neutral-600 tracking-wider">
+          0x0000
+        </span>
+      </div>
+
+      <div id="inspector-body" class="flex-1 overflow-y-auto nx-scroll p-4 font-mono-tech text-[11px] leading-relaxed space-y-4">
+        <!-- Populated dynamically per active stage & head step -->
+      </div>
+    </aside>
+  </div>
+
+  <!-- BOTTOM PRECISION 1D RULER / INFINITE TAPE SCRUBBER -->
+  <footer class="w-full shrink-0 border-t border-black bg-white px-4 sm:px-6 pt-2.5 pb-3.5 sm:pb-4 z-40">
+    <!-- Stage Markers -->
+    <div id="stage-markers" class="w-full flex items-center justify-between mb-1">
+      <button type="button" class="stage-btn active flex flex-col items-start gap-1" data-value="0">
+        <span class="font-mono-tech text-[10px] font-semibold tracking-[0.12em]">01</span>
+        <span class="hidden md:inline font-mono-tech text-[10px] tracking-[0.14em] uppercase">Tape</span>
+        <span class="stage-dot w-1.5 h-1.5 border border-black transition-transform"></span>
+      </button>
+
+      <button type="button" class="stage-btn flex flex-col items-center gap-1" data-value="0.2">
+        <span class="font-mono-tech text-[10px] font-semibold tracking-[0.12em]">02</span>
+        <span class="hidden md:inline font-mono-tech text-[10px] tracking-[0.14em] uppercase">Assembly</span>
+        <span class="stage-dot w-1.5 h-1.5 border border-black transition-transform"></span>
+      </button>
+
+      <button type="button" class="stage-btn flex flex-col items-center gap-1" data-value="0.4">
+        <span class="font-mono-tech text-[10px] font-semibold tracking-[0.12em]">03</span>
+        <span class="hidden md:inline font-mono-tech text-[10px] tracking-[0.14em] uppercase">Code+Data</span>
+        <span class="stage-dot w-1.5 h-1.5 border border-black transition-transform"></span>
+      </button>
+
+      <button type="button" class="stage-btn flex flex-col items-center gap-1" data-value="0.6">
+        <span class="font-mono-tech text-[10px] font-semibold tracking-[0.12em]">04</span>
+        <span class="hidden md:inline font-mono-tech text-[10px] tracking-[0.14em] uppercase">Vectors</span>
+        <span class="stage-dot w-1.5 h-1.5 border border-black transition-transform"></span>
+      </button>
+
+      <button type="button" class="stage-btn flex flex-col items-center gap-1" data-value="0.8">
+        <span class="font-mono-tech text-[10px] font-semibold tracking-[0.12em]">05</span>
+        <span class="hidden md:inline font-mono-tech text-[10px] tracking-[0.14em] uppercase">Connectome</span>
+        <span class="stage-dot w-1.5 h-1.5 border border-black transition-transform"></span>
+      </button>
+
+      <button type="button" class="stage-btn flex flex-col items-end gap-1" data-value="1">
+        <span class="font-mono-tech text-[10px] font-semibold tracking-[0.12em]">06</span>
+        <span class="hidden md:inline font-mono-tech text-[10px] tracking-[0.14em] uppercase">DNA</span>
+        <span class="stage-dot w-1.5 h-1.5 border border-black transition-transform"></span>
+      </button>
+    </div>
+
+    <!-- Tactile Ruler Track -->
+    <div id="ruler-track" class="ruler-track" role="slider" aria-label="1D Memory Axis" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="absolute left-0 right-0 top-1/2 h-[1px] bg-black -translate-y-1/2"></div>
+      <div id="ruler-progress" class="absolute left-0 top-1/2 h-[3px] bg-black -translate-y-1/2" style="width: 0%;"></div>
+      <div id="ruler-ticks" class="absolute inset-0 pointer-events-none"></div>
+      <div id="ruler-thumb" class="ruler-thumb" style="left: 0%;"></div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. STAGE DEFINITIONS & UNDERLYING DATA MODELS
+      // =========================================================================
+      const STAGES = [
+        {
+          key: 'tape',
+          index: '01',
+          name: 'TAPE',
+          desc: 'Turing Machine — infinite symbolic tape, head position & state transitions.',
+          meta: '16 Active Cells • Unary +1'
+        },
+        {
+          key: 'assembly',
+          index: '02',
+          name: 'ASSEMBLY',
+          desc: 'Low-level instructions & registers — MOV, ADD, JMP across 0x0000–0x000F.',
+          meta: '4 Registers • 16-Byte Addr'
+        },
+        {
+          key: 'vonneumann',
+          index: '03',
+          name: 'CODE + DATA',
+          desc: 'Von Neumann architecture — executable code living alongside data in unified memory.',
+          meta: 'Unified Bus • Hex Dump'
+        },
+        {
+          key: 'vectors',
+          index: '04',
+          name: 'VECTORS',
+          desc: 'Thought vectors — high-dimensional semantic embeddings projected to 1D.',
+          meta: '4D→1D Projection • Cosine'
+        },
+        {
+          key: 'connectome',
+          index: '05',
+          name: 'CONNECTOME',
+          desc: 'Neural graph — layered nodes, weighted synapses & active signal propagation.',
+          meta: '16 Neurons • Weighted Graph'
+        },
+        {
+          key: 'dna',
+          index: '06',
+          name: 'DNA',
+          desc: 'Biology in memory — A/T/C/G nucleotide tape, triplet codons & synthesis readout.',
+          meta: '48 Base Pairs • 16 Codons'
+        }
+      ];
+
+      // Real Assembly Program (0x0000–0x000F)
+      const ASM_PROGRAM = [
+        { addr: '0x0000', op: 'MOV', args: 'R0, #01', hex: 'B8 01 00', desc: 'Load initial bit' },
+        { addr: '0x0001', op: 'MOV', args: 'R1, #03', hex: 'B9 03 00', desc: 'Load counter' },
+        { addr: '0x0002', op: 'ADD', args: 'R0, R1',  hex: '01 C8 00', desc: 'Accumulate sum' },
+        { addr: '0x0003', op: 'SHL', args: 'R0, #01', hex: 'D1 E0 00', desc: 'Shift left' },
+        { addr: '0x0004', op: 'STO', args: 'R0, [0x0A]', hex: '89 06 0A', desc: 'Store to memory' },
+        { addr: '0x0005', op: 'DEC', args: 'R1',      hex: '49 00 00', desc: 'Decrement counter' },
+        { addr: '0x0006', op: 'CMP', args: 'R1, #00', hex: '83 F9 00', desc: 'Compare to zero' },
+        { addr: '0x0007', op: 'JNZ', args: '0x0002',  hex: '75 F9 00', desc: 'Loop if nonzero' },
+        { addr: '0x0008', op: 'LD',  args: 'R2, [0x0A]', hex: '8B 16 0A', desc: 'Fetch result' },
+        { addr: '0x0009', op: 'XOR', args: 'R3, R2',  hex: '31 D3 00', desc: 'Parity fold' },
+        { addr: '0x000A', op: 'DAT', args: '0x0008',  hex: '08 00 00', desc: 'Data cell' },
+        { addr: '0x000B', op: 'DAT', args: '0x0010',  hex: '10 00 00', desc: 'Data cell' },
+        { addr: '0x000C', op: 'OUT', args: 'R2, BUS', hex: 'EE 02 00', desc: 'Emit to bus' },
+        { addr: '0x000D', op: 'NOP', args: '',        hex: '90 00 00', desc: 'Align cycle' },
+        { addr: '0x000E', op: 'JMP', args: '0x0000',  hex: 'EB F0 00', desc: 'Reset cycle' },
+        { addr: '0x000F', op: 'HLT', args: '',        hex: 'F4 00 00', desc: 'Halt state' }
+      ];
+
+      // Thought Vectors (semantic labels + 4D coordinates)
+      const VECTORS_DATA = [
+        { token: 'tape',     vec: [ 0.91, -0.12,  0.44,  0.08] },
+        { token: 'symbol',   vec: [ 0.84,  0.05,  0.51, -0.11] },
+        { token: 'state',    vec: [ 0.62,  0.28,  0.71,  0.19] },
+        { token: 'register', vec: [ 0.35,  0.64,  0.22,  0.58] },
+        { token: 'opcode',   vec: [ 0.21,  0.79,  0.15,  0.63] },
+        { token: 'address',  vec: [ 0.14,  0.88, -0.09,  0.47] },
+        { token: 'memory',   vec: [-0.08,  0.72,  0.34,  0.59] },
+        { token: 'pointer',  vec: [-0.22,  0.66,  0.18,  0.71] },
+        { token: 'embed',    vec: [-0.45,  0.31,  0.78,  0.25] },
+        { token: 'cosine',   vec: [-0.58,  0.19,  0.86,  0.12] },
+        { token: 'synapse',  vec: [-0.73, -0.24,  0.52, -0.31] },
+        { token: 'graph',    vec: [-0.67, -0.11,  0.64, -0.22] },
+        { token: 'neuron',   vec: [-0.81, -0.39,  0.33, -0.45] },
+        { token: 'codon',    vec: [-0.52, -0.84, -0.18, -0.61] },
+        { token: 'helix',    vec: [-0.31, -0.92, -0.27, -0.74] },
+        { token: 'clarity',  vec: [ 0.00,  0.00,  0.99,  0.99] }
+      ];
+
+      // DNA Sequence (48 nt = 16 codons)
+      const DNA_SEQ = 'ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAGCTGACTGAA';
+      const CODON_TABLE = {
+        ATG: 'Met (Start)', GCC: 'Ala', ATT: 'Ile', GTA: 'Val',
+        GGG: 'Gly', CGC: 'Arg', TGA: 'Stop', AAG: 'Lys',
+        GGT: 'Gly', CCC: 'Pro', GAT: 'Asp', AGC: 'Ser',
+        ACT: 'Thr', GGC: 'Gly', CGA: 'Arg', GAA: 'Glu', TAG: 'Stop', CTG: 'Leu'
+      };
+      const COMP_BASE = { A: 'T', T: 'A', C: 'G', G: 'C' };
+
+      // Connectome edges (weighted adjacency)
+      const CONNECTOME_EDGES = [
+        [0, 4, 0.92], [0, 5, 0.44], [1, 4, 0.67], [1, 6, 0.81],
+        [2, 5, 0.73], [2, 7, 0.52], [3, 6, 0.88], [3, 7, 0.61],
+        [4, 8, 0.95], [5, 9, 0.79], [6, 10, 0.84], [7, 11, 0.76],
+        [8, 12, 0.91], [9, 13, 0.63], [10, 14, 0.87], [11, 15, 0.94]
+      ];
+
+      // Turing Machine State (Live Mutable Tape)
+      const turingTape = [1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0];
+      let headStep = 0; // 0..15
+      let turingState = 'q0';
+      let isPlaying = false;
+      let playTimer = null;
+
+      // =========================================================================
+      // 2. MECHANICAL AUDIO ENGINE (Web Audio API)
+      // =========================================================================
+      let audioCtx = null;
+      let audioEnabled = false;
+      let lastTickIndex = -1;
+      let lastStageIndex = -1;
+
+      function initAudio() {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      function playTick(isMajor) {
+        if (!audioEnabled || !audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = isMajor ? 'triangle' : 'square';
+          osc.frequency.setValueAtTime(isMajor ? 210 : 1280, now);
+          osc.frequency.exponentialRampToValueAtTime(isMajor ? 60 : 320, now + (isMajor ? 0.032 : 0.011));
+          gain.gain.setValueAtTime(isMajor ? 0.12 : 0.03, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + (isMajor ? 0.038 : 0.014));
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + (isMajor ? 0.042 : 0.016));
+        } catch (e) {
+          // Ignore audio errors gracefully
+        }
+      }
+
+      // =========================================================================
+      // 3. PRECISION RULER TICKS
+      // =========================================================================
+      const ticksContainer = document.getElementById('ruler-ticks');
+      const TOTAL_TICKS = 50;
+      for (let i = 0; i <= TOTAL_TICKS; i++) {
+        const tick = document.createElement('div');
+        const pct = (i / TOTAL_TICKS) * 100;
+        const isStage = i % 10 === 0;
+        const isMid = i % 5 === 0 && !isStage;
+        tick.style.position = 'absolute';
+        tick.style.left = pct + '%';
+        tick.style.top = '50%';
+        tick.style.width = isStage ? '1.5px' : '1px';
+        tick.style.height = isStage ? '26px' : (isMid ? '16px' : '9px');
+        tick.style.backgroundColor = isStage ? '#000000' : (isMid ? '#555555' : '#b8b8b8');
+        tick.style.transform = 'translate(-50%, -50%)';
+        ticksContainer.appendChild(tick);
+      }
+
+      // =========================================================================
+      // 4. THREE.JS SCENE SETUP (Stark Monochrome White & Black)
+      // =========================================================================
+      const container = document.getElementById('viewport-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xffffff);
+
+      const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+      camera.position.set(0, 2.5, 11.8);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      container.appendChild(renderer.domElement);
+
+      const rootGroup = new THREE.Group();
+      scene.add(rootGroup);
+
+      // Subtle drafting floor grid
+      const grid = new THREE.GridHelper(16, 16, 0xe5e5e5, 0xf3f3f3);
+      grid.position.y = -2.4;
+      rootGroup.add(grid);
+
+      // 48 spatial nodes (supports 16-cell tapes, 16x2 helix, 4x4 grids, etc.)
+      const NODE_COUNT = 48;
+      const nodeTargets = {
+        tape: [],
+        assembly: [],
+        vonneumann: [],
+        vectors: [],
+        connectome: [],
+        dna: []
+      };
+
+      function seededRandom(seed) {
+        const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+        return x - Math.floor(x);
+      }
+
+      for (let i = 0; i < NODE_COUNT; i++) {
+        // 01 TAPE: Long horizontal 1D Turing tape (primary 16 + parallel framing rails)
+        const tapeIdx = i % 16;
+        const rail = Math.floor(i / 16) - 1; // -1, 0, 1
+        nodeTargets.tape.push(new THREE.Vector3(
+          (tapeIdx - 7.5) * 0.56,
+          rail === 0 ? 0 : rail * 0.42,
+          rail === 0 ? 0 : (rail > 0 ? -0.35 : 0.35)
+        ));
+
+        // 02 ASSEMBLY: 3 rows representing Register Bank, Opcode Pipeline, Addr Bus
+        const row = Math.floor(i / 16);
+        const col = i % 16;
+        nodeTargets.assembly.push(new THREE.Vector3(
+          (col - 7.5) * 0.52,
+          (row - 1) * 0.95,
+          row === 1 ? 0.5 : -0.45
+        ));
+
+        // 03 CODE + DATA: Unified 2-plane interleaved Von Neumann matrix (6x8)
+        const vnLayer = i % 2; // 0 = code, 1 = data
+        const vnIdx = Math.floor(i / 2);
+        const vx = (vnIdx % 6) - 2.5;
+        const vz = Math.floor(vnIdx / 6) - 1.5;
+        nodeTargets.vonneumann.push(new THREE.Vector3(
+          vx * 1.05,
+          vnLayer === 0 ? 0.65 : -0.65,
+          vz * 1.05
+        ));
+
+        // 04 VECTORS: High-dimensional embedding cloud aligned along a 1D semantic axis
+        const vBase = VECTORS_DATA[i % VECTORS_DATA.length].vec;
+        nodeTargets.vectors.push(new THREE.Vector3(
+          vBase[0] * 3.1 + (seededRandom(i * 3) - 0.5) * 0.65,
+          vBase[1] * 1.9 + (seededRandom(i * 3 + 1) - 0.5) * 0.55,
+          vBase[2] * 2.1 + (seededRandom(i * 3 + 2) - 0.5) * 0.55
+        ));
+
+        // 05 CONNECTOME: 4-layer neural graph
+        const cLayer = Math.floor(i / 12); // 0..3
+        const cRow = i % 12;
+        const cAngle = (cRow / 12) * Math.PI * 2;
+        const cRadius = cLayer === 1 || cLayer === 2 ? 1.55 : 0.95;
+        nodeTargets.connectome.push(new THREE.Vector3(
+          (cLayer - 1.5) * 2.05,
+          Math.sin(cAngle) * cRadius,
+          Math.cos(cAngle) * cRadius
+        ));
+
+        // 06 DNA: Crisp double helix nucleotide tape along the 1D X-axis
+        const strand = i % 2;
+        const stepIdx = Math.floor(i / 2);
+        const angle = stepIdx * 0.52 + (strand === 1 ? Math.PI : 0);
+        const x = (stepIdx - 11.5) * 0.38;
+        const y = Math.sin(angle) * 1.25;
+        const z = Math.cos(angle) * 1.25;
+        nodeTargets.dna.push(new THREE.Vector3(x, y, z));
+      }
+
+      // Node meshes
+      const nodeGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+      const nodeMeshes = [];
+      const currentPositions = [];
+
+      for (let i = 0; i < NODE_COUNT; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+        const mesh = new THREE.Mesh(nodeGeo, mat);
+        const p = nodeTargets.tape[i].clone();
+        mesh.position.copy(p);
+        rootGroup.add(mesh);
+        nodeMeshes.push(mesh);
+        currentPositions.push(p);
+      }
+
+      // Head Marker Ring (tracks headStep along X in tape/assembly/dna modes)
+      const headRingGeo = new THREE.RingGeometry(0.28, 0.34, 4);
+      const headRingMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+      const headRing = new THREE.Mesh(headRingGeo, headRingMat);
+      headRing.rotation.z = Math.PI / 4;
+      rootGroup.add(headRing);
+
+      // Connecting structural edges
+      const edgePairs = [];
+      for (let i = 0; i < NODE_COUNT; i++) {
+        // Sequential links + helix rungs + layer links
+        if (i + 1 < NODE_COUNT) edgePairs.push([i, i + 1]);
+        if (i % 2 === 0 && i + 1 < NODE_COUNT) edgePairs.push([i, i + 1]);
+        if (i + 16 < NODE_COUNT) edgePairs.push([i, i + 16]);
+        if (i % 12 === 0 && i + 12 < NODE_COUNT) edgePairs.push([i, i + 12]);
+      }
+
+      const linePositions = new Float32Array(edgePairs.length * 2 * 3);
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24 });
+      const lineSegments = new THREE.LineSegments(lineGeo, lineMat);
+      rootGroup.add(lineSegments);
+
+      // =========================================================================
+      // 5. LIVE INSPECTOR PANEL RENDERING (Real Data per Stage & Head Position)
+      // =========================================================================
+      const inspectorBody = document.getElementById('inspector-body');
+      const inspectorAddr = document.getElementById('inspector-addr');
+      const headReadout = document.getElementById('head-readout');
+
+      function renderInspector(stageIdx) {
+        const stage = STAGES[stageIdx];
+        const addrHex = '0x' + headStep.toString(16).toUpperCase().padStart(4, '0');
+        inspectorAddr.textContent = addrHex;
+        headReadout.textContent = String(headStep).padStart(2, '0');
+
+        if (stage.key === 'tape') {
+          const sym = turingTape[headStep];
+          const nextSym = sym === 0 ? 1 : 0;
+          const nextState = turingState === 'q0' ? 'q1' : 'q0';
+          const cellsHtml = turingTape.map((bit, i) => `
+            <span class="inline-flex items-center justify-center w-6 h-6 border border-black text-[11px] ${i === headStep ? 'cell-active font-semibold' : 'bg-white text-black'}">
+              ${bit}
+            </span>
+          `).join('');
+
+          inspectorBody.innerHTML = `
+            <div class="space-y-1.5">
+              <div class="text-[10px] uppercase tracking-[0.14em] text-neutral-500">Active Turing Tape</div>
+              <div class="flex flex-wrap gap-1">${cellsHtml}</div>
+            </div>
+            <div class="border border-black p-3 bg-[#F5F5F5] space-y-1">
+              <div class="flex justify-between"><span>STATE</span><span class="font-semibold">${turingState}</span></div>
+              <div class="flex justify-between"><span>HEAD IDX</span><span class="font-semibold">${headStep}</span></div>
+              <div class="flex justify-between"><span>READ SYM</span><span class="font-semibold">${sym}</span></div>
+              <div class="flex justify-between"><span>WRITE</span><span class="font-semibold">${nextSym} &rarr; MOVE R</span></div>
+            </div>
+            <div class="space-y-1">
+              <div class="text-[10px] uppercase tracking-[0.14em] text-neutral-500">Transition Table &delta;(q, s)</div>
+              <table class="w-full border-collapse border border-black text-[10px]">
+                <thead>
+                  <tr class="bg-[#F5F5F5] border-b border-black">
+                    <th class="p-1.5 text-left border-r border-black">State</th>
+                    <th class="p-1.5 text-left border-r border-black">Read</th>
+                    <th class="p-1.5 text-left border-r border-black">Write</th>
+                    <th class="p-1.5 text-left">Next</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="${turingState === 'q0' && sym === 0 ? 'cell-active' : 'border-b border-neutral-300'}">
+                    <td class="p-1.5 border-r border-neutral-300">q0</td><td class="p-1.5 border-r border-neutral-300">0</td><td class="p-1.5 border-r border-neutral-300">1</td><td class="p-1.5">q1, R</td>
+                  </tr>
+                  <tr class="${turingState === 'q0' && sym === 1 ? 'cell-active' : 'border-b border-neutral-300'}">
+                    <td class="p-1.5 border-r border-neutral-300">q0</td><td class="p-1.5 border-r border-neutral-300">1</td><td class="p-1.5 border-r border-neutral-300">0</td><td class="p-1.5">q1, R</td>
+                  </tr>
+                  <tr class="${turingState === 'q1' && sym === 0 ? 'cell-active' : 'border-b border-neutral-300'}">
+                    <td class="p-1.5 border-r border-neutral-300">q1</td><td class="p-1.5 border-r border-neutral-300">0</td><td class="p-1.5 border-r border-neutral-300">1</td><td class="p-1.5">q0, R</td>
+                  </tr>
+                  <tr class="${turingState === 'q1' && sym === 1 ? 'cell-active' : ''}">
+                    <td class="p-1.5 border-r border-neutral-300">q1</td><td class="p-1.5 border-r border-neutral-300">1</td><td class="p-1.5 border-r border-neutral-300">0</td><td class="p-1.5">q0, R</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="text-[10px] text-neutral-500">Next transition: &delta;(${turingState}, ${sym}) &rarr; (${nextState}, ${nextSym}, R)</div>
+          `;
+        } else if (stage.key === 'assembly') {
+          const r0 = (headStep * 3) & 0xff;
+          const r1 = Math.max(0, 15 - headStep);
+          const rows = ASM_PROGRAM.map((ins, i) => `
+            <div class="flex items-center justify-between px-2 py-1 border-b border-neutral-200 ${i === headStep ? 'cell-active font-semibold' : ''}">
+              <span>${ins.addr}</span>
+              <span class="w-10">${ins.op}</span>
+              <span class="flex-1 truncate">${ins.args}</span>
+              <span class="opacity-70 text-[10px]">${ins.hex.split(' ')[0]}</span>
+            </div>
+          `).join('');
+
+          inspectorBody.innerHTML = `
+            <div class="grid grid-cols-2 gap-1.5">
+              <div class="border border-black p-2 bg-[#F5F5F5]">
+                <div class="text-[9px] text-neutral-500">REG R0</div>
+                <div class="font-semibold">0x${r0.toString(16).toUpperCase().padStart(2, '0')}</div>
+              </div>
+              <div class="border border-black p-2 bg-[#F5F5F5]">
+                <div class="text-[9px] text-neutral-500">REG R1</div>
+                <div class="font-semibold">0x${r1.toString(16).toUpperCase().padStart(2, '0')}</div>
+              </div>
+              <div class="border border-black p-2 bg-[#F5F5F5]">
+                <div class="text-[9px] text-neutral-500">PC</div>
+                <div class="font-semibold">${addrHex}</div>
+              </div>
+              <div class="border border-black p-2 bg-[#F5F5F5]">
+                <div class="text-[9px] text-neutral-500">ZERO FLAG</div>
+                <div class="font-semibold">${r1 === 0 ? '1' : '0'}</div>
+              </div>
+            </div>
+            <div class="border border-black">${rows}</div>
+          `;
+        } else if (stage.key === 'vonneumann') {
+          const rows = ASM_PROGRAM.slice(0, 12).map((ins, i) => {
+            const isData = ins.op === 'DAT';
+            return `
+              <div class="flex items-center justify-between px-2 py-1 border-b border-neutral-200 ${i === (headStep % 12) ? 'cell-active' : ''}">
+                <span>${ins.addr}</span>
+                <span class="px-1 border border-current text-[9px]">${isData ? 'DATA' : 'CODE'}</span>
+                <span>${ins.hex}</span>
+              </div>
+            `;
+          }).join('');
+
+          inspectorBody.innerHTML = `
+            <div class="border border-black p-3 bg-[#F5F5F5] text-[10px] leading-relaxed">
+              Unified memory stores both <strong>instructions</strong> and <strong>data</strong> as raw bytes on the same address bus.
+            </div>
+            <div class="border border-black">${rows}</div>
+          `;
+        } else if (stage.key === 'vectors') {
+          const v = VECTORS_DATA[headStep % VECTORS_DATA.length];
+          const bars = v.vec.map((val, idx) => {
+            const pct = Math.round(((val + 1) / 2) * 100);
+            return `
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-[10px]">
+                  <span>dim_${idx}</span>
+                  <span>${val >= 0 ? '+' : ''}${val.toFixed(2)}</span>
+                </div>
+                <div class="w-full h-2 border border-black bg-white">
+                  <div class="h-full bg-black" style="width:${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          inspectorBody.innerHTML = `
+            <div class="border border-black p-3 bg-[#F5F5F5] flex items-center justify-between">
+              <span class="text-[10px] uppercase tracking-wider text-neutral-500">Active Token</span>
+              <span class="font-semibold text-sm">"${v.token}"</span>
+            </div>
+            <div class="space-y-2 border border-black p-3">${bars}</div>
+            <div class="text-[10px] text-neutral-500">
+              Vec = [${v.vec.map(n => n.toFixed(2)).join(', ')}]
+            </div>
+          `;
+        } else if (stage.key === 'connectome') {
+          const edgesHtml = CONNECTOME_EDGES.map((e, i) => `
+            <div class="flex items-center justify-between px-2 py-1 border-b border-neutral-200 ${i === headStep ? 'cell-active font-semibold' : ''}">
+              <span>N${String(e[0]).padStart(2, '0')} &rarr; N${String(e[1]).padStart(2, '0')}</span>
+              <span>w=${e[2].toFixed(2)}</span>
+            </div>
+          `).join('');
+
+          inspectorBody.innerHTML = `
+            <div class="border border-black p-3 bg-[#F5F5F5] text-[10px]">
+              Active synapse: <strong>Edge #${headStep}</strong> propagating signal across weighted graph layers.
+            </div>
+            <div class="border border-black">${edgesHtml}</div>
+          `;
+        } else {
+          // DNA
+          const codonIdx = headStep % 16;
+          const codon = DNA_SEQ.slice(codonIdx * 3, codonIdx * 3 + 3);
+          const comp = codon.split('').map(b => COMP_BASE[b] || b).join('');
+          const aa = CODON_TABLE[codon] || 'Seq';
+          const codonsHtml = [];
+          for (let i = 0; i < 16; i++) {
+            const c = DNA_SEQ.slice(i * 3, i * 3 + 3);
+            codonsHtml.push(`
+              <span class="px-1.5 py-0.5 border border-black text-[10px] ${i === codonIdx ? 'cell-active font-semibold' : 'bg-white'}">
+                ${c}
+              </span>
+            `);
+          }
+
+          inspectorBody.innerHTML = `
+            <div class="border border-black p-3 bg-[#F5F5F5] space-y-1.5">
+              <div class="flex justify-between"><span>CODON IDX</span><span class="font-semibold">#${codonIdx}</span></div>
+              <div class="flex justify-between"><span>5'&rarr;3' TRIPLET</span><span class="font-semibold">${codon}</span></div>
+              <div class="flex justify-between"><span>COMPLEMENT</span><span class="font-semibold">${comp}</span></div>
+              <div class="flex justify-between"><span>AMINO ACID</span><span class="font-semibold">${aa}</span></div>
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-[10px] uppercase tracking-[0.14em] text-neutral-500">Sequence Tape (48 nt)</div>
+              <div class="flex flex-wrap gap-1">${codonsHtml.join('')}</div>
+            </div>
+          `;
+        }
+      }
+
+      function stepHead(delta = 1) {
+        if (Math.round(targetT * (STAGES.length - 1)) === 0 && delta > 0) {
+          // Actually mutate Turing tape on step forward
+          turingTape[headStep] = turingTape[headStep] === 0 ? 1 : 0;
+          turingState = turingState === 'q0' ? 'q1' : 'q0';
+        }
+        headStep = (headStep + delta + 16) % 16;
+        playTick(false);
+        renderInspector(Math.round(targetT * (STAGES.length - 1)));
+      }
+
+      // =========================================================================
+      // 6. STATE, CONTROLS & INTERACTIONS
+      // =========================================================================
+      let targetT = 0.0;
+      let currentT = 0.0;
+      let pointerX = 0;
+      let pointerY = 0;
+      let isDraggingRuler = false;
+
+      const rulerTrack = document.getElementById('ruler-track');
+      const rulerThumb = document.getElementById('ruler-thumb');
+      const rulerProgress = document.getElementById('ruler-progress');
+      const percentReadout = document.getElementById('percent-readout');
+      const stageIndexEl = document.getElementById('stage-index');
+      const stageNameEl = document.getElementById('stage-name');
+      const stageDescEl = document.getElementById('stage-desc');
+      const metaReadout = document.getElementById('meta-readout');
+      const stageButtons = Array.from(document.querySelectorAll('.stage-btn'));
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function setTargetT(newT, sound = true) {
+        targetT = clamp(newT, 0, 1);
+        const tickIdx = Math.round(targetT * TOTAL_TICKS);
+        const stageIdx = Math.round(targetT * (STAGES.length - 1));
+        if (sound) {
+          if (stageIdx !== lastStageIndex) {
+            playTick(true);
+            lastStageIndex = stageIdx;
+            lastTickIndex = tickIdx;
+          } else if (tickIdx !== lastTickIndex) {
+            playTick(false);
+            lastTickIndex = tickIdx;
+          }
+        }
+        updateUI(targetT);
+      }
+
+      function updateUI(t) {
+        const pct = t * 100;
+        rulerThumb.style.left = pct + '%';
+        rulerProgress.style.width = pct + '%';
+        rulerTrack.setAttribute('aria-valuenow', Math.round(pct));
+        percentReadout.textContent = String(Math.round(pct)).padStart(3, '0') + '%';
+
+        const nearestIdx = Math.round(t * (STAGES.length - 1));
+        const stage = STAGES[nearestIdx];
+        stageIndexEl.textContent = stage.index;
+        stageNameEl.textContent = stage.name;
+        stageDescEl.textContent = stage.desc;
+        metaReadout.textContent = stage.meta;
+
+        stageButtons.forEach((btn, idx) => {
+          btn.classList.toggle('active', idx === nearestIdx);
+        });
+
+        renderInspector(nearestIdx);
+      }
+
+      // Ruler drag
+      function handleRulerPointer(clientX) {
+        const rect = rulerTrack.getBoundingClientRect();
+        setTargetT((clientX - rect.left) / rect.width);
+      }
+
+      rulerTrack.addEventListener('pointerdown', (e) => {
+        initAudio();
+        isDraggingRuler = true;
+        rulerTrack.classList.add('dragging');
+        rulerTrack.setPointerCapture(e.pointerId);
+        handleRulerPointer(e.clientX);
+      });
+      rulerTrack.addEventListener('pointermove', (e) => {
+        if (!isDraggingRuler) return;
+        handleRulerPointer(e.clientX);
+      });
+      const stopRulerDrag = () => {
+        if (!isDraggingRuler) return;
+        isDraggingRuler = false;
+        rulerTrack.classList.remove('dragging');
+        const nearest = Math.round(targetT * 5) / 5;
+        if (Math.abs(targetT - nearest) < 0.03) setTargetT(nearest, false);
+      };
+      rulerTrack.addEventListener('pointerup', stopRulerDrag);
+      rulerTrack.addEventListener('pointercancel', stopRulerDrag);
+
+      // Stage Marker Clicks
+      stageButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          initAudio();
+          setTargetT(parseFloat(btn.getAttribute('data-value')));
+        });
+      });
+
+      // Scroll-Wheel Scrubbing
+      container.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        setTargetT(targetT + delta * 0.00055);
+      }, { passive: false });
+
+      // Subtle Pointer Orbit
+      container.addEventListener('pointermove', (e) => {
+        const rect = container.getBoundingClientRect();
+        pointerX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerY = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      });
+      container.addEventListener('pointerleave', () => {
+        pointerX *= 0.25;
+        pointerY *= 0.25;
+      });
+
+      // Buttons: Step, Play/Pause, Inspector, Audio
+      document.getElementById('step-btn').addEventListener('click', () => {
+        initAudio();
+        stepHead(1);
+      });
+
+      const playToggleBtn = document.getElementById('play-toggle');
+      const playIcon = document.getElementById('play-icon');
+      const playLabel = document.getElementById('play-label');
+
+      function togglePlay() {
+        initAudio();
+        isPlaying = !isPlaying;
+        playToggleBtn.classList.toggle('active', isPlaying);
+        playIcon.innerHTML = isPlaying ? '&#10074;&#10074;' : '&#9654;';
+        playLabel.textContent = isPlaying ? 'Pause' : 'Play';
+        if (isPlaying) {
+          playTimer = setInterval(() => stepHead(1), 650);
+        } else if (playTimer) {
+          clearInterval(playTimer);
+          playTimer = null;
+        }
+      }
+      playToggleBtn.addEventListener('click', togglePlay);
+
+      const inspectorPanel = document.getElementById('inspector-panel');
+      const inspectorToggle = document.getElementById('inspector-toggle');
+      inspectorToggle.addEventListener('click', () => {
+        inspectorPanel.classList.toggle('closed');
+        inspectorToggle.classList.toggle('active', !inspectorPanel.classList.contains('closed'));
+        setTimeout(handleResize, 230);
+      });
+
+      const audioToggle = document.getElementById('audio-toggle');
+      const audioLabel = document.getElementById('audio-label');
+      const audioDot = document.getElementById('audio-dot');
+      audioToggle.addEventListener('click', () => {
+        audioEnabled = !audioEnabled;
+        if (audioEnabled) {
+          initAudio();
+          audioToggle.classList.add('active');
+          audioLabel.textContent = 'Audio On';
+          audioDot.style.backgroundColor = '#ffffff';
+          playTick(true);
+        } else {
+          audioToggle.classList.remove('active');
+          audioLabel.textContent = 'Audio Off';
+          audioDot.style.backgroundColor = 'transparent';
+        }
+      });
+
+      // Keyboard Controls: Left/Right to step head, Space to play/pause
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          initAudio();
+          stepHead(1);
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          initAudio();
+          stepHead(-1);
+        } else if (e.code === 'Space' && !e.target.closest('button')) {
+          e.preventDefault();
+          togglePlay();
+        }
+      });
+
+      // Resize Handler
+      function handleResize() {
+        const w = container.clientWidth || 1;
+        const h = container.clientHeight || 1;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+      window.addEventListener('resize', handleResize);
+
+      // =========================================================================
+      // 7. ANIMATION LOOP
+      // =========================================================================
+      const stageKeys = STAGES.map(s => s.key);
+      const tempVec = new THREE.Vector3();
+
+      function smoothstep(x) {
+        return x * x * (3 - 2 * x);
+      }
+
+      function animate(time) {
+        requestAnimationFrame(animate);
+
+        currentT += (targetT - currentT) * 0.14;
+
+        const scaled = currentT * (stageKeys.length - 1);
+        const segIdx = Math.min(Math.floor(scaled), stageKeys.length - 2);
+        const alpha = smoothstep(scaled - segIdx);
+
+        const fromArr = nodeTargets[stageKeys[segIdx]];
+        const toArr = nodeTargets[stageKeys[segIdx + 1]];
+
+        for (let i = 0; i < NODE_COUNT; i++) {
+          tempVec.copy(fromArr[i]).lerp(toArr[i], alpha);
+          currentPositions[i].copy(tempVec);
+          nodeMeshes[i].position.copy(tempVec);
+
+          // Highlight active head cell visually in 3D
+          const isHead = (i % 16) === headStep;
+          nodeMeshes[i].scale.setScalar(isHead ? 1.55 : 1.0);
+        }
+
+        // Update Head Ring Position along X-axis
+        const activeX = (headStep - 7.5) * 0.56;
+        headRing.position.set(activeX, 0, 0);
+        headRing.rotation.z = Math.PI / 4 + time * 0.0008;
+
+        // Update connecting lines
+        const posAttr = lineGeo.attributes.position;
+        for (let i = 0; i < edgePairs.length; i++) {
+          const [a, b] = edgePairs[i];
+          const pA = currentPositions[a];
+          const pB = currentPositions[b];
+          const o = i * 6;
+          linePositions[o]     = pA.x;
+          linePositions[o + 1] = pA.y;
+          linePositions[o + 2] = pA.z;
+          linePositions[o + 3] = pB.x;
+          linePositions[o + 4] = pB.y;
+          linePositions[o + 5] = pB.z;
+        }
+        posAttr.needsUpdate = true;
+
+        // Smooth camera orbit
+        const targetRotY = (currentT * Math.PI * 0.25) + pointerX * 0.42 + Math.sin(time * 0.00025) * 0.08;
+        const targetRotX = 0.22 + pointerY * 0.25;
+        rootGroup.rotation.y += (targetRotY - rootGroup.rotation.y) * 0.08;
+        rootGroup.rotation.x += (targetRotX - rootGroup.rotation.x) * 0.08;
+
+        camera.lookAt(0, 0, 0);
+        renderer.render(scene, camera);
+      }
+
+      if (window.innerWidth <= 900) inspectorToggle.click();
+
+      window.onload = function () {
+        handleResize();
+        updateUI(0);
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
