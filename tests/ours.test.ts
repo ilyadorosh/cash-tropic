@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createBuild } from "../app/earth/build";
 import * as map from "../app/earth/city";
-import { KINDS, type Place } from "../app/earth/houses";
+import { KINDS, pack, type Place } from "../app/earth/houses";
 import { AIR, at, Earth, STONE } from "../app/earth/matter";
 import { type Change, tidy } from "../app/earth/ours";
 import { G } from "../app/earth/works";
@@ -184,6 +184,41 @@ test("what you knock down is gone for everybody, and what you lay stays", async 
   const { e: other } = await city();
   assert.equal(other.get(x + 1, y, z), AIR);
   assert.equal(other.cells[at(152, G, 400)], STONE);
+});
+
+test("a ruin that falls while you only look stays as it was for the others", async () => {
+  // Somebody has left the upper half of a house hanging in the air.
+  const { all, net, write } = world([place("house", 800, 700)]);
+  const first = await city();
+  const { p, x, y, z } = map.boxOf(find("house")!);
+  const cells = p.cells.map((m, n) => (Math.floor(n / p.w) % p.h < 4 ? 0 : m));
+  const ruin = {
+    ...find("house")!,
+    cells: pack(cells),
+    size: [p.w, p.h, p.d] as [number, number, number],
+  };
+  write("b:house", ruin);
+  const kept = JSON.stringify(all.get("b:house"));
+  await first.meet();
+  // You come, and it comes down before your eyes.
+  const { e, meet } = await city();
+  for (let k = 0; k < p.d; k++)
+    for (let i = 0; i < p.w; i++)
+      e.stir(x + i, y + 4, z + k, x + i, y + 4, z + k);
+  for (let i = 0; i < 600; i++) e.step();
+  assert.ok(e.razed > 0, "it fell");
+  const posts = net.posts;
+  await meet();
+  await meet();
+  assert.equal(net.posts, posts, "nothing was sent");
+  assert.equal(JSON.stringify(all.get("b:house")), kept);
+  assert.equal(map.behind(), false);
+  // Clear it away with your own hands, and everybody gets to know.
+  for (let j = 0; j < p.h; j++)
+    for (let k = 0; k < p.d; k++)
+      for (let i = 0; i < p.w; i++) e.take(x + i, y + j, z + k);
+  await meet();
+  assert.equal(all.get("b:house"), null);
 });
 
 test("without a line it waits, and nothing is lost", async () => {

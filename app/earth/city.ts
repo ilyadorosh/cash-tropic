@@ -263,6 +263,13 @@ let layer = new Map<string, Thing | null>();
 let rev = 0;
 /** What the database knows, as far as this device has heard. */
 let told = new Map<string, string>();
+/**
+ * What the stones did by themselves: a ruin that somebody left hanging comes
+ * down before your eyes. You see it, but it isn't yours to tell until you lay a
+ * hand on it. Or looking at the city would be enough to change it for everybody.
+ */
+const alone = new Map<string, { v: string; at: Box }>();
+type Box = [x: number, z: number, w: number, d: number];
 /** A house that has just arrived may still be shedding a few stones. */
 const came = new Map<string, number>();
 const SETTLES = 5000;
@@ -331,6 +338,7 @@ async function join() {
   const there = lay(structuredClone(base), layer);
   told = plan(there);
   came.clear();
+  alone.clear();
   // What never reached the database, because there was no line.
   let unsent: Change[] = [];
   try {
@@ -368,6 +376,14 @@ export function meet(...all: Parameters<typeof greet>) {
   queue = next.catch(() => {});
   return next;
 }
+/** What is different here and that you did yourself. */
+const yours = (e: Earth) =>
+  between(told, plan(now)).filter(({ id, v }) => {
+    const fell = alone.get(id);
+    return (
+      !fell || fell.v !== (v ? JSON.stringify(v) : "") || e.touched(...fell.at)
+    );
+  });
 async function greet(
   e: Earth | null,
   swap: (was: Thing | undefined, is: Thing | undefined, road: boolean) => void,
@@ -377,7 +393,7 @@ async function greet(
   if (e) {
     survey(e);
     collect(e);
-    const all = between(told, plan(now));
+    const all = yours(e);
     const young = (id: string) => Date.now() - (came.get(id) ?? -1e9) < SETTLES;
     mine = all.filter((c) => !young(c.id)).slice(0, MOST_CHANGES);
     owed = all.length > 0;
@@ -394,7 +410,7 @@ async function greet(
     else told.delete(id);
   });
   if (e && mine.length) {
-    const rest = between(told, plan(now));
+    const rest = yours(e);
     owed = rest.length > 0;
     write(UNSENT, JSON.stringify(rest));
   }
@@ -736,9 +752,18 @@ export function survey(e: Earth) {
           else if (m) left++;
         }
     if (!other) return true;
-    if (left < p.cost * 0.12) return false;
+    const id = `b:${b.id}`;
+    const was = flat([b], []).get(id);
+    const quiet = was === told.get(id) || was === alone.get(id)?.v;
+    const fell = (v: string) =>
+      quiet && alone.set(id, { v, at: [x, z, p.w, p.d] });
+    if (left < p.cost * 0.12) {
+      fell("");
+      return false;
+    }
     // In place, because somebody may be holding it right now.
     Object.assign(b, { cells: pack(cells), size: [p.w, p.h, p.d], turn: 0 });
+    fell(flat([b], []).get(id)!);
     return true;
   });
 }

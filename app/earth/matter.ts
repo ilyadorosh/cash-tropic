@@ -140,6 +140,9 @@ export class Earth {
   log: Map<number, number> | null = null;
   /** Walls that somebody put there by hand, where no map knows about them. */
   laid: Set<number> | null = null;
+  /** Where somebody dug or laid something, in blocks of eight by eight. What
+   * falls down by itself leaves no trace here. */
+  private hands = new Set<number>();
   /** Hears of every change made here, for those who dig along. */
   onPut?: (i: number, was: number, m: number) => void;
   private awake = new Uint8Array(BX * BY * BZ);
@@ -182,8 +185,19 @@ export class Earth {
       this.wake(x, y + 1, z + i);
     }
   }
+  private mark(x: number, z: number) {
+    this.hands.add((x >> 3) + BX * (z >> 3));
+  }
+  /** Did anybody lay a hand on this piece of land, or right next to it? */
+  touched(x0: number, z0: number, w: number, d: number) {
+    for (let z = (z0 >> 3) - 1; z <= ((z0 + d) >> 3) + 1; z++)
+      for (let x = (x0 >> 3) - 1; x <= ((x0 + w) >> 3) + 1; x++)
+        if (x >= 0 && x < BX && this.hands.has(x + BX * z)) return true;
+    return false;
+  }
   /** A change somebody else made, with everything that follows from it. */
   edit(i: number, m: number) {
+    this.mark(i % NX, Math.floor(i / (NX * NY)));
     this.put(i % NX, Math.floor(i / NX) % NY, Math.floor(i / (NX * NY)), m);
   }
   /** Only the picture of a change. What follows from it happens elsewhere. */
@@ -632,6 +646,7 @@ export class Earth {
     if (!inside(x, y, z) || y === 0 || this.load >= HOLD) return false;
     const m = this.cells[at(x, y, z)];
     if (open(m)) return false;
+    this.mark(x, z);
     this.put(x, y, z, AIR);
     this.load++;
     if (m === WOOD) this.fell(x, y, z);
@@ -648,6 +663,7 @@ export class Earth {
       if (up >= NY) return false;
       this.put(x, up, z, WATER);
     }
+    this.mark(x, z);
     this.put(x, y, z, m);
     this.load--;
     return true;
