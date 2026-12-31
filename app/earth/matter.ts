@@ -108,6 +108,8 @@ export class Earth {
   readonly dirty = new Set<number>();
   /** Counts every change, so saving knows whether there is anything new. */
   changes = 0;
+  /** How much of what was built you have knocked down. */
+  razed = 0;
   /** What came down lately, for whoever wants to show the dust. */
   readonly falls: Array<{ x: number; y: number; z: number; n: number }> = [];
   /** Walls that lost a neighbour, and have to be looked at. */
@@ -275,6 +277,7 @@ export class Earth {
     }
     const down = all.filter((_, k) => far[k] > REACH);
     if (!down.length) return;
+    this.razed += down.length;
     const mid = [0, 0, 0];
     down.forEach((i) => {
       const x = i % NX;

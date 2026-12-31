@@ -379,3 +379,28 @@ test("the lanterns light the old town, one after the other", () => {
   assert.ok(before < 0.4 && life.lit(true) === 1);
   assert.equal(lamps.length, 5);
 });
+
+test("the dozer drives through the old town, whatever stands there", () => {
+  const e = new Earth();
+  valley(e);
+  const all = e.matter();
+  const m = start("dozer", 0, 0, e);
+  const go = { gas: 1, steer: 0, lift: 0, dig: false, dump: false };
+  let ways = 0;
+  let stuck = 0;
+  for (const s of LANDS.town.stops)
+    for (let k = 0; k < 4; k++) {
+      const { x, z } = s;
+      const yaw = (k * Math.PI) / 2;
+      Object.assign(m, { x, z, y: e.top(x, z), yaw, speed: 0, fall: 0 });
+      for (let i = 0; i < 240; i++) {
+        run(m, e, go, 1 / 60);
+        e.step();
+      }
+      ways++;
+      if (Math.hypot(m.x - x, m.z - z) < 20) stuck++;
+    }
+  assert.ok(stuck <= ways / 10, `stuck ${stuck} of ${ways} times`);
+  assert.ok(e.razed > 10_000, `${e.razed} cells of houses came down`);
+  assert.equal(e.matter(), all, "nothing is lost");
+});

@@ -16,6 +16,8 @@ import {
   ROCK,
   STEEL,
   WATER,
+  RUBBLE,
+  WOOD,
 } from "./matter";
 
 export type Kind =
@@ -180,7 +182,7 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
   const way = m.speed * dt;
   const x = clamp(m.x + Math.sin(m.yaw) * way, 6, NX - 6);
   const z = clamp(m.z + Math.cos(m.yaw) * way, 6, NZ - 6);
-  if (kind === "dozer" && hands.dig && way > 0) push(m, e);
+  if (kind === "dozer" && way > 0) push(m, e, hands.dig);
   const climb = { wheel: 4, dozer: 3 }[kind];
   const y = stand(e, m, x, z, climb);
   if (y === null) m.speed *= 0.4;
@@ -520,30 +522,49 @@ function settle(m: Machine, ground: number, dt: number, soft = 0.06) {
   }
 }
 
-/** The blade shoves everything soft in front of it, and flattens the way. */
-function push(m: Machine, e: Earth) {
+/**
+ * The blade takes everything in front of it with it, walls too. What was built
+ * lies there as rubble afterwards. With the lever it also flattens the ground;
+ * without it, it drives over whatever is low enough.
+ */
+function push(m: Machine, e: Earth, flat: boolean) {
   const sx = Math.sin(m.yaw);
   const cz = Math.cos(m.yaw);
   const floor = Math.round(m.y);
+  const firm = (was: number) =>
+    isBuilt(was) || was === WOOD || was === LEAF || was === RUBBLE;
+  const loose = (was: number) => was === RUBBLE || was === DIRT;
   let n = 0;
+  let walls = 0;
   const had = e.load;
-  for (let far = 3; far <= 7; far += 0.5)
-    for (let side = -6; side <= 6; side += 0.5)
+  for (let far = -4; far <= 7; far += 0.5)
+    for (let side = -6; side <= 6; side += 0.5) {
+      const x = Math.round(m.x + sx * far + cz * side);
+      const z = Math.round(m.z + cz * far - sx * side);
+      const all =
+        flat ||
+        loose(e.get(x, floor + 1, z)) ||
+        [3, 4, 5].some((up) => firm(e.get(x, floor + up, z)));
+      if (!all) continue;
       for (let y = floor + 12; y >= floor; y--) {
-        const x = Math.round(m.x + sx * far + cz * side);
-        const z = Math.round(m.z + cz * far - sx * side);
         const was = e.get(x, y, z);
-        if (was === AIR || was === WATER || was === ROCK || isBuilt(was))
-          continue;
-        if (e.take(x, y, z)) n++;
+        if (was === AIR || was === WATER || was === ROCK) continue;
+        // Behind you, only branches make way.
+        if (far < -2 && was !== LEAF) continue;
+        if (!e.take(x, y, z)) continue;
+        n++;
+        if (isBuilt(was)) walls++;
       }
+    }
+  e.razed += walls;
   // It all goes to the front, straight away. The load stays as it was.
   for (let i = 0; i < n * 8 && e.load > had; i++) {
     const far = 8 + ((i * 7) % 50) / 10;
     const side = (((i * 13) % 101) / 100 - 0.5) * 13;
     const x = Math.round(m.x + sx * far + cz * side);
     const z = Math.round(m.z + cz * far - sx * side);
-    e.give(x, e.top(x, z, floor + 16), z, DIRT);
+    const what = walls > 0 ? RUBBLE : DIRT;
+    if (e.give(x, e.top(x, z, floor + 16), z, what)) walls--;
   }
 }
 

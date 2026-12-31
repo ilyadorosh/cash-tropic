@@ -146,6 +146,8 @@ const slim = (k: Kind) => k === "foot" || k === "car" || k === "drone";
 
 export interface Facts {
   load: number;
+  /** How much of what was built here you have knocked down. */
+  razed: number;
   parts: number;
   closed: boolean;
   under: boolean;
@@ -2211,6 +2213,7 @@ export function createSite(
       read(null);
     tell.facts({
       load: e.load,
+      razed: e.razed,
       parts,
       closed,
       under: small,
@@ -2232,7 +2235,10 @@ export function createSite(
     try {
       if (spotted !== stayed) await stay(land.id, here, rest);
       stayed = spotted;
-      if (saved !== mark) await keep(land.id, e, here, rest, closed);
+      if (saved !== mark) {
+        await keep(land.id, e, here, rest, closed);
+        localStorage.setItem(`earth-razed-${land.id}`, String(e.razed));
+      }
       saved = mark;
     } catch {
       tell.say("This browser won't let me save your land.");
@@ -2341,6 +2347,7 @@ export function createSite(
     }
     if (gone) return;
     if (!kept) land.shape(e);
+    e.razed = kept ? Number(localStorage.getItem(`earth-razed-${land.id}`)) : 0;
     done = new Set(await loadDone().catch(() => undefined));
     if (gone) return;
     begin();
@@ -2643,6 +2650,7 @@ export function createSite(
       if (role !== "alone") return;
       e.cells.fill(0);
       e.load = 0;
+      e.razed = 0;
       land.shape(e);
       const mine = TRIPS.filter((t) => t.land === land.id);
       mine.forEach((t) => t.levels.forEach((l) => done.delete(l.id)));

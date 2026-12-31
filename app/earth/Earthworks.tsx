@@ -39,6 +39,7 @@ import {
   type Site,
   type Talk,
 } from "./site";
+import { Bar, type View } from "./Bar";
 import styles from "./earth.module.scss";
 
 const KEYS: Record<string, string> = {
@@ -92,6 +93,7 @@ const SAID: Record<string, string> = { "▲": "Up", "▼": "Down" };
 /** How much of the display you see. Everybody likes that differently. */
 export const SEEN = ["Faint", "Soft", "Clear"];
 const SEEN_AT = "earth-seen";
+const VIEW_AT = "earth-view";
 
 export default function Earthworks({ games }: { games?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -133,9 +135,12 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   /** Nothing new for a while: the display steps back. */
   const [quiet, setQuiet] = useState(false);
   const [seen, setSeen] = useState(1);
+  /** The buttons are there until you put them away. */
+  const [view, setView] = useState<View>("all");
   const { can, learn, pass } = useSkills();
   const [facts, setFacts] = useState<Facts>({
     load: 0,
+    razed: 0,
     parts: 0,
     closed: false,
     under: false,
@@ -165,6 +170,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     setTouch(matchMedia("(pointer: coarse)").matches);
     try {
       setSeen(Number(localStorage.getItem(SEEN_AT) ?? 1));
+      // Full screen needs a finger, so it never starts by itself.
+      if (localStorage.getItem(VIEW_AT) === "less") setView("less");
     } catch {
       // Then it stays in the middle.
     }
@@ -387,6 +394,28 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     setHere(to.name);
     setTimeout(() => setJourney(null), 620);
   }
+  function see(next: View) {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_AT, next);
+    } catch {
+      // Only for now, then.
+    }
+    // An iPhone can't do this. There the buttons are gone all the same.
+    if (next === "none")
+      void root.current?.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement)
+      void document.exitFullscreen().catch(() => {});
+  }
+  useEffect(() => {
+    // Whoever leaves the full screen with Escape wants the buttons back.
+    const left = () => {
+      if (!document.fullscreenElement)
+        setView((old) => (old === "none" ? "all" : old));
+    };
+    document.addEventListener("fullscreenchange", left);
+    return () => document.removeEventListener("fullscreenchange", left);
+  }, []);
   function choose(next: Kind) {
     site.current?.use(next);
     setKind(next);
@@ -708,6 +737,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       data-open={sheet ? "" : undefined}
       data-touch={touch || undefined}
       data-seen={SEEN[seen]?.toLowerCase()}
+      data-view={view}
+      data-rows={view === "all" && !/car|wheel|borer/.test(kind) ? 2 : 1}
     >
       <div className={styles.scene}>
         <canvas
@@ -729,6 +760,25 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       </div>
       {!ready && <p className={styles.wait}>{broken || "Shaping the land…"}</p>}
       {ready && !sheet && !journey && (
+        <Bar
+          view={view}
+          see={see}
+          kind={kind}
+          choose={choose}
+          block={block}
+          lay={lay}
+          piece={chosen}
+          mine={mine}
+          take={(name, p) => {
+            site.current?.piece(p);
+            setChosen(name);
+          }}
+          turn={() => site.current?.turn()}
+          copy={copy}
+          razed={facts.razed}
+        />
+      )}
+      {ready && !sheet && !journey && view !== "none" && (
         <>
           <div className={styles.top} data-quiet={quiet || undefined}>
             <button
