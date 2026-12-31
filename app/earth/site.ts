@@ -24,7 +24,7 @@ import type { Level } from "./levels";
 import * as purse from "./purse";
 import { createLife, type Life } from "./life";
 import { createRoute } from "../engine/trail";
-import { under } from "../engine/rails";
+import { carry, type Stand, under } from "../engine/rails";
 import { NOON, WISH } from "./sights";
 import {
   createLight,
@@ -179,6 +179,8 @@ const SEAT: Record<
   lifter: { up: 0.7, ahead: 5.4, nod: 0.45, size: 9, thick: 4, around: 14 },
   rover: { up: 9, ahead: 5, nod: 0.22, size: 13, thick: 9, around: 20 },
 };
+/** Steps that these simply drive over. For the camera they are ground, too. */
+const LOW: Partial<Record<Kind, number>> = { wheel: 4, dozer: 3, rover: 3 };
 /** What has a wheel to turn. On foot and in the drone you look instead. */
 export const steered = (k: Kind) => k !== "foot" && k !== "drone";
 const STEP = 1 / 60;
@@ -356,7 +358,7 @@ export function createSite(
   /** Day or night, if you chose it yourself. It stays until you travel. */
   let chosen: boolean | null = null;
   /** On top of which wagon you stand, and where on it. */
-  let aboard: { i: number; x: number; z: number; yaw: number } | null = null;
+  let aboard: Stand | null = null;
   /** How far you got with something that has several steps. */
   let step = 0;
   let lapAt = 0;
@@ -1236,13 +1238,8 @@ export function createSite(
   /** The wagon you stand on takes you along. Returns how high its floor is. */
   function carried() {
     const all = life.decks();
-    const d = aboard && all[aboard.i];
-    if (aboard && d) {
-      const [s, c] = [Math.sin(d.yaw), Math.cos(d.yaw)];
-      me.x = d.x + c * aboard.x + s * aboard.z;
-      me.z = d.z - s * aboard.x + c * aboard.z;
-      me.y = d.y + aboard.z * Math.tan(d.pitch) + d.top;
-      const by = wrap(d.yaw - aboard.yaw);
+    const by = aboard && carry(all, aboard, me);
+    if (by !== null) {
       me.yaw += by;
       look.yaw += by;
       return me.y;
@@ -1848,8 +1845,9 @@ export function createSite(
       see: [
         glass && !roof ? away - seat.thick : 0,
         seat.around,
-        // Not the floor you stand on. A flying thing has none.
-        /drone|lifter/.test(me.kind) ? -1 : me.y + 0.04,
+        // Not the floor you stand on, nor a step that is low for something so
+        // large. A flying thing has no floor.
+        /drone|lifter/.test(me.kind) ? -1 : me.y + (LOW[me.kind] ?? 0) + 0.04,
         iris,
       ],
       aim: [you[0] / away, you[1] / away, you[2] / away, away],

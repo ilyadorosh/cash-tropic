@@ -47,7 +47,15 @@ import {
   RAIL,
   RED,
 } from "../app/engine/matter";
-import { decks, onward, put, ride } from "../app/engine/rails";
+import {
+  carry,
+  decks,
+  onward,
+  put,
+  ride,
+  type Stand,
+  under,
+} from "../app/engine/rails";
 
 const DT = 1 / 60;
 const land = LANDS.room;
@@ -277,17 +285,28 @@ test("the train goes out through the wall, stops there, and comes back", () => {
     assert.ok(i < 900, "it goes round and round");
   }
   const train = put(e, "local", [LINE.x, F - 1, LINE.end + 33], [0, 1]);
+  // Somebody sits in front, and stays in that place all the way.
+  const you = { x: 0, y: 0, z: 0 };
+  let on: Stand = { i: 0, x: 0.3, z: 2, yaw: decks(train)[0].yaw };
+  assert.equal(carry(decks(train), on, you), 0);
   let out = 0;
   let back = 0;
   for (let i = 0; i < 60 * 90 && !back; i++) {
     ride(train, e, [], DT);
     const all = decks(train);
+    const { x, z } = you;
+    const by = carry(all, on, you);
+    assert.ok(by !== null && Math.abs(by) < 0.2, `turned by ${by}`);
+    assert.ok(Math.hypot(you.x - x, you.z - z) < 0.6, "thrown off");
+    const seat = under(all, you)!;
+    on = { ...seat, i: all.indexOf(seat.deck), yaw: seat.deck.yaw };
     if (!train.speed && all.every((d) => d.x > ROOM.x1 + 4)) out ||= i;
     if (out && all.every((d) => d.x < LINE.x + 2)) back = i;
     // Nobody who sits on it falls off the edge of the world.
     assert.ok(all.every((d) => d.x < NX - 4));
   }
   assert.ok(out && back, `out after ${out / 60} s, back after ${back / 60} s`);
+  assert.equal(on.i, 2, "the way back starts with the last wagon");
 });
 
 test("you can ride through the sleeve, and the plan shows what you do", () => {

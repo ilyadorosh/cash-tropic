@@ -1,4 +1,4 @@
-import type { Kind, Machine } from "../engine/machines";
+import type { Kind } from "../engine/machines";
 import {
   AIR,
   at,
@@ -1377,7 +1377,7 @@ export const ROOM_LEVELS: Level[] = [
     place: "Slipper",
     title: "Ride through the sleeve",
     de: "Fahr mit dem Zug durch den Ärmel!",
-    how: "It waits in the slipper. Step onto the roof of the toy train from the side.",
+    how: "It waits in the slipper. Stand beside it and press Get on the toy train.",
     at: [LINE.x + 4, 92],
     start: "slipper",
     when: "sleeve",
@@ -1416,7 +1416,7 @@ export const ROOM_LEVELS: Level[] = [
     place: "Carpet",
     title: "Find the green bead",
     de: "Finde die grüne Perle!",
-    how: "Somebody lost it in the carpet. It is no larger than you.",
+    how: "Somebody lost it in the carpet, and it is no larger than you. The light only marks the middle.",
     at: [290, 300],
     start: "meadow",
     when: "bead",
@@ -1428,4 +1428,3 @@ export const ROOM_LEVELS: Level[] = [
 /** Is it in the bag? */
 export const bagged = ({ x, z }: { x: number; z: number }) =>
   x > BAG.x + 5 && x < BAG.x + BAG.w && Math.abs(z - BAG.z) < BAG.d / 2;
-export type Rider = Pick<Machine, "x" | "y" | "z"> & Partial<Machine>;
