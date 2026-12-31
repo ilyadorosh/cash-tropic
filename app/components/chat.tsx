@@ -11,7 +11,8 @@ import React, {
 
 import BrainIcon from "../icons/brain.svg";
 import ExportIcon from "../icons/share.svg";
-import ReturnIcon from "../icons/return.svg";
+import LeftIcon from "../icons/left.svg";
+import AddIcon from "../icons/add.svg";
 import CopyIcon from "../icons/copy.svg";
 import LoadingIcon from "../icons/three-dots.svg";
 import MaxIcon from "../icons/max.svg";
@@ -1327,7 +1328,7 @@ function ChatInner() {
           <div className="window-actions">
             <div className={"window-action-button"}>
               <IconButton
-                icon={<ReturnIcon />}
+                icon={<LeftIcon />}
                 bordered
                 title={Locale.Chat.Actions.ChatList}
                 onClick={() => navigate(Path.Home)}
@@ -1351,16 +1352,29 @@ function ChatInner() {
         </button>
         <div className="window-actions">
           <Looks onWear={() => config.update((c) => (c.theme = Theme.Auto))} />
-          <div className="window-action-button">
-            <IconButton
-              icon={<ExportIcon />}
-              bordered
-              title={Locale.Chat.Actions.Export}
-              onClick={() => {
-                setShowExport(true);
-              }}
-            />
-          </div>
+          {/* An empty chat is a new one already, and has nothing to share. */}
+          {session.messages.length > 0 && (
+            <div className="window-action-button">
+              <IconButton
+                icon={<ExportIcon />}
+                bordered
+                title={Locale.Chat.Actions.Export}
+                onClick={() => {
+                  setShowExport(true);
+                }}
+              />
+            </div>
+          )}
+          {isMobileScreen && session.messages.length > 0 && (
+            <div className="window-action-button">
+              <IconButton
+                icon={<AddIcon />}
+                bordered
+                title="New chat"
+                onClick={() => chatStore.freshSession()}
+              />
+            </div>
+          )}
           {showMaxIcon && (
             <div className="window-action-button">
               <IconButton
@@ -1377,7 +1391,7 @@ function ChatInner() {
         </div>
 
         <PromptToast
-          showToast={!hitBottom}
+          showToast={!hitBottom && session.mask.context.length > 0}
           showModal={showPromptModal}
           setShowModal={setShowPromptModal}
         />
@@ -1566,7 +1580,7 @@ function ChatInner() {
                   <div className={styles["chat-message-action-date"]}>
                     {isContext
                       ? Locale.Chat.IsContext
-                      : message.date.toLocaleString()}
+                      : message.date.replace(/(\d:\d\d):\d\d/, "$1")}
                   </div>
                 </div>
               </div>

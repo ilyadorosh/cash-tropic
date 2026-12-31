@@ -24,9 +24,12 @@ export const BUILTIN_MASK_STORE = {
 
 export const BUILTIN_MASKS: BuiltinMask[] = [];
 
+/** They come a moment after the page. This is when they are there. */
+export let MASKS_READY: Promise<unknown> = Promise.resolve();
+
 if (typeof window != "undefined") {
   // run in browser skip in next server
-  fetch("/masks.json")
+  MASKS_READY = fetch("/masks.json")
     .then((res) => res.json())
     .catch((error) => {
       console.error("[Fetch] failed to fetch masks", error);

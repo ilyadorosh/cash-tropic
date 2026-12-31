@@ -12,9 +12,9 @@ import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useChatStore } from "../store";
 import { ModelType } from "../store/config";
-import { Mask, useMaskStore } from "../store/mask";
+import type { Mask } from "../store/mask";
 import { ServiceProvider, Path } from "../constant";
-import { useAllModels } from "../utils/hooks";
+import { useAllMasks, useAllModels } from "../utils/hooks";
 import { showToast } from "./ui-lib";
 import { hueOf } from "./plaza-utils";
 import { KNOWN } from "./chat-start";
@@ -100,7 +100,6 @@ function Person(props: {
 
 export default function SidebarPlaza() {
   const chatStore = useChatStore();
-  const maskStore = useMaskStore();
   const navigate = useNavigate();
   const allModels = useAllModels();
 
@@ -117,10 +116,7 @@ export default function SidebarPlaza() {
     return ordered.slice(0, MAX_MODELS);
   }, [allModels]);
 
-  const masks = useMemo(
-    () => maskStore.getAll().slice(0, MAX_MASKS),
-    [maskStore],
-  );
+  const masks = useAllMasks().slice(0, MAX_MASKS);
 
   const pickModel = (name: string, provider?: string) => {
     chatStore.updateCurrentSession((s) => {

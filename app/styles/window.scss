@@ -74,3 +74,31 @@
 .window-action-button:not(:first-child) {
   margin-left: 10px;
 }
+
+@media only screen and (max-width: 600px) {
+  .window-header {
+    padding: 10px 12px;
+  }
+  .window-header-title .window-header-main-title {
+    max-width: 100%;
+    font-size: 17px;
+  }
+  .window-header-title .window-header-sub-title {
+    font-size: 13px;
+  }
+  .window-action-button:not(:first-child) {
+    margin-left: 6px;
+  }
+  // The word needs the room that the name of the chat needs.
+  .window-actions .ui-looks > button {
+    width: 42px;
+    padding: 0;
+    font-size: 0;
+
+    &::before {
+      content: "🎨";
+      content: "🎨" / "";
+      font-size: 19px;
+    }
+  }
+}

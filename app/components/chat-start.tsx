@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Path, ServiceProvider } from "../constant";
 import { type ModelType, useAppConfig, useChatStore } from "../store";
-import { type Mask, useMaskStore } from "../store/mask";
+import type { Mask } from "../store/mask";
+import { useAllMasks } from "../utils/hooks";
 import { MaskAvatar } from "./mask";
 import { TEMPLATES } from "./chat-templates";
 import styles from "./chat-start.module.scss";
@@ -26,7 +27,7 @@ export function ChatStart(props: {
 }) {
   const chat = useChatStore();
   const navigate = useNavigate();
-  const masks = useMaskStore().getAll();
+  const masks = useAllMasks();
   const { mask } = chat.currentSession();
   const { model, providerName } = mask.modelConfig;
 

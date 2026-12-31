@@ -24,6 +24,7 @@ import {
   Routes,
   Route,
   useLocation,
+  useNavigate,
 } from "react-router-dom";
 import { SideBar } from "./sidebar";
 // app/layout.tsx (or your main layout component)
@@ -212,6 +213,14 @@ function Screen() {
 
   useEffect(() => {
     loadAsyncGoogleFont();
+  }, []);
+
+  // A phone shows one thing at a time. You came to talk, so that is what you
+  // see first, and your other chats are one step back.
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (isHome && isMobileScreen) navigate(Path.Chat);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (isArtifact) {
