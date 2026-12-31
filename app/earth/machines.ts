@@ -1,9 +1,11 @@
 import { RING } from "./land";
 import {
   AIR,
+  ASPHALT,
   CONCRETE,
   DIRT,
   type Earth,
+  EDGE,
   inside,
   isBuilt,
   LEAF,
@@ -39,6 +41,8 @@ export interface Hands {
   jump?: boolean;
   /** Jumps by itself where one step isn't enough. */
   hop?: boolean;
+  /** Something that moves is under your feet, this high. */
+  deck?: number;
 }
 export interface Machine {
   kind: Kind;
@@ -61,9 +65,11 @@ export interface Machine {
 }
 
 /** Cells per second, at full speed. */
-const PACE: Record<Kind, number> = {
+const PACE: Record<Kind | "fast", number> = {
   foot: 8.5,
   car: 40,
+  /** The car again, on asphalt. */
+  fast: 62,
   drone: 34,
   wheel: 26,
   dozer: 34,
@@ -327,9 +333,11 @@ function drive(m: Machine, e: Earth, hands: Hands, dt: number) {
   const from = [m.x, m.z];
   const fast = Math.abs(m.speed);
   // Nobody takes a sharp corner at full speed.
+  const under = e.get(Math.floor(m.x), Math.round(m.y) - 1, Math.floor(m.z));
+  const pace = under >= ASPHALT && under <= EDGE ? PACE.fast : PACE.car;
   const want = Math.min(
-    gas * PACE.car * (gas < 0 ? 0.4 : 1 - Math.abs(steer) * 0.35),
-    PACE.car / (1 + bend * 4),
+    gas * pace * (gas < 0 ? 0.4 : 1 - Math.abs(steer) * 0.35),
+    pace / (1 + bend * 4),
   );
   // Brakes are quicker than the engine, and rolling out takes the longest.
   const braking =
@@ -438,7 +446,8 @@ function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
     m.y = Math.floor(m.y) + 1;
 
   const r = FOOT.foot;
-  const stands = !room(e, m.x, m.y - 0.08, m.z, r, 0.1);
+  const { deck = -9 } = hands;
+  const stands = !room(e, m.x, m.y - 0.08, m.z, r, 0.1) || m.y <= deck + 0.03;
   let hop = !!hands.jump;
   for (const [dx, dz] of [
     [Math.sin(m.turn) * m.speed * dt, 0],
@@ -466,7 +475,10 @@ function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
   else m.fall -= 38 * dt;
   let way = clamp(m.fall * dt, -0.9, 0.9);
   if (way < 0) {
-    if (!room(e, m.x, m.y + way, m.z, r, 0.1)) {
+    if (m.y >= deck - 0.5 && m.y + way <= deck) {
+      m.y = deck;
+      m.fall = way = 0;
+    } else if (!room(e, m.x, m.y + way, m.z, r, 0.1)) {
       m.y = Math.max(Math.floor(m.y + way) + 1, m.y + way);
       m.fall = way = 0;
     }
@@ -714,7 +726,7 @@ export function boxes(m: Machine, coat: Colour = RED): Box[] {
     // All of it leans with the road.
     for (const b of out.slice(body)) {
       b[1] += ((b[0] - m.x) * s + (b[2] - m.z) * c) * Math.tan(m.pitch);
-      b[7] -= m.pitch;
+      b[7] += m.pitch;
     }
   } else if (m.kind === "drone") {
     add(0, 0.2, 0, 0.2, 0.09, 0.3, LIGHT, m.pitch);

@@ -1,7 +1,7 @@
 import { Redis } from "@upstash/redis";
 import { NextRequest, NextResponse } from "next/server";
 import { GROQ_DEFAULT_MODEL } from "@/app/constant";
-import { SIGNS, STOPS } from "@/app/earth/signs";
+import { LANDS } from "@/app/earth/lands";
 
 /**
  * What somebody in the old town answers. The prompt lives here and not in the
@@ -55,8 +55,20 @@ function way(dx: number, dz: number) {
     : `${far} m ${dx < 0 ? side.replace("east", "west") : side}`;
 }
 
-function prompt(name: string, x: number, z: number, goal: string) {
-  const near = [...SIGNS]
+const ABOUT = {
+  town: "shows Nuremberg, Fürth and what is around them. You meet the player in the street. You are warm, curious and a little funny, and you like your city",
+  works:
+    "shows industrial Bavaria: a harbour, an ironworks, an engine works, a car works, pencils and toys, joined by a railway and an Autobahn. None of the factories is a real company. You work here and meet the player on your break. You are warm, curious and a little funny, and you like your work",
+};
+function prompt(
+  name: string,
+  x: number,
+  z: number,
+  goal: string,
+  where: keyof typeof LANDS,
+) {
+  const land = LANDS[where];
+  const near = [...land.signs]
     .map((s) => ({ s, far: Math.hypot(s.x - x, s.z - z) }))
     .sort((a, b) => a.far - b.far)
     .slice(0, 3)
@@ -64,13 +76,13 @@ function prompt(name: string, x: number, z: number, goal: string) {
       ({ s }) =>
         `- ${s.title} (${way(s.x - x, s.z - z)}): ${s.en} ${s.more ?? ""}`,
     );
-  const stops = STOPS.map((s) => `${s.name}: ${way(s.x - x, s.z - z)}`);
-  return `You are ${name}. You live in "Earthworks", a game made of small blocks that shows Nuremberg, Fürth and what is around them. You meet the player in the street. You are warm, curious and a little funny, and you like your city.
+  const stops = land.stops.map((s) => `${s.name}: ${way(s.x - x, s.z - z)}`);
+  return `You are ${name}. You live in "Earthworks", a game made of small blocks that ${ABOUT[where]}.
 
 What you know about the places around you:
 ${near.join("\n")}
 Ways from here: ${stops.join("; ")}.
-What people do here: walk, drive, dig up any block and build with it, ask the neighbours before they build (the button "Ask" in the menu), take the U-Bahn from the map, read signs.
+What people do here: walk, drive, dig up any block and build with it, ask the neighbours before they build (the button "Ask" in the menu), travel with the map, take the S-Bahn to Nuremberg by day or night and to the industrial part of Bavaria, read signs.
 ${goal ? `The player is on the way to do this: "${goal}". Help, if they ask what to do.` : ""}
 
 How you answer:
@@ -117,6 +129,7 @@ export async function POST(req: NextRequest) {
               Number(body.x) || 0,
               Number(body.z) || 0,
               text(body.goal, 80),
+              body.land === "works" ? "works" : "town",
             ),
           },
           ...before.map((b: any) => ({

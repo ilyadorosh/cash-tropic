@@ -44,8 +44,27 @@ export const WINDOW = 5;
 export const COPPER = 25;
 export const LAMP = 26;
 export const BLUE = 27;
+/** Roads and rails. The lines and tracks join up with their neighbours. */
+export const ASPHALT = 28;
+export const LANE = 29;
+export const EDGE = 30;
+export const RAIL = 31;
+/** Fields: ripe, and freshly ploughed. */
+export const WHEAT = 32;
+export const PLOUGH = 33;
+/** What factories are made of. */
+export const BRICK = 34;
+export const PANES = 35;
+export const SHEET = 36;
+/** Iron, straight from the furnace. It glows. */
+export const HOT = 37;
 /** The highest number that means something. */
-export const LAST = BLUE;
+export const LAST = HOT;
+/** What you drive on fast. */
+export const isPaved = (m: number) => m === ROAD || (m >= ASPHALT && m <= RAIL);
+/** Lies on the ground, and is loose as soon as the ground is gone. */
+const isLaid = (m: number) =>
+  m === SOIL || m === GRASS || m === ROAD || (m >= ASPHALT && m <= PLOUGH);
 
 /** The most the machines can carry between them. */
 export const HOLD = 45_000;
@@ -54,7 +73,7 @@ export const at = (x: number, y: number, z: number) => x + NX * (y + NY * z);
 export const inside = (x: number, y: number, z: number) =>
   x >= 0 && y >= 0 && z >= 0 && x < NX && y < NY && z < NZ;
 export const isBuilt = (m: number) =>
-  (m >= CONCRETE && m <= ROOF) || m >= STONE;
+  (m >= CONCRETE && m <= ROOF) || (m >= STONE && m <= BLUE) || m >= BRICK;
 const open = (m: number) => m === AIR || m === WATER;
 
 const SIDES = [
@@ -301,11 +320,11 @@ export class Earth {
       m === AIR ||
       m === ROCK ||
       y === 0 ||
-      (m > WATER && m !== ROAD && m !== RUBBLE)
+      (m > WATER && m !== RUBBLE && !isLaid(m))
     )
       return;
     const below = cells[i - NX];
-    if (m === SOIL || m === GRASS || m === ROAD) {
+    if (isLaid(m)) {
       // Packed ground holds until you take away what it stands on.
       if (open(below)) this.put(x, y, z, DIRT);
       return;

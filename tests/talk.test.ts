@@ -83,3 +83,16 @@ test("too long, too much and broken things stay small", async () => {
   model("", 429);
   assert.equal((await ask({ said: "Hallo" })).status, 502);
 });
+
+test("somebody in the works knows the works, and not the market", async () => {
+  const asked = model('{"de":"Ich mache Autos.","en":"I make cars."}');
+  const body = { name: "Lena", said: "Hallo", x: 296, z: 170 };
+  await ask({ ...body, land: "works" });
+  await ask(body);
+  const [works, town] = asked.map((a) => JSON.stringify(a.messages[0]));
+  assert.match(works, /ironworks/);
+  assert.match(works, /The last furnace/);
+  assert.match(works, /Car works/);
+  assert.doesNotMatch(works, /Hauptmarkt/);
+  assert.doesNotMatch(town, /The last furnace/);
+});

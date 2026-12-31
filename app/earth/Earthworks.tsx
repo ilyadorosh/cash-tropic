@@ -11,10 +11,21 @@ import { bell } from "./bell";
 import { buzz, createFingers } from "./fingers";
 import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
-import { type Level, LEVELS } from "./levels";
+import { Journey } from "./Journey";
+import { LANDS, type Trip, TRIPS } from "./lands";
+import type { Level } from "./levels";
 import type { Kind } from "./machines";
 import { type Piece, STONE } from "./matter";
-import { Atlas, Card, Menu, type Page, Sheet, Talking, Write } from "./Sheets";
+import {
+  Atlas,
+  Board,
+  Card,
+  Menu,
+  type Page,
+  Sheet,
+  Talking,
+  Write,
+} from "./Sheets";
 import {
   CALLS,
   type Chat,
@@ -103,7 +114,17 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   const [reading, setReading] = useState<Reading | null>(null);
   const [chat, setChat] = useState<Chat | null>(null);
   const [plan, setPlan] = useState<Talk | null>(null);
-  const [goal, setGoal] = useState<Goal>({ level: null, done: [] });
+  const [goal, setGoal] = useState<Goal>({
+    level: null,
+    done: [],
+    step: 0,
+    trip: "town",
+    night: false,
+  });
+  /** You sit in the train. there: the doors open. */
+  const [journey, setJourney] = useState<{ to: Trip; there: boolean } | null>(
+    null,
+  );
   const [won, setWon] = useState<Level | null>(null);
   const [said, setSaid] = useState("");
   const [touch, setTouch] = useState(false);
@@ -180,6 +201,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           document.exitPointerLock?.();
         },
         place: setHere,
+        leave: () => show("trip"),
         kind: (k) => {
           setKind(k);
           if (k !== "foot") document.exitPointerLock?.();
@@ -195,17 +217,33 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     }
     site.current = s;
     if (process.env.NODE_ENV !== "production") (window as any).__site = s;
-    void s.open().then((k) => {
+    // A link can lead straight to a place, and to what there is to do.
+    const at = new URLSearchParams(location.search).get("at");
+    const trip = TRIPS.find(
+      (t) =>
+        t.id === at ||
+        t.levels.some((l) => l.id === at) ||
+        LANDS[t.land].stops.some((q) => q.id === at),
+    );
+    void s.open(trip?.id).then((k) => {
       if (!k) return;
       setKind(k);
       setReady(true);
-      // A link can lead straight to a place, and to what there is to do.
-      const at = new URLSearchParams(location.search).get("at");
-      if (at && s.travel(at)) {
-        setKind("foot");
-        if (LEVELS.some((l) => l.id === at)) s.start(at, false);
-        history.replaceState(null, "", "/game?mode=earth");
+      try {
+        // Whoever has been here before can't know that there is more now.
+        if (!localStorage.getItem("earth-new") && localStorage["earth-can"])
+          setSaid(
+            "New: the S-Bahn. It goes to the factories, and into the night.",
+          );
+        localStorage.setItem("earth-new", "s-bahn");
+      } catch {
+        // Then they find it on their own.
       }
+      if (!at || !trip) return;
+      if (trip.levels.some((l) => l.id === at)) s.start(at);
+      else s.travel(at);
+      setKind(s.mode() ?? "foot");
+      history.replaceState(null, "", "/game?mode=earth");
     });
     const letGo = createFingers(
       canvas.current!,
@@ -327,6 +365,28 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     return () => clearTimeout(t);
   }, [won]);
 
+  /** By S-Bahn. The ride is as long as it takes, and never too short to see. */
+  async function leave(id: Trip["id"]) {
+    const to = TRIPS.find((t) => t.id === id)!;
+    if (facts.role !== "alone") {
+      shut();
+      return setSaid("You are together here. Go home first, then travel.");
+    }
+    if (journey || id === goal.trip) return shut();
+    shut();
+    setHere("");
+    setWon(null);
+    setJourney({ to, there: false });
+    bell(523, 0.04);
+    bell(392, 0.04, 0.22);
+    const least = new Promise((done) => setTimeout(done, 3200));
+    await new Promise((done) => setTimeout(done, 480));
+    await site.current?.go(id);
+    await least;
+    setJourney({ to, there: true });
+    setHere(to.name);
+    setTimeout(() => setJourney(null), 620);
+  }
   function choose(next: Kind) {
     site.current?.use(next);
     setKind(next);
@@ -450,8 +510,14 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
               : "Dive to the lights, and follow them",
           }
         : goal.level
-          ? { icon: goal.level.icon, text: goal.level.title }
-          : { icon: "☰", text: "Everything done. The land is yours." };
+          ? {
+              icon: goal.level.icon,
+              text:
+                goal.step && goal.level.points
+                  ? `${goal.level.title} · ${goal.step}/${goal.level.points.length}`
+                  : goal.level.title,
+            }
+          : { icon: "🚆", text: "Everything done here. Where to next?" };
   useEffect(() => {
     setQuiet(false);
     const t = setTimeout(() => setQuiet(true), 5000);
@@ -481,7 +547,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           setWon(null);
           shut();
           site.current?.start(id);
-          setKind("foot");
+          setKind(site.current?.mode() ?? "foot");
+        }}
+        dusk={(on) => {
+          site.current?.dusk(on);
+          shut();
         }}
         open={show}
         ask={ask}
@@ -530,18 +600,23 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         }
       />
     </Sheet>
+  ) : page === "trip" ? (
+    <Sheet title="Where to?" close={shut} key="trip">
+      <Board goal={goal} go={(id) => void leave(id)} />
+    </Sheet>
   ) : page === "map" ? (
     <Sheet title="Where to?" close={shut} size="tall" key="map">
       <Atlas
         site={site.current!}
+        trip={goal.trip}
         go={(id) => {
           // Whoever goes somewhere wants to do what there is to do there.
-          const l = LEVELS.find(
-            (q) => q.start === id && !goal.done.includes(q.id),
+          const l = TRIPS.find((t) => t.id === goal.trip)!.levels.find(
+            (q) => q.start === id && !goal.done.includes(q.id) && !q.side,
           );
           if (l && goal.level?.start !== id) site.current?.start(l.id);
           else site.current?.travel(id);
-          setKind("foot");
+          setKind(site.current?.mode() ?? "foot");
           shut();
         }}
         say={setSaid}
@@ -645,7 +720,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           onPointerUp={lift}
           onPointerCancel={lift}
           onWheel={(e) => site.current?.zoom(Math.exp(e.deltaY * 0.001))}
-          aria-label="A valley with an old town, a museum and a campus you can walk, dig and build in"
+          aria-label="Old towns, a campus and factories you can walk, drive, dig and build in"
         />
         <canvas ref={over} className={styles.over} />
         <div ref={ring} className={styles.stick} aria-hidden="true">
@@ -653,7 +728,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         </div>
       </div>
       {!ready && <p className={styles.wait}>{broken || "Shaping the land…"}</p>}
-      {ready && !sheet && (
+      {ready && !sheet && !journey && (
         <>
           <div className={styles.top} data-quiet={quiet || undefined}>
             <button
@@ -672,7 +747,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
               aria-label={`${now.text}. Open the menu`}
               onClick={() => {
                 learn("menu");
-                show("menu");
+                show(goal.level || plan || won ? "menu" : "trip");
               }}
             >
               <span aria-hidden="true">{now.icon}</span>
@@ -800,6 +875,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         </>
       )}
       {sheet}
+      {journey && <Journey {...journey} />}
       {ready && invited && (
         <div className={styles.invited}>
           <div className="ui-win">

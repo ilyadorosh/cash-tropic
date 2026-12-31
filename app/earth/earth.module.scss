@@ -633,7 +633,7 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 
 .tools {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
   margin-top: 16px;
 
@@ -654,6 +654,76 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
     span {
       font-size: 1.6em;
       line-height: 1;
+    }
+  }
+}
+
+// Where the S-Bahn goes. Every place has its own light.
+.board {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  button {
+    position: relative;
+    display: grid;
+    grid-template-columns: 44px 1fr auto;
+    align-items: center;
+    width: 100%;
+    min-height: 84px;
+    padding: 12px 16px 12px 14px;
+    border: 0;
+    border-radius: 20px;
+    background: linear-gradient(105deg, #6e4a4c, #b4694a 68%, #cc8656);
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.16s $ease;
+
+    &:active {
+      transform: scale(0.98);
+    }
+
+    &[data-trip="night"] {
+      background: linear-gradient(105deg, #0d1226, #22305a 70%, #6b5a5c);
+    }
+
+    &[data-trip="works"] {
+      background: linear-gradient(105deg, #2b363c, #4f5e5e 62%, #a4633c);
+    }
+
+    &[aria-current] {
+      min-height: 60px;
+      opacity: 0.62;
+    }
+
+    span {
+      grid-row: span 2;
+      font-size: 1.8em;
+    }
+
+    b {
+      align-self: end;
+      font-size: 1.12em;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    small {
+      grid-column: 2;
+      align-self: start;
+      opacity: 0.85;
+    }
+
+    em {
+      grid-row: 1 / span 2;
+      grid-column: 3;
+      font-style: normal;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.85;
     }
   }
 }

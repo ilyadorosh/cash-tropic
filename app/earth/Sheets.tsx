@@ -1,9 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { LEVELS } from "./levels";
+import { LANDS, type Trip, TRIPS } from "./lands";
 import { type Kind } from "./machines";
 import { NX, NZ, type Piece } from "./matter";
 import { WISHES } from "./plan";
-import { STOPS } from "./signs";
 import {
   type Chat,
   cubic,
@@ -53,7 +52,37 @@ export function Sheet({
   );
 }
 
-export type Page = "menu" | "map" | "sign" | "friends";
+export type Page = "menu" | "map" | "sign" | "friends" | "trip";
+
+/** The board on the platform: where the S-Bahn goes, and what is left there. */
+export function Board({ goal, go }: { goal: Goal; go(id: Trip["id"]): void }) {
+  return (
+    <ul className={styles.board}>
+      {TRIPS.map((t) => {
+        const main = t.levels.filter((l) => !l.side);
+        const done = main.filter((l) => goal.done.includes(l.id)).length;
+        const here = goal.trip === t.id;
+        return (
+          <li key={t.id}>
+            <button
+              type="button"
+              data-trip={t.id}
+              aria-current={here || undefined}
+              onClick={() => go(t.id)}
+            >
+              <span aria-hidden="true">{t.icon}</span>
+              <b>{t.name}</b>
+              <small>{here ? "You are here" : t.line}</small>
+              <em aria-label={`${done} of ${main.length} done`}>
+                {done === main.length ? "✓" : `${done}/${main.length}`}
+              </em>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export function Menu({
   goal,
@@ -74,6 +103,7 @@ export function Menu({
   games,
   seen,
   see,
+  dusk,
   fresh,
 }: {
   goal: Goal;
@@ -95,11 +125,20 @@ export function Menu({
   /** How clear the display is: 0, 1 or 2. */
   seen: number;
   see(k: number): void;
+  /** Night, or day. */
+  dusk(on: boolean): void;
   fresh?: () => void;
 }) {
   const now = goal.level;
+  const trip = TRIPS.find((t) => t.id === goal.trip)!;
   const tools: Array<[string, string, () => void]> = [
+    ["🚆", "S-Bahn", () => open("trip")],
     ["🗺️", "Map", () => open("map")],
+    [
+      goal.night ? "☀️" : "🌙",
+      goal.night ? "Day" : "Night",
+      () => dusk(!goal.night),
+    ],
     ["📣", "Ask", ask],
     ["✍️", "Sign", () => open("sign")],
     ["👥", "Together", () => open("friends")],
@@ -110,7 +149,7 @@ export function Menu({
       {plan ? (
         <Agree plan={plan} drop={drop} />
       ) : (
-        now && (
+        (now && (
           <div className={styles.now}>
             <p className={styles.german} lang="de">
               {now.de}
@@ -122,6 +161,17 @@ export function Menu({
               onClick={() => start(now.id)}
             >
               Take me there
+            </button>
+          </div>
+        )) || (
+          <div className={styles.now}>
+            <p>You have done everything here. The S-Bahn goes on.</p>
+            <button
+              type="button"
+              className="ui-btn ui-go"
+              onClick={() => open("trip")}
+            >
+              Where to next?
             </button>
           </div>
         )
@@ -190,13 +240,14 @@ export function Menu({
         </>
       )}
       <h3>
-        Levels{" "}
+        {trip.name}{" "}
         <small>
-          {goal.done.length} of {LEVELS.length}
+          {trip.levels.filter((l) => goal.done.includes(l.id)).length} of{" "}
+          {trip.levels.length}
         </small>
       </h3>
       <ul className={styles.levels}>
-        {LEVELS.map((l) => (
+        {trip.levels.map((l) => (
           <li key={l.id}>
             <button
               type="button"
@@ -352,8 +403,11 @@ export function Card({ sign, erase }: { sign: Reading; erase(): void }) {
 const FIRST: Array<[string, string]> = [
   ["Was ist hier?", "What is this place?"],
   ["Was kann ich tun?", "What can I do?"],
-  ["Wie komme ich nach Fürth?", "How do I get to Fürth?"],
 ];
+const THEN: Record<string, [string, string]> = {
+  town: ["Wie komme ich nach Fürth?", "How do I get to Fürth?"],
+  works: ["Was arbeitest du?", "What is your work?"],
+};
 interface Said {
   you?: boolean;
   de: string;
@@ -427,7 +481,7 @@ export function Talking({ chat, site }: { chat: Chat; site: Site }) {
       </div>
       {all.length === 1 && (
         <div className={styles.row}>
-          {FIRST.map(([de, en]) => (
+          {[...FIRST, THEN[site.where().land]].map(([de, en]) => (
             <button
               key={de}
               type="button"
@@ -476,14 +530,17 @@ export function Talking({ chat, site }: { chat: Chat; site: Site }) {
 
 export function Atlas({
   site,
+  trip,
   go,
   say,
 }: {
   site: Site;
+  trip: Trip["id"];
   go(id: string): void;
   say(text: string): void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const { stops } = LANDS[TRIPS.find((t) => t.id === trip)!.land];
   const [who, setWho] = useState<ReturnType<Site["map"]>>([]);
   useEffect(() => setWho(site.map(canvas.current!)), [site]);
   const at = (x: number, z: number) => ({
@@ -494,7 +551,7 @@ export function Atlas({
     const me = who.find((w) => w.you)!;
     const far = (s: { x: number; z: number }) =>
       Math.hypot(s.x - me.x, s.z - me.z);
-    const stop = [...STOPS].sort((a, b) => far(a) - far(b))[0];
+    const stop = [...stops].sort((a, b) => far(a) - far(b))[0];
     const url = `${location.origin}/game?mode=earth&at=${stop.id}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -507,7 +564,7 @@ export function Atlas({
     <>
       <div className={styles.paper}>
         <canvas ref={canvas} />
-        {STOPS.map((s) => (
+        {stops.map((s) => (
           <button
             key={s.id}
             type="button"
@@ -531,7 +588,7 @@ export function Atlas({
         ))}
       </div>
       <div className={styles.row} role="group" aria-label="U-Bahn stops">
-        {STOPS.map((s) => (
+        {stops.map((s) => (
           <button
             key={s.id}
             type="button"
@@ -543,7 +600,7 @@ export function Atlas({
         ))}
       </div>
       <p className={styles.small}>
-        The U-Bahn takes you there at once.{" "}
+        You are there at once.{" "}
         <button type="button" className="ui-link" onClick={() => void here()}>
           Copy a link to this place
         </button>

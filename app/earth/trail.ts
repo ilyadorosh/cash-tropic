@@ -1,4 +1,4 @@
-import { type Earth, NX, NZ, ROAD, WATER } from "./matter";
+import { type Earth, isPaved, NX, NZ, WATER } from "./matter";
 
 const WAYS = [
   [0, 1],
@@ -34,7 +34,7 @@ export function createRoute(e: Earth) {
     // Dry feet, two steps at most, and room for the head.
     if (step > 2 || e.solid(x, t + 1, z) || e.get(x, t, z) === WATER)
       return null;
-    let price = e.get(x, t - 1, z) === ROAD ? 2 : 6;
+    let price = isPaved(e.get(x, t - 1, z)) ? 2 : 6;
     if (step > 1) price += 6;
     // A car needs three cells, and likes five.
     for (const [a, b] of WAYS)

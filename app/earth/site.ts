@@ -1,5 +1,6 @@
-import { BED, RIDES, type Ride } from "./campus";
+import { BED } from "./campus";
 import { bell } from "./bell";
+import { CARS } from "./works";
 import { createHill } from "./hill";
 import {
   forget,
@@ -12,10 +13,13 @@ import {
   type Place,
   stay,
 } from "./keep";
-import { RING, ringAt, shape } from "./land";
-import { type Level, LEVELS } from "./levels";
+import { RING, ringAt } from "./land";
+import { LANDS, type Trip, TRIPS, type Way } from "./lands";
+import type { Level } from "./levels";
+import { createLife, type Life } from "./life";
 import { createRoute } from "./trail";
-import { CLIMBS, NOON, WISH } from "./sights";
+import { under } from "./rails";
+import { NOON, WISH } from "./sights";
 import { createLight, CROWD, LENS, type Light, type View } from "./light";
 import {
   BORE,
@@ -45,6 +49,8 @@ import {
   NZ,
   type Piece,
   PIECES,
+  BRICK,
+  RAIL,
   ROAD,
   ROOF,
   STONE,
@@ -67,7 +73,7 @@ import {
   YES,
 } from "./plan";
 import { createChart } from "./map";
-import { type Sign, SIGNS, STOPS } from "./signs";
+import type { Sign } from "./signs";
 import {
   FELL,
   type Line as LineOf,
@@ -99,6 +105,8 @@ export const HAND = [
   { name: "Timber", m: TIMBER },
   { name: "Glass", m: GLASS },
   { name: "Roof", m: ROOF },
+  { name: "Brick", m: BRICK },
+  { name: "Rail", m: RAIL },
   { name: "Concrete", m: CONCRETE },
   { name: "Paving", m: ROAD },
   { name: "Lamp", m: LAMP },
@@ -133,26 +141,6 @@ const COATS: Array<[number, number, number]> = [
 export const CALLS = ["👋", "❤️", "😄", "👀"];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const cubic = (n: number) => `${(n * CUBIC).toLocaleString("en")} m³`;
-/** Everything that lifts you up, or lets you slide down. */
-const WAYS: Array<Ride & { done?: string }> = [
-  ...RIDES,
-  ...CLIMBS.flatMap(({ low, high, name }) => [
-    { label: `Climb ${name}`, from: low, to: high, done: `up ${name}` },
-    { label: "Climb down", from: high, to: low },
-  ]),
-];
-const AREAS = [
-  { name: "Kaiserburg", x: 470, z: 97, r: 30 },
-  { name: "Hauptmarkt", x: 460, z: 168, r: 36 },
-  { name: "St. Lorenz", x: 446, z: 250, r: 24 },
-  { name: "Fürth", x: 506, z: 360, r: 60 },
-  { name: "Museum", x: 341, z: 214, r: 26 },
-  { name: "Garching", x: 150, z: 388, r: 44 },
-  { name: "Erlangen", x: 226, z: 396, r: 34 },
-  { name: "Technische Universität", x: 312, z: 392, r: 40 },
-  { name: "Village", x: 246, z: 238, r: 46 },
-  { name: "The Yard", x: 306, z: 192, r: 36 },
-];
 /** You look out of its own eyes: no steep view from above, no cutaway. */
 const slim = (k: Kind) => k === "foot" || k === "car" || k === "drone";
 
@@ -185,6 +173,10 @@ export interface Talk {
 export interface Goal {
   level: Level | null;
   done: string[];
+  /** How far you are, if there are several steps. */
+  step: number;
+  trip: Trip["id"];
+  night: boolean;
 }
 /** Somebody you talk to, and what they just said. */
 export interface Chat {
@@ -219,6 +211,8 @@ export function createSite(
     chat(c: Chat | null): void;
     /** You came to a place with a name. */
     place(name: string): void;
+    /** You stand on the platform, and want to know where it goes. */
+    leave(): void;
     broken(why: string): void;
   },
 ) {
@@ -253,7 +247,20 @@ export function createSite(
   let book: Page[] = [];
   let plan: Plan | null = null;
   let reading: Sign | null = null;
-  let ride: { r: (typeof WAYS)[number]; t: number } | null = null;
+  let ride: { r: Way; t: number } | null = null;
+  /** Where you are, and whatever moves there by itself. */
+  let trip: Trip = TRIPS[0];
+  let land = LANDS[trip.land];
+  let life: Life;
+  /** While another land takes its place, nothing moves and nothing is kept. */
+  let between = false;
+  let night = 0;
+  let dark = false;
+  /** On top of which wagon you stand, and where on it. */
+  let aboard: { i: number; x: number; z: number; yaw: number } | null = null;
+  /** How far you got with something that has several steps. */
+  let step = 0;
+  let lapAt = 0;
   /** One thing to do at a time, and what is done already. */
   let level: Level | null = null;
   let done = new Set<string>();
@@ -270,7 +277,12 @@ export function createSite(
   let beaconAt = 0;
   /** The way there: whose it is, how old it is, and its next steps. */
   const route = createRoute(e);
-  let routeTo: { level: Level; at: number; changes: number } | null = null;
+  let routeTo: {
+    level: Level;
+    step: number;
+    at: number;
+    changes: number;
+  } | null = null;
   let trail: Array<[number, number, number]> = [];
   let lead: number | null = null;
   /** How fast the car has been lately. The camera stays further back. */
@@ -391,24 +403,79 @@ export function createSite(
   // ── One thing to do at a time ─────────────────────────────────────────────
 
   function goal() {
-    tell.goal({ level, done: Array.from(done) });
+    tell.goal({
+      level,
+      done: Array.from(done),
+      step,
+      trip: trip.id,
+      night: dark,
+    });
+  }
+  /** Where the light stands right now. */
+  const goalAt = (l: Level) =>
+    l.points ? l.points[Math.min(step, l.points.length - 1)] : l.at;
+  /** This is what there is to do now. It may bring the night with it. */
+  function pick(l: Level | null) {
+    level = l;
+    step = 0;
+    while (l?.points && step < l.points.length && life.did(l.id, step)) step++;
+    dark = l?.night ?? trip.night;
+  }
+  /** What comes after this one, or the first that is left. */
+  const upcoming = (l?: Level) => {
+    const i = l ? trip.levels.indexOf(l) : -1;
+    return (
+      [...trip.levels.slice(i + 1), ...trip.levels].find(
+        (q) => !done.has(q.id) && !q.side,
+      ) ?? null
+    );
+  };
+  /** One of several steps is done. */
+  function onward(l: Level) {
+    step++;
+    if (l.id === "lap" && step === 1) lapAt = clock;
+    if (step < l.points!.length) {
+      if (l.id === "lap" && step > 1) bell(523 + step * 40, 0.03);
+      return goal();
+    }
+    if (l.id === "lap") lap(clock - lapAt);
+    if (level === l) win(l);
+  }
+  function lap(time: number) {
+    let best = Infinity;
+    try {
+      best = Number(localStorage.getItem("earth-lap")) || Infinity;
+      localStorage.setItem("earth-lap", String(Math.min(best, time)));
+    } catch {
+      // Then every lap is the best one.
+    }
+    const s = (t: number) => t.toFixed(1);
+    tell.say(
+      time < best
+        ? `${s(time)} seconds. Nobody was faster here!`
+        : `${s(time)} seconds. Your best is ${s(best)}.`,
+    );
   }
   function win(l: Level) {
-    if (done.has(l.id)) return;
+    if (done.has(l.id)) {
+      // Done once more, just for the joy of it.
+      if (level === l) {
+        tell.won(l);
+        pick(upcoming(l));
+        goal();
+      }
+      return;
+    }
     done.add(l.id);
     keepDone(Array.from(done)).catch(() => {});
     tell.won(l);
     // On with whatever comes after it.
-    if (level === l || !level) {
-      const i = LEVELS.indexOf(l);
-      level =
-        [...LEVELS.slice(i + 1), ...LEVELS].find((q) => !done.has(q.id)) ??
-        null;
-    }
+    if (level === l || !level) pick(upcoming(l));
     goal();
   }
   const happened = (what: string) =>
-    LEVELS.filter((l) => l.when === what).forEach(win);
+    trip.levels.filter((l) => l.when === what).forEach(win);
+  const home = () => land.id === "town";
 
   /** From your eye through this place on the screen. */
   function ray(v: View, at: { x: number; y: number } | null) {
@@ -486,18 +553,18 @@ export function createSite(
         errandAt = clock;
       });
     for (const p of people) want(p.m, 1, 2.2, () => meet(p));
-    for (const s of [...SIGNS, ...signs])
+    for (const s of [...land.signs, ...signs])
       want({ ...s, y: e.top(s.x, s.z, s.y + 2) }, 0.9, 1.9, () => read(s));
     for (const m of fleet)
       want(m, DOOR[m.kind] / 3, DOOR[m.kind] - 1, () => sit(m));
-    for (const r of WAYS)
+    for (const r of land.ways)
       want(
         { x: r.from[0], y: r.from[1], z: r.from[2] },
         1.4,
         1.6,
         () => (ride = { r, t: 0 }),
       );
-    want({ ...WISH, y: e.top(WISH.x, WISH.z) }, 1.6, 1.8, wish);
+    if (home()) want({ ...WISH, y: e.top(WISH.x, WISH.z) }, 1.6, 1.8, wish);
     if (best) {
       (best as { go(): void }).go();
       return "thing";
@@ -596,27 +663,38 @@ export function createSite(
         go: () => meet(p),
       });
     }
-    for (const s of [...SIGNS, ...signs])
+    for (const s of [...land.signs, ...signs])
       if (far(s) < 3.4)
         all.push({ far: far(s), label: `Read: ${s.title}`, go: () => read(s) });
+    all.push(...life.near(me));
+    if (level?.verb && step < level.points!.length) {
+      const [x, z] = goalAt(level);
+      const l = level;
+      if (Math.hypot(x + 0.5 - me.x, z + 0.5 - me.z) < 3.2)
+        all.push({
+          far: -1,
+          label: l.verb!,
+          go: () => life.act(l.id, step) && onward(l),
+        });
+    }
     const here = { x: WISH.x, y: me.y, z: WISH.z };
-    if (far(here) < 2.6 && Math.abs(me.y - e.top(here.x, here.z)) < 3)
+    if (home() && far(here) < 2.6 && Math.abs(me.y - e.top(here.x, here.z)) < 3)
       all.push({ far: 0, label: "Turn the golden ring", go: wish });
-    if (Math.abs(me.x - NOON.x) < 22 && Math.abs(me.z - NOON.z) < 7)
+    if (home() && Math.abs(me.x - NOON.x) < 22 && Math.abs(me.z - NOON.z) < 7)
       if (me.y < NOON.y - 3 && clock - noonAt > 14)
         all.push({
           far: level?.when === "noon" ? 0 : 3,
           label: "Strike twelve",
           go: noon,
         });
-    for (const r of WAYS) {
+    for (const r of land.ways) {
       const d = far({ x: r.from[0], y: r.from[1], z: r.from[2] });
       if (d < 3)
         all.push({ far: d, label: r.label, go: () => (ride = { r, t: 0 }) });
     }
-    const seed = { x: BED.x + BED.n / 2 + 6, y: SIGNS[0].y, z: BED.z - 3 };
+    const seed = { x: BED.x + BED.n / 2 + 6, y: 0, z: BED.z - 3 };
     seed.y = e.top(seed.x, seed.z, me.y + 2);
-    if (far(seed) < 3)
+    if (home() && far(seed) < 3)
       all.push({
         far: far(seed),
         label: "Next creature",
@@ -650,7 +728,7 @@ export function createSite(
     show();
     if (role === "guest") return;
     host?.tell(town());
-    keepTown({ signs, book, plan }).catch(() => {});
+    keepTown(land.id, { signs, book, plan }).catch(() => {});
   }
   const town = () => ({
     t: "town",
@@ -797,7 +875,14 @@ export function createSite(
   function sit(m: Machine) {
     if (m === me) return;
     errand = null;
-    if (m.kind === "car") happened("car");
+    if (m.kind === "car") {
+      happened("car");
+      const c = m.x - CARS.x;
+      const d = m.z - CARS.z;
+      if (!home() && c > 0 && c < CARS.w && d > 0 && d < CARS.d)
+        happened("new car");
+    }
+    aboard = null;
     if (m.kind === "foot") {
       out();
       held.clear();
@@ -816,7 +901,11 @@ export function createSite(
     stroll(people, e, me, clock, STEP);
     if (role !== "guest") {
       const watched = (m: Machine) => hill.near(m.x, m.z);
-      if (watched(me) || Array.from(others.values()).some((o) => watched(o.m)))
+      if (!home()) hill.rest();
+      else if (
+        watched(me) ||
+        Array.from(others.values()).some((o) => watched(o.m))
+      )
         hill.tick();
       else hill.rest();
       if (plan && count % 40 === 0) check();
@@ -825,9 +914,12 @@ export function createSite(
       const { who, line } = turns.shift()!;
       if (people[who]) say(people[who], line, clock, 2.1);
     }
+    life.tick(STEP, clock, me, me.kind === "car");
     if (ride && me === walker) slideOn();
     else if (me.kind === "foot") {
-      run(me, e, errand ? walkTo(h) : onFoot(h), STEP);
+      const deck = carried();
+      run(me, e, { ...(errand ? walkTo(h) : onFoot(h)), deck }, STEP);
+      stand();
       byHand(h);
     } else if (me.kind === "lifter") {
       run(me, e, { ...h, dig: false, dump: false }, STEP);
@@ -836,7 +928,10 @@ export function createSite(
         e.eat(me.x, y - 1, me.z, 5, 60);
       }
     } else run(me, e, h, STEP);
-    if (me.kind === "car" && Math.abs(me.speed) > 1) crush();
+    if (me.kind === "car") {
+      if (Math.abs(me.speed) > 1) crush();
+      aside(1);
+    }
     // Whatever nobody steers still falls when you dig below it.
     if (count % 3 === 0)
       for (const m of [walker, ...fleet])
@@ -852,6 +947,49 @@ export function createSite(
     clock += STEP;
     if (e.load >= HOLD && (h.dig || me.kind === "borer") && count % 60 === 0)
       tell.say("Your load is full. It has to go somewhere.");
+  }
+
+  /** The wagon you stand on takes you along. Returns how high its floor is. */
+  function carried() {
+    const all = life.decks();
+    const d = aboard && all[aboard.i];
+    if (aboard && d) {
+      const [s, c] = [Math.sin(d.yaw), Math.cos(d.yaw)];
+      me.x = d.x + c * aboard.x + s * aboard.z;
+      me.z = d.z - s * aboard.x + c * aboard.z;
+      me.y = d.y + aboard.z * Math.tan(d.pitch) + d.top;
+      const by = wrap(d.yaw - aboard.yaw);
+      me.yaw += by;
+      look.yaw += by;
+      return me.y;
+    }
+    const on = under(all, me);
+    if (!on) return undefined;
+    if (me.y > on.top - 0.35) return on.top;
+    aside(0.25);
+    return undefined;
+  }
+  function stand() {
+    const all = life.decks();
+    const on = under(all, me, 0.2);
+    if (!on || Math.abs(me.y - on.top) > 0.04 || me.fall > 0) {
+      aboard = null;
+      return;
+    }
+    const i = all.indexOf(on.deck);
+    if (!aboard && !home() && i < 12) happened("hop");
+    aboard = { i, x: on.x, z: on.z, yaw: on.deck.yaw };
+  }
+  /** A train is as solid as a wall. */
+  function aside(wide: number) {
+    const on = under(life.decks(), me, wide);
+    if (!on || me.y > on.top - 0.35) return;
+    const { deck: d } = on;
+    const [s, c] = [Math.sin(d.yaw), Math.cos(d.yaw)];
+    const x = Math.sign(on.x || 1) * (d.hx + wide + 0.02);
+    me.x = d.x + c * x + s * on.z;
+    me.z = d.z - s * x + c * on.z;
+    me.speed *= 0.9;
   }
 
   /** Hedges and low branches give way to a car. */
@@ -983,7 +1121,11 @@ export function createSite(
   /** Lets others onto your land. Returns the code for the link. */
   async function openUp() {
     if (door) return door.room;
-    host ??= createHost(e, () => closed);
+    host ??= createHost(
+      e,
+      () => closed,
+      () => land.id,
+    );
     const h = host;
     door = await invite(
       async (l) => {
@@ -1045,12 +1187,16 @@ export function createSite(
     others.clear();
     role = "alone";
   }
+  /** Where you were before you visited somebody. */
+  let back: Trip = TRIPS[0];
   /** Goes to a friend's land. Your own stays as it is, at home. */
   async function goTo(room: string, progress: (part: number) => void) {
     while (saving) await new Promise((done) => setTimeout(done, 100));
     await save();
     const l = await knock(room);
     if (gone) return l.close();
+    let there: Trip = TRIPS[0];
+    const own = trip;
     to = l;
     await new Promise<void>((done, fail) => {
       const v = createVisit(
@@ -1058,7 +1204,10 @@ export function createSite(
         pipe(l.sure),
         () => {
           role = "guest";
+          back = own;
+          arrive(there);
           begin();
+          pick(upcoming());
           gather();
           show();
           tell.kind("foot");
@@ -1080,6 +1229,7 @@ export function createSite(
           if (what.t === "land") {
             myId = Number(what.you) || 1;
             closed = !!what.closed;
+            there = TRIPS.find((t) => t.land === what.land) ?? TRIPS[0];
             v.expect(Number(what.bytes));
           } else if (what.t === "call") called(Number(what.id), what.k);
           else if (what.t === "bye") others.delete(Number(what.id));
@@ -1117,6 +1267,7 @@ export function createSite(
     myId = 0;
     role = "alone";
     if (gone) return;
+    arrive(back);
     await restore();
     tell.kind(me.kind);
     if (why) tell.say(why);
@@ -1210,12 +1361,20 @@ export function createSite(
   /** How far you can see from here to there, before something is in the way. */
   function free(from: number[], to: number[], step = 0.25) {
     const d = Math.hypot(...from.map((v, i) => to[i] - v));
-    for (let t = step; t < d; t += step) {
-      const c = from.map((v, i) => v + ((to[i] - v) * t) / d);
-      if (e.solid(c[0], c[1], c[2])) return Math.max(0.4, t - step * 1.5);
-    }
+    // A train stands in the way like a house does.
+    const trains = life
+      .decks()
+      .filter((k) => Math.hypot(k.x - from[0], k.z - from[2]) < d + 6);
+    const taken = ([x, y, z]: number[]) => {
+      if (e.solid(x, y, z)) return true;
+      const on = trains.length ? under(trains, { x, y, z }) : null;
+      return !!on && y < on.top + 0.2 && y > on.deck.y - 0.4;
+    };
+    for (let t = step; t < d; t += step)
+      if (taken(from.map((v, i) => v + ((to[i] - v) * t) / d)))
+        return Math.max(0.4, t - step * 1.5);
     // The very end counts too, or the eye slips into the ground.
-    return e.solid(to[0], to[1], to[2]) ? Math.max(0.4, d - step * 1.5) : d;
+    return taken(to) ? Math.max(0.4, d - step * 1.5) : d;
   }
 
   function eyes(dt: number): View & { under: boolean; close: boolean } {
@@ -1260,8 +1419,9 @@ export function createSite(
       (far + fast * 0.07 + (thin ? 0 : (me.y - below) * 0.9)) *
       look.zoom *
       (wide < 1 && !foot ? 1.3 : 1);
-    const under = !thin && e.top(me.x, me.z) > me.y + 13;
-    small = under;
+    const low = !thin && e.top(me.x, me.z) > me.y + 13;
+    small = low;
+    const nose = [Math.sin(me.yaw), Math.cos(me.yaw)];
     let { tilt } = look;
     const place = (t: number) => [
       seen.x - Math.sin(look.yaw) * Math.cos(t) * d,
@@ -1288,7 +1448,7 @@ export function createSite(
       d = want;
       d = free(from, place(tilt));
       eye = place(tilt);
-    } else if (!under)
+    } else if (!low)
       for (
         let i = 0;
         i < 22 &&
@@ -1318,12 +1478,26 @@ export function createSite(
       right: right as View["right"],
       up: up as View["up"],
       ahead: ahead as View["ahead"],
-      cut: under ? d - 2 : 0,
+      cut: low ? d - 2 : 0,
       time: clock,
-      lamp: [me.x, me.y + (thin ? 1.4 : 4), me.z],
-      dust,
+      lamp:
+        car && night > 0.3
+          ? [me.x + nose[0] * 1.4, me.y + 0.6, me.z + nose[1] * 1.4]
+          : [me.x, me.y + (thin ? 1.4 : 4), me.z],
+      dust: [...life.smoke(eye, clock), ...dust],
+      night,
+      lit: life.lit(night > 0.4),
+      beam: [
+        nose[0] * 0.99,
+        -0.12 + Math.sin(me.pitch),
+        nose[1] * 0.99,
+        car ? night : 0,
+      ],
+      plain: land.far,
+      ring: land.ring,
+      rail: land.rail,
       close: d < 1.3,
-      under,
+      under: low,
     };
   }
 
@@ -1438,7 +1612,9 @@ export function createSite(
       );
       dot(o.m.x, o.m.z, 3, `rgb(${a},${b},${d})`);
     });
-    if (level) dot(level.at[0], level.at[1], 4, "#ff5a3c");
+    const { x: sx, z: sz } = land.station;
+    if (Math.hypot(sx - me.x, sz - me.z) < reach) dot(sx, sz, 3, "#2fb56a");
+    if (level) dot(...goalAt(level), 4, "#ff5a3c");
     to.beginPath();
     to.moveTo(r, r - 6 * dpr);
     to.lineTo(r + 4.5 * dpr, r + 5 * dpr);
@@ -1471,7 +1647,7 @@ export function createSite(
   /** The light over the place to go to, or an arrow at the edge. */
   function beacon(v: View) {
     if (!level || ride) return;
-    const [x, z] = level.at;
+    const [x, z] = goalAt(level);
     const away = Math.hypot(x - me.x, z - me.z);
     if (away < 3) return;
     const w = over.clientWidth;
@@ -1770,7 +1946,7 @@ export function createSite(
         boxes(me, me === walker ? COATS[myId % COATS.length] : paint(me)),
       );
     others.forEach((o) => list.push(boxes(o.m, COATS[o.id % COATS.length])));
-    if (Math.hypot(WISH.x - v.eye[0], WISH.z - v.eye[2]) < 40)
+    if (home() && Math.hypot(WISH.x - v.eye[0], WISH.z - v.eye[2]) < 40)
       list.push(golden());
     if (clock - noonAt < 14) list.push(electors());
     const away = (m: Machine) =>
@@ -1782,7 +1958,8 @@ export function createSite(
       if (m !== me && far < (slim(m.kind) ? 150 : 420))
         all.push([far, () => boxes(m, paint(m))]);
     });
-    [...SIGNS, ...signs].forEach((s) => {
+    all.push(...life.seen(v.eye, clock, night));
+    [...land.signs, ...signs].forEach((s) => {
       const far = Math.hypot(s.x - v.eye[0], s.y - v.eye[1], s.z - v.eye[2]);
       // Signs matter more than people who are just as far.
       if (far < 55) all.push([far * 0.6, () => lectern(s)]);
@@ -1794,7 +1971,7 @@ export function createSite(
     all.sort((a, b) => a[0] - b[0]);
     // Small screens keep fewer people in the picture.
     all
-      .slice(0, (touch ? 11 : CROWD - 1) - others.size)
+      .slice(0, (touch ? 14 : CROWD - 1) - others.size)
       .forEach(([, make]) => list.push(make()));
     return list;
   }
@@ -1934,6 +2111,8 @@ export function createSite(
     }
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    if (between) return;
+    night += clamp(Number(dark) - night, -dt / 2.6, dt / 2.6);
     owed = Math.min(owed + dt, STEP * 4);
     for (; owed >= STEP; owed -= STEP) moment();
     // The screen says how many pixels it can take.
@@ -1971,7 +2150,7 @@ export function createSite(
       lead = null;
       return;
     }
-    const old = routeTo && routeTo.level !== level;
+    const old = routeTo && (routeTo.level !== level || routeTo.step !== step);
     // Somebody may have built a house in the middle of the street.
     const stale =
       routeTo &&
@@ -1983,10 +2162,10 @@ export function createSite(
         return Math.abs(t - y) < 2 && !e.solid(x, t + 1, z);
       });
     if (!routeTo || old || stale) {
-      const [x, z] = level.at;
+      const [x, z] = goalAt(level);
       beaconAt = e.top(x, z, level.under);
       route.aim(x, beaconAt, z);
-      routeTo = { level, at: clock, changes: e.changes };
+      routeTo = { level, step, at: clock, changes: e.changes };
     }
     route.work(1.2, me.x, me.z);
     if (count % 5) return;
@@ -1996,11 +2175,15 @@ export function createSite(
 
   function survey() {
     parts = 0;
-    for (let i = 0; i < RING.parts; i++) {
+    for (let i = 0; home() && i < RING.parts; i++) {
       const p = ringAt(i);
       if (!e.solid(p.x, p.y, p.z)) parts++;
     }
-    for (const l of LEVELS)
+    if (level?.points && !level.verb) {
+      const [x, z] = goalAt(level);
+      if (Math.hypot(x - me.x, z - me.z) < 15) onward(level);
+    }
+    for (const l of trip.levels)
       if (l.near && !done.has(l.id))
         if (Math.hypot(l.at[0] - me.x, l.at[1] - me.z) < l.near) win(l);
     const mate = people[chatting];
@@ -2017,7 +2200,7 @@ export function createSite(
       tell.say("The ring is closed. Protons are on their way.");
     }
     near = me.kind === "foot" && !ride ? (nearby()?.label ?? "") : "";
-    const [area = null] = AREAS.filter(
+    const [area = null] = land.areas.filter(
       (a) => Math.hypot(a.x - me.x, a.z - me.z) < a.r,
     );
     if (area && area.name !== area2) tell.place((area2 = area.name));
@@ -2040,16 +2223,16 @@ export function createSite(
   async function save() {
     savedAt = clock;
     // Somebody else's land is not yours to keep.
-    if (saving || gone || !me || role === "guest") return;
+    if (saving || gone || between || !me || role === "guest") return;
     saving = true;
     const mark = e.changes;
     const here = place(me);
     const rest = [walker, ...fleet].filter((m) => m !== me).map(place);
     const spotted = JSON.stringify(here);
     try {
-      if (spotted !== stayed) await stay(here, rest);
+      if (spotted !== stayed) await stay(land.id, here, rest);
       stayed = spotted;
-      if (saved !== mark) await keep(e, here, rest, closed);
+      if (saved !== mark) await keep(land.id, e, here, rest, closed);
       saved = mark;
     } catch {
       tell.say("This browser won't let me save your land.");
@@ -2073,35 +2256,45 @@ export function createSite(
       m.yaw = yaw;
       return m;
     };
-    fleet = [
-      at("car", 318, 183.5, Math.PI / 2),
-      at("drone", 313, 178, 1.6),
-      at("wheel", 282, 206, 2.2),
-      at("dozer", 300, 220, 1.2),
-      at("borer", 270, 186, -1.8),
-      at("lifter", 322, 168, 1.4),
-      // Parked in the streets, and yours to take.
-      at("car", 398, 150, 0),
-      at("car", 440, 184.6, Math.PI / 2),
-      at("car", 472, 176, Math.PI),
-      at("car", 455, 143, -Math.PI / 2),
-    ];
-    people = settle(e);
-    walker = at("foot", 304, 189, 1.95);
-    walker.y = e.top(walker.x, walker.z);
+    fleet = land.fleet.map(([kind, x, z, yaw]) => {
+      const m = at(kind, x, z, yaw);
+      // Some of them stand under a roof.
+      m.y = e.top(x, z, land.far ? land.far + 5 : undefined);
+      return m;
+    });
+    people = settle(e, land.homes, land.voices);
+    const { x, z, yaw } = land.begin;
+    walker = at("foot", x, z, yaw);
+    // Under the roof of the platform, not on top of it.
+    walker.y = e.top(x, z, land.far ? land.far + 3 : undefined);
     me = walker;
-    // Towards the red car.
-    look.yaw = 1.95;
+    look.yaw = yaw;
     look.tilt = 0.12;
     look.zoom = 1;
     seen = { x: me.x, y: me.y + 1, z: me.z };
+    aboard = null;
+    step = 0;
+    area2 = "";
+    light.dark();
+    life = createLife(
+      land,
+      e,
+      {
+        happened,
+        say: tell.say,
+        leave: tell.leave,
+        lamp: light.lamp,
+        guest: () => role === "guest",
+      },
+      done,
+    );
     aim = null;
     dust = [];
     ride = null;
     routeTo = null;
     chart.whole();
     if (reading) read(null);
-    if (role !== "guest") hill.again();
+    if (role !== "guest" && home()) hill.again();
   }
 
   const hide = () => {
@@ -2113,24 +2306,46 @@ export function createSite(
   window.addEventListener("blur", hide);
   const eye = new ResizeObserver(fit);
 
+  /** From now on this is where you are. Its ground comes later. */
+  function arrive(t: Trip) {
+    trip = t;
+    land = LANDS[t.land];
+    dark = t.night;
+    night = Number(dark);
+    if (role === "guest") return;
+    try {
+      localStorage.setItem("earth-trip", t.id);
+    } catch {
+      // Then you start at the main station next time.
+    }
+  }
   /** Your own land, as you left it. */
   async function restore() {
+    between = true;
+    try {
+      await ground();
+    } finally {
+      between = false;
+      last = performance.now();
+    }
+  }
+  async function ground() {
     e.cells.fill(0);
     e.load = 0;
     closed = false;
     let kept: Awaited<ReturnType<typeof load>> = null;
     try {
-      kept = await load(e);
+      kept = await load(land.id, e, land.shape);
     } catch {
       // Private browsing, or a damaged save: a new land.
     }
     if (gone) return;
-    if (!kept) shape(e);
+    if (!kept) land.shape(e);
     done = new Set(await loadDone().catch(() => undefined));
     if (gone) return;
-    level = LEVELS.find((l) => !done.has(l.id)) ?? null;
     begin();
-    const agreed = await loadTown().catch(() => undefined);
+    pick(upcoming());
+    const agreed = await loadTown(land.id).catch(() => undefined);
     if (gone) return;
     signs = agreed?.signs ?? [];
     book = agreed?.book ?? [];
@@ -2169,7 +2384,15 @@ export function createSite(
   }, 1000);
 
   return {
-    async open() {
+    async open(at?: Trip["id"]) {
+      let id: string | null = at ?? null;
+      try {
+        id ??= localStorage.getItem("earth-trip");
+      } catch {
+        // Then it begins in the town.
+      }
+      arrive(TRIPS.find((t) => t.id === id) ?? TRIPS[0]);
+      night = Number(dark);
       await restore();
       if (gone) return null;
       eye.observe(canvas);
@@ -2210,10 +2433,44 @@ export function createSite(
     tap,
     /** Does this first. If it is far away, you go there. */
     start(id: string, there = true) {
-      const l = LEVELS.find((q) => q.id === id);
+      const l = trip.levels.find((q) => q.id === id);
       if (!l) return;
-      level = l;
+      pick(l);
       if (there) this.travel(l.start);
+      if (l.ride) this.use(l.ride);
+      goal();
+    },
+    /**
+     * Somewhere else. The land you leave is kept, the other one takes its
+     * place in the same memory, and you stand on the platform there.
+     */
+    async go(id: Trip["id"]) {
+      const next = TRIPS.find((t) => t.id === id);
+      if (!next || role !== "alone" || between)
+        return tell.say("You are together here. Go home first, then travel.");
+      const same = next.land === trip.land;
+      if (me !== walker) sit(walker);
+      while (saving) await new Promise((done) => setTimeout(done, 60));
+      await save();
+      if (gone) return;
+      arrive(next);
+      if (same) {
+        begin();
+        pick(upcoming());
+      } else await restore();
+      if (gone) return;
+      if (me !== walker) sit(walker);
+      const { x, z, yaw } = land.arrive;
+      Object.assign(walker, { x, z, speed: 0, fall: 0 });
+      walker.y = e.top(walker.x, walker.z, land.far ? land.far + 3 : undefined);
+      walker.yaw = look.yaw = yaw;
+      seen = { x: me.x, y: me.y + 1, z: me.z };
+      tell.kind("foot");
+      goal();
+    },
+    /** Lets the sun set, or brings the morning back. */
+    dusk(on: boolean) {
+      dark = on;
       goal();
     },
     /** Somebody answers you. */
@@ -2233,6 +2490,7 @@ export function createSite(
     where: () => ({
       x: Math.round(me.x),
       z: Math.round(me.z),
+      land: land.id,
       goal: level?.title ?? "",
     }),
     bye() {
@@ -2314,7 +2572,7 @@ export function createSite(
     },
     /** By U-Bahn. Whatever you were driving stays where it is. */
     travel(id: string) {
-      const stop = STOPS.find((s) => s.id === id);
+      const stop = land.stops.find((s) => s.id === id);
       if (!stop) return false;
       if (me !== walker) sit(walker);
       ride = null;
@@ -2322,7 +2580,7 @@ export function createSite(
       Object.assign(walker, {
         x: stop.x + 0.5,
         z: stop.z + 0.5,
-        y: e.top(stop.x, stop.z),
+        y: e.top(stop.x, stop.z, land.far ? land.far + 3 : undefined),
         yaw: stop.yaw,
         speed: 0,
         fall: 0,
@@ -2385,7 +2643,9 @@ export function createSite(
       if (role !== "alone") return;
       e.cells.fill(0);
       e.load = 0;
-      shape(e);
+      land.shape(e);
+      const mine = TRIPS.filter((t) => t.land === land.id);
+      mine.forEach((t) => t.levels.forEach((l) => done.delete(l.id)));
       closed = false;
       signs = [];
       book = [];
@@ -2394,10 +2654,10 @@ export function createSite(
       gather();
       show();
       tell.kind("foot");
-      done.clear();
-      level = LEVELS[0];
+      pick(upcoming());
       goal();
-      await forget().catch(() => {});
+      await forget(land.id).catch(() => {});
+      await keepDone(Array.from(done)).catch(() => {});
     },
     /** For pictures: this many, however long it takes. */
     pixels(n: number) {
@@ -2427,6 +2687,11 @@ export function createSite(
       done,
       view: last3,
       lead,
+      trip,
+      life,
+      step,
+      night,
+      aboard,
       onto,
     }),
     free() {

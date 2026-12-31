@@ -1,6 +1,8 @@
 import { BED, MUSEUM } from "./campus";
+import type { Kind } from "./machines";
 import { CLIMBS, NOON, WISH } from "./sights";
 import { RING } from "./land";
+import { CARS, CLIMB, FURNACE, GAP, IRON, LOOP, TRACK } from "./works";
 
 /**
  * One thing to do at a time. They follow each other, and each of them can also
@@ -22,6 +24,15 @@ export interface Level {
   /** Done as soon as you are this close, or as soon as this happens. */
   near?: number;
   when?: string;
+  /** Several places, one after the other. The light goes ahead of you. */
+  points?: Array<[x: number, z: number]>;
+  /** What the button says at each of them. Without it, being there will do. */
+  verb?: string;
+  /** What you sit in when it starts. */
+  ride?: Kind;
+  night?: boolean;
+  /** Only if you choose it. It never comes by itself. */
+  side?: boolean;
   after: string;
 }
 export const LEVELS: Level[] = [
@@ -141,12 +152,13 @@ export const LEVELS: Level[] = [
     id: "creature",
     icon: "🦎",
     place: "Erlangen",
-    title: "Take a bite out of the creature",
+    title: "Hurt it, and watch it heal",
     de: "Das Tier heilt sich selbst.",
-    how: "Dig a hole into it, and wait a moment.",
+    how: "Every cell of it runs the same small neural network, and knows only its neighbours. Dig a hole into the picture on the ground, step back, and wait.",
     at: [BED.x + BED.n / 2, BED.z + 6],
     start: "creature",
     when: "bite",
+    side: true,
     after: "Nobody told it how. It learned that.",
   },
   {
@@ -184,5 +196,152 @@ export const LEVELS: Level[] = [
     start: "yard",
     when: "ring",
     after: "Protons are on their way.",
+  },
+];
+
+/** Nuremberg after dark. */
+export const NIGHTS: Level[] = [
+  {
+    id: "lanterns",
+    icon: "🏮",
+    place: "Old town",
+    title: "Light the five lanterns",
+    de: "Mach das Licht an!",
+    how: "Every lantern wakes up the windows around it. Follow the light through the old town.",
+    at: [452, 183],
+    points: [
+      [452, 183],
+      [470, 176],
+      [438, 204],
+      [438, 246],
+      [474, 128],
+    ],
+    verb: "Light the lantern",
+    start: "market",
+    night: true,
+    after: "The town is awake. Now look at it from up here.",
+  },
+  {
+    id: "above",
+    icon: "✨",
+    place: "Kaiserburg",
+    title: "See the lights from the tower",
+    de: "Von oben ist die Stadt voller Lichter.",
+    how: "Climb the Sinwell Tower once more, now that it is dark.",
+    at: [CLIMBS[1].low[0], CLIMBS[1].low[2]],
+    under: CLIMBS[1].low[1] + 2,
+    start: "castle",
+    when: "up the Sinwell Tower",
+    night: true,
+    after: "Every light is somebody who is still awake.",
+  },
+  {
+    id: "river",
+    icon: "🌉",
+    place: "Pegnitz",
+    title: "Find the lights in the river",
+    de: "Die Lichter schwimmen im Fluss.",
+    how: "Go down to the wooden bridge, and look at the water.",
+    at: [416, 227],
+    under: 45,
+    start: "market",
+    near: 5,
+    night: true,
+    after: "Good night, Nuremberg.",
+  },
+];
+
+const mid = (a: number, b: number) => Math.round((a + b) / 2);
+/** Industrial Bavaria. One thing leads to the next, like on a belt. */
+export const SHIFTS: Level[] = [
+  {
+    id: "rails",
+    icon: "🛤️",
+    place: "Station",
+    title: "Close the gap in the rails",
+    de: "Das Gleis hat ein Loch!",
+    how: "Four pieces are missing, and without the train nothing works here.",
+    at: GAP[0],
+    points: GAP,
+    verb: "Lay a rail",
+    when: "rails",
+    start: "station",
+    after: "The works wake up. Here comes the train!",
+  },
+  {
+    id: "hop",
+    icon: "🚂",
+    place: "Station",
+    title: "Jump onto the freight train",
+    de: "Spring auf den Zug!",
+    how: "It stops at every factory. Stand next to a wagon, and jump. Then stay on for a round.",
+    at: [330, TRACK.z1 - 2],
+    start: "halt",
+    when: "hop",
+    after: "Stay on. It goes to every factory.",
+  },
+  {
+    id: "iron",
+    icon: "🔥",
+    place: "Ironworks",
+    title: "Tap the furnace",
+    de: "Vorsicht, heiß!",
+    how: "In at the large door, up to the furnace, and open the hole.",
+    at: [FURNACE.x + 3, IRON.z + 4],
+    under: 46,
+    start: "iron",
+    when: "tap",
+    night: true,
+    after: "About 1,500 degrees. Every car starts like this.",
+  },
+  {
+    id: "belt",
+    icon: "🚙",
+    place: "Car works",
+    title: "Drive the new car off the belt",
+    de: "Das neue Auto ist fertig!",
+    how: "It stands at the end of the belt, right behind the door.",
+    at: [CARS.x + 16.5, CARS.z + 24],
+    under: 46,
+    start: "cars",
+    when: "new car",
+    after: "Out of the door, and onto the Autobahn!",
+  },
+  {
+    id: "lap",
+    icon: "🏁",
+    place: "Autobahn",
+    title: "Drive once around everything",
+    de: "Freie Fahrt!",
+    how: "Three and a half kilometres. Stay on the right, and look out over the fields.",
+    at: [mid(LOOP.x0, LOOP.x1) + 60, LOOP.z1 + 4],
+    points: [
+      [mid(LOOP.x0, LOOP.x1) + 60, LOOP.z1 + 4],
+      [LOOP.x1 + 4, mid(LOOP.z0, LOOP.z1) + 60],
+      [LOOP.x1 + 4, mid(LOOP.z0, LOOP.z1) - 60],
+      [mid(LOOP.x0, LOOP.x1) + 90, LOOP.z0 - 4],
+      [mid(LOOP.x0, LOOP.x1) - 90, LOOP.z0 - 4],
+      [LOOP.x0 - 4, mid(LOOP.z0, LOOP.z1) - 60],
+      [LOOP.x0 - 4, mid(LOOP.z0, LOOP.z1) + 60],
+      [mid(LOOP.x0, LOOP.x1) - 20, LOOP.z1 + 4],
+      [mid(LOOP.x0, LOOP.x1) + 60, LOOP.z1 + 4],
+    ],
+    start: "autobahn",
+    ride: "car",
+    night: false,
+    after: "One lap. The road is yours now.",
+  },
+  {
+    id: "pencil",
+    icon: "✏️",
+    place: "Pencil works",
+    title: "Climb the blue pencil",
+    de: "Der Bleistift ist höher als ein Haus.",
+    how: "The one in the middle. From its balcony you see all of the works.",
+    at: [CLIMB[0].from[0], CLIMB[0].from[2]],
+    under: CLIMB[0].from[1] + 2,
+    start: "pencils",
+    when: "up the pencil",
+    after: "Ore, steel, engines, cars. All of it at once.",
   },
 ];

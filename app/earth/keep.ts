@@ -29,6 +29,9 @@ export interface Town {
   plan: Plan | null;
 }
 const STORE = "land";
+/** The first land has the plain names, as it always had. */
+const key = (land: string, what: string) =>
+  land === "town" ? what : `${what}-${land}`;
 
 const open = () =>
   new Promise<IDBDatabase>((done, fail) => {
@@ -56,29 +59,56 @@ async function run<T>(
 const through = (data: BlobPart, by: any) =>
   new Response(new Blob([data]).stream().pipeThrough(by)).arrayBuffer();
 
+/**
+ * Squeezing the whole land takes long enough to feel it, so somebody else does
+ * that. All it costs here is one copy. The worker is gone again right after.
+ */
+async function squeeze(cells: Uint8Array): Promise<ArrayBuffer> {
+  const copy = cells.slice();
+  let helper: Worker | null = null;
+  try {
+    helper = new Worker(new URL("./squeeze.worker.ts", import.meta.url));
+    const small = new Promise<ArrayBuffer>((done, fail) => {
+      helper!.onmessage = ({ data }) => (data ? done(data) : fail());
+      helper!.onerror = (why) => {
+        why.preventDefault();
+        fail(why);
+      };
+    });
+    helper.postMessage(copy, [copy.buffer]);
+    return await small;
+  } catch {
+    // Then the slow way.
+    return through(cells as BlobPart, new CompressionStream("deflate-raw"));
+  } finally {
+    helper?.terminate();
+  }
+}
+
 export async function keep(
+  land: string,
   e: Earth,
   me: Place,
   rest: Place[],
   closed: boolean,
 ) {
   const { load } = e;
-  const cells = await through(
-    e.cells as unknown as BlobPart,
-    new CompressionStream("deflate-raw"),
-  );
+  const cells = await squeeze(e.cells);
   await run("readwrite", (s) =>
-    s.put({ cells, load, closed, me, rest, version: VERSION }, "mine"),
+    s.put(
+      { cells, load, closed, me, rest, version: VERSION },
+      key(land, "mine"),
+    ),
   );
 }
 /** Where everybody is. Small, so walking alone doesn't pack the whole land. */
-export const stay = (me: Place, rest: Place[]) =>
-  run("readwrite", (s) => s.put({ me, rest }, "where"));
+export const stay = (land: string, me: Place, rest: Place[]) =>
+  run("readwrite", (s) => s.put({ me, rest }, key(land, "where")));
 
-export const keepTown = (town: Town) =>
-  run("readwrite", (s) => s.put(town, "town"));
-export const loadTown = (): Promise<Town | undefined> =>
-  run("readonly", (s) => s.get("town"));
+export const keepTown = (land: string, town: Town) =>
+  run("readwrite", (s) => s.put(town, key(land, "town")));
+export const loadTown = (land: string): Promise<Town | undefined> =>
+  run("readonly", (s) => s.get(key(land, "town")));
 
 export const keepDone = (done: string[]) =>
   run("readwrite", (s) => s.put(done, "done"));
@@ -105,16 +135,22 @@ export function merge(e: Earth, cells: Uint8Array) {
     if (mine[i] !== was.cells[i]) e.cells[i] = mine[i];
   return true;
 }
-export async function load(e: Earth) {
-  const kept: Kept | undefined = await run("readonly", (s) => s.get("mine"));
+export async function load(
+  land: string,
+  e: Earth,
+  fresh: (e: Earth) => void = shape,
+) {
+  const kept: Kept | undefined = await run("readonly", (s) =>
+    s.get(key(land, "mine")),
+  );
   const where: Pick<Kept, "me" | "rest"> | undefined = await run(
     "readonly",
-    (s) => s.get("where"),
+    (s) => s.get(key(land, "where")),
   );
   if (!kept) {
     // You looked around, but never touched anything.
     if (!where) return null;
-    shape(e);
+    fresh(e);
     return {
       me: where.me,
       rest: where.rest ?? [],
@@ -125,7 +161,7 @@ export async function load(e: Earth) {
   const cells = new Uint8Array(
     await through(kept.cells, new DecompressionStream("deflate-raw")),
   );
-  const moved = kept.version !== VERSION;
+  const moved = land === "town" && kept.version !== VERSION;
   if (!moved && cells.length === NX * NY * NZ) e.cells.set(cells);
   else if (!merge(e, cells)) return null;
   e.load = Math.max(0, Math.min(HOLD, Number(kept.load) || 0));
@@ -133,4 +169,8 @@ export async function load(e: Earth) {
   const { me, rest = [] } = where ?? kept;
   return { me, rest, closed: !!kept.closed, moved };
 }
-export const forget = () => run("readwrite", (s) => s.clear());
+/** Only this land. Whatever you did in the others stays. */
+export async function forget(land: string) {
+  for (const what of ["mine", "where", "town"])
+    await run("readwrite", (s) => s.delete(key(land, what)));
+}

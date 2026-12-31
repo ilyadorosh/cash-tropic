@@ -21,6 +21,13 @@ export interface Person {
   goal?: { ways: Ways; near: number };
   /** Until when they jump for joy. */
   glad?: number;
+  /** What people talk about where they live. */
+  says?: Voices;
+}
+/** What is said anywhere in a land, and what near a certain place. */
+export interface Voices {
+  any: Line[];
+  near: Array<{ x: number; z: number; r: number; lines: Line[] }>;
 }
 export type Line = readonly [german: string, english: string];
 
@@ -155,19 +162,27 @@ const WAYS = [
 const QUIET: Hands = { gas: 0, steer: 0, lift: 0, dig: false, dump: false };
 
 /** Around here so many people start out, on whatever is paved. */
-const HOMES = [
+export interface Home {
+  x: number;
+  z: number;
+  many: number;
+  wide: number;
+  y: number;
+}
+const HOMES: Home[] = [
   { x: MARKET.x - 12, z: MARKET.z, many: 36, wide: 95, y: 0 },
   { x: MUSEUM.x + 14, z: MUSEUM.z + 14, many: 6, wide: 24, y: MUSEUM.y + 3 },
   { x: 232, z: 380, many: 20, wide: 105, y: CAMPUS.y + 2 },
   { x: 506, z: 366, many: 14, wide: 48, y: FUERTH.y + 2 },
 ];
 /** Everybody starts on a street, or in a hall with a floor like one. */
-export function settle(e: Earth): Person[] {
+export function settle(e: Earth, homes = HOMES, says?: Voices): Person[] {
   const list: Person[] = [];
-  HOMES.forEach((h) => some(e, h, list));
+  homes.forEach((h) => some(e, h, list));
+  if (says) list.forEach((p) => (p.says = says));
   return list;
 }
-function some(e: Earth, home: (typeof HOMES)[number], list: Person[]) {
+function some(e: Earth, home: Home, list: Person[]) {
   const many = home.many + list.length;
   for (let i = 0; i < home.many * 30 && list.length < many; i++) {
     // Spread like the seeds of a sunflower.
@@ -271,12 +286,14 @@ export function say(p: Person, line: Line, time: number, long = 4) {
 /** What somebody says next, when you talk to them. */
 export function next(p: Person, time: number, built: boolean) {
   const { x, z } = p.m;
-  const place = NEAR.find((q) => Math.hypot(q.x - x, q.z - z) < q.r);
+  const place = (p.says?.near ?? NEAR).find(
+    (q) => Math.hypot(q.x - x, q.z - z) < q.r,
+  );
   const all = [
     HELLO[p.name.length % HELLO.length],
     ...(built ? BUILT : []),
     ...(place?.lines ?? []),
-    ...ANY,
+    ...(p.says?.any ?? ANY),
   ];
   // The greeting comes once. After that everybody starts somewhere else.
   const i =
