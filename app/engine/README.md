@@ -51,7 +51,8 @@ requestAnimationFrame(function draw(ms) {
 | ------------- | ----------------------------------------------------------------- |
 | `matter.ts`   | The cells: sand slides, water flows, a wall without support falls |
 | `light.ts`    | The shader: sun, night, lamps, glass, and things that move        |
-| `machines.ts` | Walking, car, drone, excavator, dozer, borer, lifter              |
+| `machines.ts` | Walking, car, drone, excavator, dozer, borer, lifter, rover       |
+| `balls.ts`    | Round things: they roll, bounce and can be pushed                 |
 | `rails.ts`    | Trains that follow whatever rail lies in front of them            |
 | `trail.ts`    | The way from here to there, for cars and on foot                  |
 | `map.ts`      | A map of the land from above                                      |
@@ -62,6 +63,13 @@ requestAnimationFrame(function draw(ms) {
 | `tilt.ts`     | The phone as a steering wheel, or as a window                     |
 | `bell.ts`     | A bell                                                            |
 | `profile.ts`  | Which part of a device is the slow one                            |
+
+## What moves is a list of boxes
+
+A box is 12 numbers: where it is, half of its size, how it is turned and tilted,
+its colour, and how much it glows. If its third size is 0 it is a ball, and if it
+is less than 0 it is a wheel with that many grooves. `boxes()` in `machines.ts`
+has examples of all of them.
 
 ## A new land in this game
 

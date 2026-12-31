@@ -26,7 +26,8 @@ export type Kind =
   | "wheel"
   | "dozer"
   | "borer"
-  | "lifter";
+  | "lifter"
+  | "rover";
 export interface Hands {
   /** -1 to 1, along the nose. */
   gas: number;
@@ -71,6 +72,8 @@ export interface Machine {
   hit?: number;
   /** You are climbing, and not higher than this. */
   climb?: number;
+  /** How hard each of the two motors pulls, left and right, from -1 to 1. */
+  motors?: [left: number, right: number];
 }
 
 /** Cells per second, at full speed. */
@@ -84,6 +87,7 @@ const PACE: Record<Kind | "fast", number> = {
   dozer: 34,
   borer: 24,
   lifter: 58,
+  rover: 46,
 };
 /** Half the footprint, in cells. */
 const FOOT: Record<Kind, number> = {
@@ -94,6 +98,7 @@ const FOOT: Record<Kind, number> = {
   dozer: 3,
   borer: 3,
   lifter: 0,
+  rover: 7,
 };
 /** How near you have to be to climb in. */
 export const DOOR: Record<Kind, number> = {
@@ -104,6 +109,7 @@ export const DOOR: Record<Kind, number> = {
   dozer: 8,
   borer: 10,
   lifter: 9,
+  rover: 14,
 };
 export const WHEEL = 6.5;
 export const BORE = 4.3;
@@ -165,6 +171,7 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
   if (kind === "foot") return walk(m, e, hands, dt);
   if (kind === "drone") return hover(m, e, hands, dt);
   if (kind === "car") return drive(m, e, hands, dt);
+  if (kind === "rover") return roll(m, e, hands, dt);
   m.speed += (hands.gas * PACE[kind] - m.speed) * ease(dt, 0.14);
   if (Math.abs(m.speed) < 0.05) m.speed = 0;
   const quick = {
@@ -442,6 +449,104 @@ function drive(m: Machine, e: Earth, hands: Hands, dt: number) {
   m.pitch += (Math.atan(slope) - m.pitch) * ease(dt, 0.14);
 }
 
+/** Where the wheels of the rover are, how large, and how high they can climb. */
+const TYRE = { wide: 7.2, long: 6.5, r: 4, climb: 3 };
+/** What must not touch a wall: its corners, its sides and its nose. */
+const EDGES = [-10.4, 0, 10.4].flatMap((z) =>
+  [-9, -4.5, 0, 4.5, 9].filter((x) => z || x).map((x) => [x, z]),
+);
+/**
+ * Two motors, one on each side, and no steering wheel: the side that turns
+ * faster pushes it round. A real one listens to the same two numbers.
+ */
+export const motors = (
+  gas: number,
+  steer: number,
+): [left: number, right: number] => [
+  clamp(gas + steer, -1, 1),
+  clamp(gas - steer, -1, 1),
+];
+function roll(m: Machine, e: Earth, hands: Hands, dt: number) {
+  const now = (m.motors ??= [0, 0]);
+  const flies = m.y > ground(m.x, m.z, m.yaw).y + 0.8;
+  motors(hands.gas, hands.steer).forEach((want, i) => {
+    now[i] += (want - now[i]) * ease(dt, want ? 0.16 : 0.09);
+    if (!want && Math.abs(now[i]) < 0.02) now[i] = 0;
+  });
+  // In the air its wheels only turn.
+  if (!flies) {
+    m.speed = ((now[0] + now[1]) / 2) * PACE.rover;
+    m.turn = ((now[1] - now[0]) / 2) * 3.4;
+  }
+  m.spin -= (now[0] * PACE.rover * dt) / TYRE.r;
+  m.busy -= (now[1] * PACE.rover * dt) / TYRE.r;
+
+  /** The ground under its axles, and how much further down the front is. */
+  function ground(x: number, z: number, yaw: number) {
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const [front, rear] = [TYRE.long, -TYRE.long].map((far) => {
+      let y = 0;
+      for (const side of [TYRE.wide, -TYRE.wide])
+        for (const k of [-2.4, 0, 2.4]) {
+          const [a, b] = [side, far + k];
+          const from = m.y + TYRE.climb;
+          y = Math.max(y, e.top(x + c * a + s * b, z - s * a + c * b, from));
+        }
+      return y;
+    });
+    return { y: (front + rear) / 2, lean: front - rear };
+  }
+  const free = (x: number, z: number, yaw: number) => {
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const y = m.y + TYRE.climb + 0.4;
+    // On a slope its nose is higher than its tail.
+    const up = Math.tan(m.pitch);
+    return EDGES.every(
+      ([a, b]) => !e.solid(x + c * a + s * b, y + b * up, z - s * a + c * b),
+    );
+  };
+  // Whoever put it into a wall wants to get it out again.
+  const stuck = !free(m.x, m.z, m.yaw);
+  const yaw = m.yaw + m.turn * dt;
+  if (stuck || free(m.x, m.z, yaw)) m.yaw = yaw;
+  const way = m.speed * dt;
+  const [dx, dz] = [Math.sin(m.yaw) * way, Math.cos(m.yaw) * way];
+  const gone = [
+    [dx, dz],
+    [dx, 0],
+    [0, dz],
+  ].some(([a, b], i) => {
+    const x = clamp(m.x + a, 12, NX - 12);
+    const z = clamp(m.z + b, 12, NZ - 12);
+    if (!stuck && !free(x, z, m.yaw)) return false;
+    if (i) m.hit = Math.max(m.hit ?? 0, Math.abs(m.speed) * 0.3);
+    m.x = x;
+    m.z = z;
+    return true;
+  });
+  if (!gone) {
+    m.hit = Math.max(m.hit ?? 0, Math.abs(m.speed));
+    m.speed = 0;
+    now[0] *= 0.3;
+    now[1] *= 0.3;
+  }
+
+  const { y, lean } = ground(m.x, m.z, m.yaw);
+  if (m.y > y + 0.8) {
+    // Over the end of a ramp it goes on the way it went.
+    m.fall -= 52 * dt;
+    m.y = Math.max(y, m.y + m.fall * dt);
+    m.pitch += (-0.12 - m.pitch) * ease(dt, 0.6);
+    if (m.y > y) return;
+    m.hit = Math.max(m.hit ?? 0, -m.fall * 0.5);
+    m.fall = 0;
+  }
+  const to = m.y + (y - m.y) * ease(dt, 0.05);
+  m.fall += ((to - m.y) / dt - m.fall) * ease(dt, 0.05);
+  m.y = to;
+  m.pitch += (Math.atan2(lean, TYRE.long * 2) - m.pitch) * ease(dt, 0.07);
+}
+
 /** Is there room for a body this wide and high? */
 function room(e: Earth, x: number, y: number, z: number, r: number, h: number) {
   for (let i = 0; i < 4; i++)
@@ -702,7 +807,13 @@ export function spot(m: Machine, e: Earth, p: Piece) {
 
 // ── What they look like: a few boxes each ──────────────────────────────────
 
-/** x y z, half sizes, turn, tilt, red green blue, glow */
+/**
+ * x y z, half sizes, turn, tilt, red green blue, glow. Without a third size it
+ * is a ball, and the second one says what it is made of: 1 has dimples like a
+ * golf ball, -1 shines like glass, and 0 is just smooth. If the third one is
+ * less than 0, it is a wheel: half as wide as the first, as high as the second,
+ * and with so many grooves.
+ */
 export type Box = [
   number,
   number,
@@ -723,6 +834,7 @@ const LIGHT = [0.85, 0.88, 0.9] as const;
 const SKIN = [0.72, 0.46, 0.33] as const;
 type Colour = readonly [number, number, number];
 const RED = [0.78, 0.12, 0.07] as const;
+const RUBBER = [0.7, 0.05, 0.04] as const;
 
 export function boxes(m: Machine, coat: Colour = RED): Box[] {
   const out: Box[] = [];
@@ -780,7 +892,7 @@ export function boxes(m: Machine, coat: Colour = RED): Box[] {
     const body = out.length;
     [-0.42, 0.42].forEach((x) =>
       [-0.72, 0.72].forEach((z) =>
-        add(x, 0.18, z, 0.1, 0.18, 0.18, DARK, m.speed ? m.x + m.z : 0),
+        add(x, 0.2, z, 0.1, 0.2, -10, DARK, (m.x * s + m.z * c) * -5),
       ),
     );
     add(0, 0.36, 0, 0.47, 0.16, 1.15, coat);
@@ -882,6 +994,37 @@ export function boxes(m: Machine, coat: Colour = RED): Box[] {
     body(3.2, 3.9, 1.5, 0.8, YELLOW);
     body(3.2, 1.5, 3.9, 0.8, YELLOW);
     body(4.3, 1.2, 1.2, 0.5, [1, 0.8, 0.5], 0, 2);
+  } else if (m.kind === "rover") {
+    const body = out.length;
+    for (const side of [1, -1]) {
+      const turn = side > 0 ? m.spin : m.busy;
+      for (const z of [TYRE.long, -TYRE.long]) {
+        add(side * TYRE.wide, TYRE.r, z, 1.9, TYRE.r, -18, RUBBER, turn);
+      }
+      add(side * 4.7, 4.3, 0, 0.6, 1.1, 8.2, DARK);
+    }
+    add(0, 4.1, 0, 4, 1.2, 6, RED);
+    add(0, 5.4, 0, 4.3, 0.9, 1.5, [0.13, 0.14, 0.16]);
+    add(0, 5.9, -3.9, 3, 0.9, 1.8, RED);
+    // The green board, its two chips, and what is soldered to them.
+    add(0, 5.7, 3.8, 2.9, 0.2, 2, [0.04, 0.3, 0.14]);
+    add(1.2, 6, 3.6, 0.6, 0.2, 0.8, DARK);
+    add(-1.2, 6, 3.6, 0.6, 0.2, 0.8, DARK);
+    add(2, 6.7, 1.6, 0.13, 0.13, 2.4, [0.8, 0.07, 0.05], 0.3);
+    add(0.6, 6.8, 1.4, 0.13, 0.13, 2.2, [0.85, 0.62, 0.05], 0.24);
+    add(-1.6, 6.7, 1.6, 0.13, 0.13, 2.3, [0.07, 0.25, 0.7], 0.28);
+    add(2.2, 6.1, 5.2, 0.24, 0.24, 0.24, [0.25, 0.5, 1], 0, 3);
+    // Which of its four wires is on right now: forwards or backwards, each side.
+    const [l, r] = m.motors ?? [0, 0];
+    [l, -l, r, -r].forEach((v, i) => {
+      const on = Math.max(0, v);
+      const lamp = [0.12 + 0.75 * on, 0.16 + 0.5 * on, 0.1] as const;
+      add(2.1 - i * 1.4, 7, -3.9, 0.42, 0.2, 0.42, lamp, 0, on * 2.4);
+    });
+    for (const b of out.slice(body)) {
+      b[1] += ((b[0] - m.x) * s + (b[2] - m.z) * c) * Math.tan(m.pitch);
+      b[7] += m.pitch;
+    }
   } else {
     add(0, 0, 0, 2.2, 1.4, 4.6, YELLOW, m.pitch);
     add(0, 0.5, 3.6, 1.7, 1, 1.6, [0.2, 0.5, 0.65], m.pitch, 0.3);

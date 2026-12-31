@@ -1,6 +1,6 @@
 import type { NPC, NPCDialogue } from "../game/types";
 import { run, start, type Hands, type Machine, wrap } from "../engine/machines";
-import { type Earth, inside, ROAD } from "../engine/matter";
+import { type Earth, inside, PLANK, ROAD } from "../engine/matter";
 import { CAMPUS, MUSEUM } from "./campus";
 import type { Ways } from "./plan";
 import { FUERTH } from "./sights";
@@ -220,7 +220,7 @@ function some(e: Earth, home: Home, list: Person[]) {
     const z = Math.floor(home.z + Math.sin(i * 2.39996) * r);
     if (!inside(x, 0, z)) continue;
     const y = e.top(x, z, home.y || undefined);
-    if (e.get(x, y - 1, z) !== ROAD) continue;
+    if (!street(e.get(x, y - 1, z))) continue;
     const near = home.wide < 40 ? 4 : 7;
     if (list.some((p) => Math.hypot(p.m.x - x, p.m.z - z) < near)) continue;
     const m = start("foot", x + 0.5, z + 0.5, e);
@@ -237,6 +237,8 @@ function some(e: Earth, home: Home, list: Person[]) {
   }
 }
 
+/** They keep to the streets, and indoors to the floorboards. */
+const street = (m: number) => m === ROAD || m === PLANK;
 /** Could somebody walk on from here, in this direction? */
 function clear(e: Earth, m: Machine, way: number) {
   const [dx, dz] = WAYS[way];
@@ -246,7 +248,7 @@ function clear(e: Earth, m: Machine, way: number) {
     const z = Math.floor(m.z + dz * far);
     const top = e.top(x, z, y + 2);
     if (Math.abs(top - y) > 1.2 || e.solid(x, y + 2, z)) return false;
-    if (e.get(x, top - 1, z) !== ROAD) return false;
+    if (!street(e.get(x, top - 1, z))) return false;
     y = top;
   }
   return true;

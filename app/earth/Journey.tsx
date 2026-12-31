@@ -70,6 +70,15 @@ const code = (ink: string, night: boolean) =>
         )
         .join("")}</g>`,
   );
+/** Furniture, as you see it when you are one centimetre high. */
+const den = (ink: string, night: boolean) =>
+  strip(
+    900,
+    190,
+    `<g fill="${ink}"><path d="M0 190V96h10v52h112V78h10v112h-10v-22H10v22Z"/><path d="M10 148v-14q28-12 56-4t56 0v18Z"/><path d="M170 190V20h84v170h-6v-46h-72v46ZM176 26v32h72V26ZM176 64v34h72V64ZM176 104v34h72v-34Z"/><path d="M184 58V40h8v18ZM196 58V34h9v24ZM210 58a10 10 0 0 1 20 0ZM188 98V80l12-8 12 8v18ZM222 98V74h16v24Z"/><path d="M300 190V104h170v86h-7v-78H307v78Z"/><path d="M322 104v-6h18v-8h-22V58h52v32h-24v8h18v6ZM392 104v-8h14l-4-46 26-16 14 14-8 8-10-9-20 11 4 38h12v8Z"/><path d="M520 190v-60q0-10 10-10h40q10 0 10 10v60h-8v-40h-44v40ZM526 122V62q0-8 24-8t24 8v60Z"/><path d="M640 190v-10q40-34 86-20t70 30Z"/><path d="M820 190v-44h34v44ZM854 154h12v24h-12v-6h6v-12h-6Z"/></g>` +
+      `<g fill="${lit(night)}"><circle cx="438" cy="60" r="7"/><rect x="326" y="66" width="36" height="3"/><rect x="326" y="73" width="22" height="3"/><rect x="326" y="80" width="30" height="3"/></g>`,
+  );
+const VIEWS = { town, works, repo: code, city: town, room: den };
 const close = (night: boolean) =>
   strip(
     1400,
@@ -102,7 +111,7 @@ const wires = (ink: string) =>
  */
 export function Journey({ to, there }: { to: Trip; there: boolean }) {
   const { night } = to;
-  const far = to.land === "works" ? works : to.land === "repo" ? code : town;
+  const far = VIEWS[to.land];
   const [back, front] = night ? ["#26345e", "#0c1224"] : ["#a8899a", "#5b4a5c"];
   const layer = (image: string, wide: number, time: number): CSSProperties => ({
     backgroundImage: image,

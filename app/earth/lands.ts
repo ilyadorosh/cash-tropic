@@ -9,6 +9,7 @@ import {
 } from "./city";
 import { DAYS } from "./jobs";
 import { land as repo } from "./repo";
+import * as den from "./room";
 import { shape as valley } from "./land";
 import { type Level, LEVELS, NIGHTS, SHIFTS, SITES } from "./levels";
 import type { Bend } from "../engine/light";
@@ -61,13 +62,15 @@ export interface Door {
 export type Way = Ride & { done?: string };
 /** Ground to walk on, and whatever stands and lives there. */
 export interface Land {
-  id: "town" | "works" | "city" | "repo";
+  id: "town" | "works" | "city" | "repo" | "room";
   shape(e: Earth): void;
   /** Some have to be fetched. Says if what is kept here still belongs to it. */
   open?(): Promise<{ same: boolean }>;
   /** The name it is kept under, if that is not its own. */
   slot?(): string;
   tags?(): Tag[];
+  /** How long one cell is. In most lands it is 2 m. */
+  cell?: [long: number, unit: string];
   /** What opens when you knock at a door, or tap on a wall. */
   doors?(): Door[];
   wall?(x: number, y: number, z: number): string | null;
@@ -389,11 +392,35 @@ const city: Land = {
   far: G,
 };
 
-export const LANDS = { town, works, city, repo };
+/** A room, a hundred times as large as it is. */
+const room: Land = {
+  id: "room",
+  shape: den.shape,
+  tags: () => den.TAGS_HERE,
+  cell: [1, "cm"],
+  stops: den.STOPS_HERE,
+  signs: den.SIGNS_HERE,
+  areas: den.AREAS_HERE,
+  ways: den.WAYS_HERE,
+  homes: [
+    { x: 262, z: 98, many: 5, wide: 46, y: den.F },
+    { x: 352, z: 150, many: 4, wide: 60, y: den.F },
+    { x: 470, z: 190, many: 3, wide: 40, y: den.F },
+  ],
+  voices: den.VOICES_HERE,
+  fleet: den.FLEET,
+  begin: { x: 251, z: 104, yaw: 0.3 },
+  station: den.PLATFORM,
+  arrive: { x: 251, z: 104, yaw: 0.3 },
+  far: 0,
+  rail: bend(den.CURVE),
+};
+
+export const LANDS = { town, works, city, repo, room };
 
 /** Where the S-Bahn goes. Some places are worth going to twice. */
 export interface Trip {
-  id: "town" | "night" | "works" | "city" | "days" | "repo";
+  id: "town" | "night" | "works" | "city" | "days" | "repo" | "room";
   land: Land["id"];
   icon: string;
   name: string;
@@ -452,6 +479,16 @@ export const TRIPS: Trip[] = [
     line: "What you build or break here stays, for everybody",
     night: false,
     levels: SITES,
+  },
+  {
+    id: "room",
+    land: "room",
+    icon: "🛏️",
+    name: "A room in Nuremberg",
+    de: "Ein Zimmer in Nürnberg",
+    line: "The carpet is a meadow, and the S-Bahn ends in a slipper",
+    night: false,
+    levels: den.ROOM_LEVELS,
   },
   {
     id: "repo",

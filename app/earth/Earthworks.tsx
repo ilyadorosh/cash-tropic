@@ -46,6 +46,7 @@ import {
   type Payday,
   HAND,
   MACHINES,
+  machinesOf,
   steered,
   type Reading,
   type Site,
@@ -101,6 +102,7 @@ const LEVERS: Record<Kind, Array<[string, string, string]>> = {
     ["dump", "Place", "X"],
     ["sink", "▼", "F"],
   ],
+  rover: [],
 };
 const SAID: Record<string, string> = { "▲": "Up", "▼": "Down" };
 /** How much of the display you see. Everybody likes that differently. */
@@ -377,7 +379,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         s.hold(what, true);
         if (s.mode() !== "foot") learn("drive");
         else learn(what === "dig" || what === "dump" ? "dig" : "walk");
-      } else if (/^[1-7]$/.test(key)) choose(MACHINES[Number(key) - 1].id);
+      } else if (/^[1-8]$/.test(key)) choose(MACHINES[Number(key) - 1].id);
       else if (key === "e") {
         s.act();
         learn("tap");
@@ -1043,6 +1045,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           view={view}
           see={see}
           kind={kind}
+          rides={machinesOf(goal.trip)}
           choose={choose}
           block={block}
           lay={lay}

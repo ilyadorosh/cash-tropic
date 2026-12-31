@@ -27,6 +27,8 @@ export interface Level {
   when?: string;
   /** Several places, one after the other. The light goes ahead of you. */
   points?: Array<[x: number, z: number]>;
+  /** How close you have to get to each of them, if 15 cells are too far. */
+  within?: number;
   /** What the button says at each of them. Without it, being there will do. */
   verb?: string;
   /** What you sit in when it starts. */

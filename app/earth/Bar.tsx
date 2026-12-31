@@ -1,6 +1,6 @@
 import { type Kind } from "../engine/machines";
 import { type Piece } from "../engine/matter";
-import { cubic, HAND, MACHINES, steered } from "./site";
+import { cubic, HAND, type MACHINES, steered } from "./site";
 import { ALL_PIECES } from "./town";
 import styles from "./earth.module.scss";
 
@@ -18,6 +18,7 @@ export function Bar({
   view,
   see,
   kind,
+  rides,
   choose,
   block,
   lay,
@@ -34,6 +35,8 @@ export function Bar({
   view: View;
   see(next: View): void;
   kind: Kind;
+  /** What there is to drive here. */
+  rides: typeof MACHINES;
   choose(kind: Kind): void;
   block: number;
   lay(m: number): void;
@@ -133,7 +136,7 @@ export function Bar({
         >
           🏗️
         </button>
-        {MACHINES.map((m) => (
+        {rides.map((m) => (
           <button
             key={m.id}
             type="button"

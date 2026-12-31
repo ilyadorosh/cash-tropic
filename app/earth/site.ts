@@ -124,7 +124,15 @@ export const MACHINES: Array<{
   { id: "dozer", name: "Dozer", icon: "🚜", far: 38 },
   { id: "borer", name: "Borer", icon: "🌀", far: 40 },
   { id: "lifter", name: "Lifter", icon: "🚁", far: 64 },
+  { id: "rover", name: "Rover", icon: "🤖", far: 46 },
 ];
+/** What there is to drive on this trip. The rover never leaves its room. */
+export const machinesOf = (id: Trip["id"]) => {
+  const { fleet } = LANDS[TRIPS.find((t) => t.id === id)!.land];
+  return MACHINES.filter(
+    (m) => m.id === "foot" || fleet.some(([kind]) => kind === m.id),
+  );
+};
 /** What you can lay by hand, one cell at a time. */
 export const HAND = [
   { name: "Stone", m: STONE },
@@ -169,6 +177,7 @@ const SEAT: Record<
   dozer: { up: 4.9, ahead: 0.8, nod: 0.22, size: 8, thick: 4, around: 13 },
   borer: { up: BORE, ahead: 5.4, nod: 0, size: 9, thick: 4, around: 13 },
   lifter: { up: 0.7, ahead: 5.4, nod: 0.45, size: 9, thick: 4, around: 14 },
+  rover: { up: 9, ahead: 5, nod: 0.22, size: 13, thick: 9, around: 20 },
 };
 /** What has a wheel to turn. On foot and in the drone you look instead. */
 export const steered = (k: Kind) => k !== "foot" && k !== "drone";
@@ -1132,6 +1141,7 @@ export function createSite(
   function sit(m: Machine) {
     if (m === me) return;
     errand = null;
+    if (m.kind === "rover") happened("rover");
     if (m.kind === "car") {
       happened("car");
       const c = m.x - CARS.x;
@@ -1803,7 +1813,7 @@ export function createSite(
     // Out of the windscreen you see the front of it, but not its back wall.
     const own =
       !tight ||
-      (/car|dozer|wheel/.test(me.kind) &&
+      (/car|dozer|wheel|rover/.test(me.kind) &&
         Math.cos(look.yaw - me.yaw) > 0.45 &&
         d < seat.size * 0.25);
     const ahead = [
@@ -2026,7 +2036,8 @@ export function createSite(
     pen.textBaseline = "middle";
     pen.font = `600 12px ${getComputedStyle(over).fontFamily}`;
     pen.globalAlpha = 0.85;
-    const text = `${Math.round(away * 2)} m`;
+    const [long, unit] = land.cell ?? [2, "m"];
+    const text = `${Math.round(away * long)} ${unit}`;
     const label = (x: number, y: number) => {
       pen.strokeText(text, x, y);
       pen.fillText(text, x, y);
@@ -2664,7 +2675,11 @@ export function createSite(
     }
     if (level?.points && !level.verb && (!level.job || job)) {
       const [x, z] = goalAt(level);
-      const near = !level.job ? 15 : me.kind === "foot" ? 3 : THERE;
+      const near = !level.job
+        ? (level.within ?? 15)
+        : me.kind === "foot"
+          ? 3
+          : THERE;
       if (Math.hypot(x - me.x, z - me.z) < near) {
         if (level.job && step < level.points.length - 1) bell(660, 0.05);
         onward(level);
@@ -3212,7 +3227,8 @@ export function createSite(
       if (kind === "foot") return sit(walker);
       const { x, y, z, yaw } = me;
       const under = over2(me);
-      const next = fleet.find((m) => m.kind === kind)!;
+      const next = fleet.find((m) => m.kind === kind);
+      if (!next) return;
       if (kind === "drone" && me !== walker) out();
       const by = kind === "drone" && me !== walker ? walker : { x, y, z };
       Object.assign(next, {

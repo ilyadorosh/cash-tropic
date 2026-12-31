@@ -2,6 +2,7 @@
  * The block engine: a land of small cells that you can dig, build and drive in.
  * It knows no town, no people and no page around it. See README.md.
  */
+export * as balls from "./balls";
 export { bell } from "./bell";
 export { buzz, createFingers, type Skill, type Touched } from "./fingers";
 export { createShelf, type Grown, merge, type Place } from "./keep";

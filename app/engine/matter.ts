@@ -54,13 +54,22 @@ export const PANES = 35;
 export const SHEET = 36;
 /** Iron, straight from the furnace. It glows. */
 export const HOT = 37;
+/** For rooms: floorboards, and things out of paint, paper and plastic. */
+export const PLANK = 38;
+export const WHITE = 39;
+export const BLACK = 40;
+export const RED = 41;
 /** The highest number that means something. */
-export const LAST = HOT;
+export const LAST = RED;
 /** What you drive on fast. */
 export const isPaved = (m: number) => m === ROAD || (m >= ASPHALT && m <= RAIL);
 /** Lies on the ground, and is loose as soon as the ground is gone. */
 const isLaid = (m: number) =>
-  m === SOIL || m === GRASS || m === ROAD || (m >= ASPHALT && m <= PLOUGH);
+  m === SOIL ||
+  m === GRASS ||
+  m === ROAD ||
+  m === PLANK ||
+  (m >= ASPHALT && m <= PLOUGH);
 
 /** The most the machines can carry between them. */
 export const HOLD = 45_000;
@@ -69,7 +78,9 @@ export const at = (x: number, y: number, z: number) => x + NX * (y + NY * z);
 export const inside = (x: number, y: number, z: number) =>
   x >= 0 && y >= 0 && z >= 0 && x < NX && y < NY && z < NZ;
 export const isBuilt = (m: number) =>
-  (m >= CONCRETE && m <= ROOF) || (m >= STONE && m <= BLUE) || m >= BRICK;
+  (m >= CONCRETE && m <= ROOF) ||
+  (m >= STONE && m <= BLUE) ||
+  (m >= BRICK && m !== PLANK);
 const open = (m: number) => m === AIR || m === WATER;
 /** Lies on something. It carries what is on it, if it is carried itself. */
 const loose = (m: number) =>

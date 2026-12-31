@@ -295,6 +295,17 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
   }
   if (m == 36) return vec3(.60, .64, .68) * (.93 + .06 * h) * mix(1., .80 + .30 * abs(fract((abs(n.y) > .5 ? u.x : u.x) * 4.) * 2. - 1.), close);
   if (m == 37) return mix(vec3(1., .30, .04), vec3(1.5, .72, .16), noise(p.xz * 2.4 + uTime * .5 + p.y));
+  if (m == 38) {
+    // Long boards, and every one of them from another tree.
+    float b = floor(p.z / 9.), along = p.x + 47. * hash(vec3(b, 5., 1.));
+    float k = hash(vec3(b, floor(along / 58.), 2.));
+    vec3 c = mix(vec3(.44, .27, .14), vec3(.58, .38, .21), k) * (.93 + .1 * noise(vec2(along * .16, p.z * 1.7 + k * 40.)) + .10 * g);
+    float seam = min(abs(fract(p.z / 9. + .5) - .5) * 9., abs(fract(along / 58. + .5) - .5) * 58.);
+    return c * mix(.55, 1., smoothstep(.06, .16, seam + t * .002));
+  }
+  if (m == 39) return vec3(.88, .87, .84) * (.97 + .03 * h);
+  if (m == 40) return vec3(.045, .048, .058) * (.9 + .2 * h);
+  if (m == 41) return vec3(.62, .06, .045) * (.95 + .08 * h);
   bool window = m >= 20;
   int kind = window ? m - 20 : m - 15;
   vec3 wall = kind == 0 ? vec3(.80, .73, .58) : kind == 1 ? vec3(.80, .55, .25) : kind == 2 ? vec3(.72, .40, .33) : kind == 3 ? vec3(.50, .58, .42) : vec3(.84, .80, .70);
@@ -369,8 +380,30 @@ int machine(vec3 ro, vec3 rd, inout float far, out vec3 n){
     if (b * b < c || (c > 0. && b > 0.) || -b - ball.w > far) continue;
     ivec2 part = ivec2(thing(g, 1).xy);
     for (int i = part.x; i < part.y; i++) {
+      vec4 spot = thing(i, 0);
+      if (spot.w > 0.) {
+        vec3 q = ro - spot.xyz;
+        float h = dot(q, rd), s = h * h - dot(q, q) + spot.w * spot.w;
+        if (s < 0.) continue;
+        s = -h - sqrt(s);
+        if (s < 0. || s > far) continue;
+        far = s; which = i; n = (q + rd * s) / spot.w;
+        continue;
+      }
       vec4 r = thing(i, 2);
-      vec3 p = into(ro - thing(i, 0).xyz, r), d = into(rd, r);
+      vec3 p = into(ro - spot.xyz, r), d = into(rd, r);
+      if (spot.w < 0.) {
+        // A wheel is round, and flat on both sides.
+        float a = dot(d.yz, d.yz) + 1e-7, b = dot(p.yz, d.yz), w = b * b - a * (dot(p.yz, p.yz) - spot.w * spot.w);
+        if (w < 0.) continue;
+        w = sqrt(w);
+        float x = 1. / (abs(d.x) + 1e-7) * sign(d.x + 1e-9), k = abs(x) * thing(i, 1).x;
+        float in0 = -p.x * x - k, in1 = (-b - w) / a, t = max(in0, in1);
+        if (t > min(-p.x * x + k, (-b + w) / a) || t < 0. || t > far) continue;
+        far = t; which = i;
+        n = back(in1 > in0 ? vec3(0, (p + d * t).yz / -spot.w) : vec3(-sign(d.x), 0, 0), r);
+        continue;
+      }
       vec3 inv = 1. / (abs(d) + 1e-7) * sign(d + 1e-9);
       vec3 k = abs(inv) * thing(i, 1).xyz, a = -p * inv - k, z = -p * inv + k;
       float t = max(a.x, max(a.y, a.z)), e = min(z.x, min(z.y, z.z));
@@ -482,12 +515,34 @@ void main(){
   if (box >= 0 && (!got || far < t)) {
     vec3 p = ro + rd * far + bn * .04;
     vec4 paint = thing(box, 3); vec3 k = paint.rgb;
+    float ball = thing(box, 0).w, skin = ball > 0. ? thing(box, 1).y : 0.;
+    if (ball < 0.) {
+      // Grooves around a wheel, and holes in its rim, so you can see it turn.
+      vec4 r = thing(box, 2);
+      vec3 q = into(ro + rd * far - thing(box, 0).xyz, r);
+      float a = atan(q.z, q.y), u = length(q.yz) / -ball, small = smoothstep(90., 30., far * .2 / -ball);
+      if (abs(into(bn, r).x) < .5) k *= 1. - .4 * small * step(.52, fract(a * -thing(box, 1).z / 6.2832 + .25 * sign(q.x)));
+      else if (u < .62) {
+        k = dot(k, vec3(1)) < .5 ? vec3(.36, .37, .4) : k * .22;
+        if (u > .2 && u < .5 && cos(a * 5.) > .25) k *= 1. - .7 * small;
+      } else k *= .86;
+    }
+    if (ball > 0.) {
+      // A line on one side of it, so you can see it roll.
+      vec3 q = into(bn, thing(box, 2));
+      if (skin >= 0.) k *= 1. - .8 * step(.86, q.y) * step(abs(q.x), .1);
+      if (skin > 0.) k *= 1. - .2 * smoothstep(.34, .2, length(fract(q * 3.3 + .5) - .5)) * smoothstep(70., 25., far);
+    }
     float s = max(dot(bn, SUN), 0.);
     if (s > 0.) s *= shade(p, bn);
     float o = room(p, bn);
     col = k * (sunlight() * s + skylight(bn.y * .5 + .5) * o + lamps(p, bn, o) + uNight * .03);
     vec3 h = normalize(SUN - rd);
     col += vec3(1., .85, .65) * pow(max(dot(bn, h), 0.), 40.) * s * mix(.7, .12, uNight);
+    if (skin < 0.) {
+      vec3 r = reflect(rd, bn);
+      col += (k * .8 + .12) * sky(vec3(r.x, abs(r.y), r.z)) * o * (.35 + .65 * pow(1. - max(dot(bn, -rd), 0.), 3.));
+    }
     // Cut open, it lies under the lamp of whoever looks at it.
     if (uCut > 0. || uSee.w > 0.) col += k * (.3 + .8 * max(dot(bn, -rd), 0.));
     col += k * paint.w;
@@ -889,11 +944,12 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
         ball = Math.max(
           ball,
           Math.hypot(b[0] - mid[0], b[1] - mid[1], b[2] - mid[2]) +
-            Math.hypot(b[3], b[4], b[5]),
+            Math.hypot(b[3], b[5] && b[4], Math.max(0, b[5])),
         );
+        const round = b[5] ? (b[5] < 0 ? -b[4] : 0) : b[3];
         things.set(
           [
-            ...[b[0], b[1], b[2], 0, b[3], b[4], b[5], 0],
+            ...[b[0], b[1], b[2], round, b[3], b[4], b[5], 0],
             ...[Math.cos(b[6]), Math.sin(b[6]), Math.cos(b[7]), Math.sin(b[7])],
             ...[b[8], b[9], b[10], b[11]],
           ],

@@ -11,7 +11,7 @@ import {
   cubic,
   type Goal,
   HAND,
-  MACHINES,
+  machinesOf,
   type Reading,
   type Site,
   type Talk,
@@ -253,7 +253,7 @@ export function Menu({
       )}
       <h3>Drive</h3>
       <div className={styles.row} role="group" aria-label="Machines">
-        {MACHINES.map((m) => (
+        {machinesOf(goal.trip).map((m) => (
           <button
             key={m.id}
             type="button"
@@ -477,6 +477,7 @@ const THEN: Record<string, [string, string]> = {
   town: ["Wie komme ich nach Fürth?", "How do I get to Fürth?"],
   works: ["Was arbeitest du?", "What is your work?"],
   city: ["Was fehlt hier noch?", "What is still missing here?"],
+  room: ["Wie fährt der Rover?", "How does the rover drive?"],
 };
 interface Said {
   you?: boolean;
