@@ -62,7 +62,8 @@ export type Page =
   | "friends"
   | "trip"
   | "garage"
-  | "speed";
+  | "speed"
+  | "repo";
 
 /** The board on the platform: where the S-Bahn goes, and what is left there. */
 export function Board({ goal, go }: { goal: Goal; go(id: Trip["id"]): void }) {
@@ -83,9 +84,11 @@ export function Board({ goal, go }: { goal: Goal; go(id: Trip["id"]): void }) {
               <span aria-hidden="true">{t.icon}</span>
               <b>{t.name}</b>
               <small>{here ? "You are here" : t.line}</small>
-              <em aria-label={`${done} of ${main.length} done`}>
-                {done === main.length ? "✓" : `${done}/${main.length}`}
-              </em>
+              {!!main.length && (
+                <em aria-label={`${done} of ${main.length} done`}>
+                  {done === main.length ? "✓" : `${done}/${main.length}`}
+                </em>
+              )}
             </button>
           </li>
         );
@@ -152,6 +155,15 @@ export function Menu({
   const now = goal.level;
   const trip = TRIPS.find((t) => t.id === goal.trip)!;
   const tools: Array<[string, string, () => void]> = [
+    ...(goal.trip === "repo"
+      ? [
+          ["🐙", "Town hall", () => open("repo")] as [
+            string,
+            string,
+            () => void,
+          ],
+        ]
+      : []),
     ["🏗️", "Build", build],
     ["🚆", "S-Bahn", () => open("trip")],
     ["🗺️", "Map", () => open("map")],

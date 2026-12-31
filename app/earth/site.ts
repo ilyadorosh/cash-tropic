@@ -18,7 +18,7 @@ import {
 } from "./keep";
 import type { Place } from "../engine/keep";
 import { RING, ringAt } from "./land";
-import { LANDS, type Trip, TRIPS, type Way } from "./lands";
+import { LANDS, type Tag, type Trip, TRIPS, type Way } from "./lands";
 import { type Mishap, paid, shift, THERE, TOW } from "./jobs";
 import type { Level } from "./levels";
 import * as purse from "./purse";
@@ -294,6 +294,8 @@ export function createSite(
     kept(where: "" | "there" | "here"): void;
     /** You came to a place with a name. */
     place(name: string): void;
+    /** You knocked at a door of this land. */
+    door(id: string): void;
     /** You stand on the platform, and want to know where it goes. */
     leave(): void;
     broken(why: string): void;
@@ -684,7 +686,7 @@ export function createSite(
     trip.levels.filter((l) => l.when === what).forEach(win);
   const home = () => land.id === "town";
   /** Under which name this land is kept. A city has somebody it belongs to. */
-  const slot = () => (land.id === "city" ? map.slot() : land.id);
+  const slot = () => land.slot?.() ?? land.id;
   const build = createBuild(e, {
     ray(x, y) {
       return last3 && { eye: last3.eye, to: ray(last3, { x, y }) };
@@ -795,6 +797,11 @@ export function createSite(
       (best as { go(): void }).go();
       return "thing";
     }
+    const wall = land.wall && wallAt(v, { x, y });
+    if (wall) {
+      knockAt(wall);
+      return "thing";
+    }
     finger = { x, y };
     target(v);
     finger = null;
@@ -803,6 +810,20 @@ export function createSite(
     if (!spot || e.load < 1) return null;
     put(spot);
     return "block";
+  }
+  /** Whose wall is under your finger, however far away it is. */
+  function wallAt(v: View, at: { x: number; y: number }) {
+    const d = ray(v, at);
+    const from = Math.hypot(...v.eye.map((q, i) => q - [me.x, me.y, me.z][i]));
+    for (let t = from; t < 260; t += 0.25) {
+      const [a, b, c] = v.eye.map((q, i) => Math.floor(q + d[i] * t));
+      if (inside(a, b, c) && e.solid(a, b, c)) return land.wall!(a, b, c);
+    }
+    return null;
+  }
+  function knockAt(id: string) {
+    tell.door(id);
+    happened(id);
   }
   /** You turn the ring. */
   function wish() {
@@ -899,6 +920,9 @@ export function createSite(
     for (const s of [...land.signs, ...signs])
       if (far(s) < 3.4)
         all.push({ far: far(s), label: `Read: ${s.title}`, go: () => read(s) });
+    for (const d of land.doors?.() ?? [])
+      if (far(d) < 3.2)
+        all.push({ far: far(d), label: d.label, go: () => knockAt(d.id) });
     all.push(...life.near(me));
     if (level?.verb && !level.job && step < level.points!.length) {
       const [x, z] = goalAt(level);
@@ -2060,40 +2084,46 @@ export function createSite(
 
   /** The names of the buildings, as they float over them in the 3D city. */
   function names(v: View, flat: ReturnType<typeof onto>) {
-    const most = build.on ? 260 : 60;
+    const near = build.on ? 260 : 60;
+    // From above you want to see more of them than between the houses.
+    const wide = build.on ? 1 : 0.5;
     pen.textAlign = "center";
     pen.textBaseline = "middle";
     pen.font = `600 12px ${getComputedStyle(over).fontFamily}`;
     const taken: Array<[number, number, number]> = [];
-    const tags = map.labels().map((t) => ({
-      ...t,
-      far: Math.hypot(t.x - v.eye[0], t.y - v.eye[1], t.z - v.eye[2]),
-    }));
+    const tags: Array<Tag & { far: number; most: number }> = [];
+    for (const t of land.tags!()) {
+      const most = t.far ? t.far * wide : near;
+      const far = Math.hypot(t.x - v.eye[0], t.y - v.eye[1], t.z - v.eye[2]);
+      if (far < most) tags.push({ ...t, far, most });
+    }
     people.forEach(({ id, name, m, shout, until }) => {
       if (!id || (shout && until > clock)) return;
       const far = Math.hypot(m.x - v.eye[0], m.y - v.eye[1], m.z - v.eye[2]);
       const text = `💬 ${stageBadge(loadNpcMemory(id))}${name}`;
-      if (far < 80) tags.push({ text, x: m.x, y: m.y + 0.6, z: m.z, far });
+      if (far < 80)
+        tags.push({ text, x: m.x, y: m.y + 0.6, z: m.z, far, most: near });
     });
-    for (const t of tags.sort((a, b) => a.far - b.far)) {
-      const q = t.far < most && flat(t.x, t.y + 1.4, t.z, 1);
+    // As on a good map: districts from afar, and houses when you are close.
+    for (const t of tags.sort((a, b) => a.far / a.most - b.far / b.most)) {
+      if (taken.length > 14) break;
+      const q = flat(t.x, t.y + 1.4, t.z, 1);
       // At the top there is the map, and what to do.
       if (!q || q.y < 78) continue;
-      const wide = pen.measureText(t.text).width + 16;
+      const long = pen.measureText(t.text).width + 16;
       // Only one of two that would lie on top of each other.
       if (
         taken.some(
           ([x, y, w]) =>
-            Math.abs(y - q.y) < 24 && Math.abs(x - q.x) < (w + wide) / 2,
+            Math.abs(y - q.y) < 24 && Math.abs(x - q.x) < (w + long) / 2,
         )
       )
         continue;
-      if (taken.length > 14) break;
-      taken.push([q.x, q.y, wide]);
-      pen.globalAlpha = build.on ? 0.92 : clamp((most - t.far) / 20, 0, 0.92);
+      taken.push([q.x, q.y, long]);
+      pen.globalAlpha = build.on ? 0.92 : clamp((t.most - t.far) / 20, 0, 0.92);
       pen.fillStyle = "rgba(20,22,27,.6)";
       pen.beginPath();
-      pen.roundRect(q.x - wide / 2, q.y - 11, wide, 22, 11);
+      pen.roundRect(q.x - long / 2, q.y - 11, long, 22, 11);
       pen.fill();
       pen.fillStyle = "#fff";
       pen.fillText(t.text, q.x, q.y + 0.5);
@@ -2181,7 +2211,7 @@ export function createSite(
     };
 
     if (build.on) table(flat, line);
-    if (land.id === "city" && role !== "guest") names(v, flat);
+    if (land.tags && role !== "guest") names(v, flat);
     if (me.kind === "foot" && !build.on) {
       if (aim) {
         // The cell you look at, and a light touch where the next one goes.
@@ -2658,8 +2688,10 @@ export function createSite(
     }
     near =
       me.kind === "foot" && !ride && !build.on ? (nearby()?.label ?? "") : "";
-    const [area = null] = land.areas.filter(
-      (a) => Math.hypot(a.x - me.x, a.z - me.z) < a.r,
+    const area = land.areas.find(({ x, z, r, d }) =>
+      d
+        ? Math.abs(x - me.x) < r && Math.abs(z - me.z) < d
+        : Math.hypot(x - me.x, z - me.z) < r,
     );
     if (area && area.name !== area2) tell.place((area2 = area.name));
     if (
@@ -2868,15 +2900,21 @@ export function createSite(
     closed = false;
     let kept: Awaited<ReturnType<typeof load>> = null;
     tell.kept("");
-    if (land.id === "city") {
-      const { same } = await map.open();
-      Object.assign(land, map.places());
-      // Somebody built on it with another device since.
-      if (!same) await forget(slot()).catch(() => {});
-      if (gone) return;
-    }
+    let known = true;
+    if (land.open)
+      try {
+        const { same } = await land.open();
+        if (gone) return;
+        trip.levels = land.levels?.() ?? trip.levels;
+        // Somebody built on it with another device since.
+        if (!same) await forget(slot()).catch(() => {});
+      } catch (why) {
+        known = false;
+        tell.say(why instanceof Error ? why.message : "It can't be fetched.");
+      }
+    if (gone) return;
     try {
-      kept = await load(slot(), e, land.shape);
+      if (known) kept = await load(slot(), e, land.shape);
     } catch {
       // Private browsing, or a damaged save: a new land.
     }
@@ -3070,7 +3108,8 @@ export function createSite(
       const next = TRIPS.find((t) => t.id === id);
       if (!next || role !== "alone" || between)
         return tell.say("You are together here. Go home first, then travel.");
-      const same = next.land === trip.land;
+      // Another city from the same place has to be fetched, too.
+      const same = next.land === trip.land && !land.open;
       build.close();
       if (me !== walker) sit(walker);
       while (saving) await new Promise((done) => setTimeout(done, 60));
@@ -3240,7 +3279,7 @@ export function createSite(
     /** By U-Bahn. Whatever you were driving stays where it is. */
     travel(id: string) {
       build.close();
-      const stop = land.stops.find((s) => s.id === id);
+      const stop = land.stops.find((s) => s.id === id) ?? land.way?.(id);
       if (!stop) return false;
       // Whoever takes the U-Bahn isn't at work.
       this.quit();

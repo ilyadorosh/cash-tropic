@@ -19,6 +19,9 @@ import { Journey } from "./Journey";
 import { LANDS, type Trip, TRIPS } from "./lands";
 import type { Level } from "./levels";
 import { ahead, EMPTY, PARTS } from "./purse";
+import { ask as askFor, nameOf, part, repo, signed, wanted } from "./repo";
+import { nameFrom } from "./github";
+import { Reader, TownHall } from "./Reader";
 import { Speed } from "./Speed";
 import { Clock, Garage, Offer, Result } from "./Work";
 import type { Kind } from "../engine/machines";
@@ -105,6 +108,17 @@ export const SEEN = ["Faint", "Soft", "Clear"];
 const SEEN_AT = "earth-seen";
 const VIEW_AT = "earth-view";
 
+/** Whoever copies the address wants to share this very city. */
+function address(id: Trip["id"]) {
+  const code = id === "repo" && repo().name;
+  const inside = part() && `&in=${encodeURIComponent(part())}`;
+  history.replaceState(
+    null,
+    "",
+    `/game?mode=earth${code ? `&repo=${code}${inside}` : ""}`,
+  );
+}
+
 export default function Earthworks({ games }: { games?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
@@ -125,6 +139,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   const [page, setPage] = useState<Page | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
   const [chat, setChat] = useState<Chat | null>(null);
+  /** The door where you knocked: a file, if the city is made of files. */
+  const [door, setDoor] = useState("");
   const [plan, setPlan] = useState<Talk | null>(null);
   const [goal, setGoal] = useState<Goal>({
     level: null,
@@ -172,13 +188,14 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   /** What the phone does when you move it: steer and look, or show the way. */
   const [tilt, setTilt] = useState<"" | "lean" | "north">("");
   const building = grip.on;
-  const open = !!(page || reading || chat);
+  const open = !!(page || reading || chat || door);
   /** The same, for handlers that were made long ago. */
   const opened = useRef(open);
   opened.current = open;
 
   function shut() {
     setPage(null);
+    setDoor("");
     site.current?.close();
     site.current?.bye();
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -187,7 +204,15 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     document.exitPointerLock?.();
     site.current?.close();
     site.current?.bye();
+    setDoor("");
     setPage(next);
+  }
+  /** Along the signpost, or straight there from the list. */
+  function visitFile(path: string) {
+    site.current?.travel(path);
+    setKind(site.current?.mode() ?? "foot");
+    setPage(null);
+    setDoor(path);
   }
 
   useEffect(() => {
@@ -239,6 +264,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           document.exitPointerLock?.();
         },
         place: setHere,
+        door: (id) => {
+          setPage(null);
+          setDoor(id);
+          document.exitPointerLock?.();
+        },
         build: setGrip,
         kept: setKept,
         leave: () => show("trip"),
@@ -260,7 +290,9 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     // A link can lead straight to a place, and to what there is to do.
     const asked = new URLSearchParams(location.search);
     const own = asked.get("city");
-    const at = own ? "city" : asked.get("at");
+    const code = nameFrom(asked.get("repo") ?? "");
+    const at = own ? "city" : code ? "repo" : asked.get("at");
+    if (code) askFor(code, asked.get("in") ?? "");
     if (own) visit(own);
     const trip = TRIPS.find(
       (t) =>
@@ -289,7 +321,9 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       if (trip.levels.some((l) => l.id === at)) s.start(at);
       else s.travel(at);
       setKind(s.mode() ?? "foot");
-      history.replaceState(null, "", "/game?mode=earth");
+      const file = trip.id === "repo" && asked.get("file");
+      if (file && s.travel(file)) setDoor(file);
+      address(trip.id);
     });
     const letGo = createFingers(
       canvas.current!,
@@ -510,13 +544,16 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     setKind(site.current?.mode() ?? "foot");
   }
   /** By S-Bahn. The ride is as long as it takes, and never too short to see. */
-  async function leave(id: Trip["id"]) {
-    const to = TRIPS.find((t) => t.id === id)!;
+  async function leave(id: Trip["id"], again = false) {
+    const trip = TRIPS.find((t) => t.id === id)!;
+    const code = id === "repo";
+    const to = code ? { ...trip, name: wanted() } : trip;
     if (facts.role !== "alone") {
       shut();
       return setSaid("You are together here. Go home first, then travel.");
     }
-    if (journey || id === goal.trip) return shut();
+    if (journey || (id === goal.trip && !again))
+      return code && !journey ? show("repo") : shut();
     shut();
     setHere("");
     setWon(null);
@@ -530,7 +567,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     await site.current?.go(id);
     await least;
     setJourney({ to, there: true });
-    setHere(to.name);
+    setHere((code && signed()) || trip.name);
+    address(id);
     setTimeout(() => setJourney(null), 620);
   }
   function see(next: View) {
@@ -721,7 +759,33 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   }, [now.text, kind, open]);
   const act = foot ? facts.near : kind === "drone" ? "Land" : "Get out";
 
-  const sheet = reading ? (
+  const sheet = door ? (
+    <Sheet
+      title={/[*…/]$/.test(door) ? "Many files, one house" : nameOf(door)}
+      close={shut}
+      size="tall"
+      key={`door${door}`}
+    >
+      <Reader
+        path={door}
+        go={visitFile}
+        visit={() => void leave("repo", true)}
+      />
+    </Sheet>
+  ) : page === "repo" ? (
+    <Sheet
+      title={signed() || "Code as a city"}
+      close={shut}
+      size="tall"
+      key="repo"
+    >
+      <TownHall
+        go={visitFile}
+        visit={() => void leave("repo", true)}
+        say={setSaid}
+      />
+    </Sheet>
+  ) : reading ? (
     <Sheet title={reading.title} close={shut} key="reading">
       <Card sign={reading} erase={() => site.current?.erase(reading)} />
     </Sheet>

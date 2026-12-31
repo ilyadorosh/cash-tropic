@@ -44,6 +44,32 @@ const works = (ink: string, night: boolean) =>
         )}<rect x="256" y="168" width="24" height="7" fill="#ff8a3c"/></g>`,
   );
 /** Whatever stands right next to the line: trees by day, lights by night. */
+/** A city out of code: brackets as towers, and the houses between them. */
+const code = (ink: string, night: boolean) =>
+  strip(
+    900,
+    190,
+    `<g fill="${ink}" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="700"><path d="M0 190v-28h70v-26l18-18 18 18v26h84v-40h34v40h96v-30l20-20 20 20v30h90v-52h30v52h110v-34l16-16 16 16v34h90v-44h40v44h148v28Z"/>${[
+      ["{", 126, 150, 128],
+      ["}", 262, 150, 128],
+      ["&lt;/&gt;", 372, 158, 60],
+      ["( )", 520, 152, 84],
+      ["[", 668, 152, 116],
+      ["]", 790, 152, 116],
+      [";", 850, 158, 70],
+    ]
+      .map(
+        ([text, x, y, size]) =>
+          `<text x="${x}" y="${y}" font-size="${size}">${text}</text>`,
+      )
+      .join("")}</g>` +
+      `<g fill="${lit(night)}">${[28, 52, 90, 206, 340, 452, 610, 712, 760]
+        .map(
+          (x, i) =>
+            `<rect x="${x}" y="${170 - (i % 2) * 6}" width="4" height="6"/>`,
+        )
+        .join("")}</g>`,
+  );
 const close = (night: boolean) =>
   strip(
     1400,
@@ -76,7 +102,7 @@ const wires = (ink: string) =>
  */
 export function Journey({ to, there }: { to: Trip; there: boolean }) {
   const { night } = to;
-  const far = to.land === "works" ? works : town;
+  const far = to.land === "works" ? works : to.land === "repo" ? code : town;
   const [back, front] = night ? ["#26345e", "#0c1224"] : ["#a8899a", "#5b4a5c"];
   const layer = (image: string, wide: number, time: number): CSSProperties => ({
     backgroundImage: image,
