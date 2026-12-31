@@ -27,6 +27,9 @@ export function Bar({
   turn,
   copy,
   razed,
+  build,
+  tilt,
+  lean,
 }: {
   view: View;
   see(next: View): void;
@@ -40,6 +43,10 @@ export function Bar({
   turn(): void;
   copy(): void;
   razed: number;
+  build(): void;
+  /** Look around by turning the phone. Only there if it has a sensor. */
+  tilt: boolean;
+  lean?: () => void;
 }) {
   if (view !== "all")
     return (
@@ -86,6 +93,8 @@ export function Bar({
         : kind === "drone"
           ? [{ name: "Copy what you see", on: false, go: copy }]
           : [];
+  if (lean && (kind === "foot" || kind === "drone"))
+    chips.unshift({ name: "📱 Tilt to look", on: tilt, go: lean });
   return (
     <div className={styles.bar} data-view={view}>
       {chips.length > 0 && (
@@ -110,6 +119,14 @@ export function Bar({
         </p>
       )}
       <div className={styles.rides} role="group" aria-label="Machines">
+        <button
+          type="button"
+          aria-label="Build: place, move, copy"
+          title="Build (B)"
+          onClick={build}
+        >
+          🏗️
+        </button>
         {MACHINES.map((m) => (
           <button
             key={m.id}

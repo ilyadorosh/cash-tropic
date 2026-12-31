@@ -345,3 +345,43 @@ export const SHIFTS: Level[] = [
     after: "Ore, steel, engines, cars. All of it at once.",
   },
 ];
+
+/** In your own city, to find out what your hands can do there. */
+export const SITES: Level[] = [
+  {
+    id: "place",
+    icon: "🏠",
+    place: "Your city",
+    title: "Build a house",
+    de: "Bau ein Haus!",
+    how: "Tap 🏗️ at the bottom, and then a house.",
+    at: [294, 239],
+    start: "middle",
+    when: "placed",
+    after: "It is on your map now.",
+  },
+  {
+    id: "pull",
+    icon: "✋",
+    place: "Your city",
+    title: "Pull it somewhere else",
+    de: "Zieh es an einen anderen Ort!",
+    how: "Tap it, then pull. A second finger turns it.",
+    at: [294, 239],
+    start: "middle",
+    when: "moved",
+    after: "That works with every wall, in the old town too.",
+  },
+  {
+    id: "lane",
+    icon: "🛣️",
+    place: "Your city",
+    title: "Draw a road to it",
+    de: "Zeichne eine Straße!",
+    how: "Tap 🛣️ and pull over the ground.",
+    at: [294, 239],
+    start: "middle",
+    when: "road",
+    after: "Now try the bulldozer on it.",
+  },
+];

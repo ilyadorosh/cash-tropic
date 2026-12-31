@@ -1,5 +1,7 @@
 import { BED } from "./campus";
 import { bell } from "./bell";
+import { createBuild, type Grip } from "./build";
+import * as map from "./city";
 import { CARS } from "./works";
 import { createHill } from "./hill";
 import {
@@ -77,12 +79,20 @@ import type { Sign } from "./signs";
 import {
   FELL,
   type Line as LineOf,
+  locals,
   next,
   type Person,
   say,
   settle,
   stroll,
 } from "./people";
+import {
+  greetingFor,
+  loadNpcMemory,
+  recordMeeting,
+  stageBadge,
+} from "../game/NpcMemory";
+import type { NPCDialogue } from "../game/types";
 import { createHost, createVisit, type Host, type Visit } from "./together";
 
 export const MACHINES: Array<{
@@ -185,6 +195,9 @@ export interface Chat {
   who: number;
   name: string;
   line: LineOf;
+  /** What they were given to say in the editor, with answers to choose. */
+  id?: string;
+  tree?: NPCDialogue[];
 }
 /** A sign, and the pages if it is the town's book. */
 export type Reading = Sign & { pages?: Page[] };
@@ -211,6 +224,10 @@ export function createSite(
     /** You finished a level. */
     won(l: Level): void;
     chat(c: Chat | null): void;
+    /** What you hold while you build. */
+    build(g: Grip): void;
+    /** Whether your city is in the database, or only on this device. */
+    kept(where: "" | "there" | "here"): void;
     /** You came to a place with a name. */
     place(name: string): void;
     /** You stand on the platform, and want to know where it goes. */
@@ -324,6 +341,7 @@ export function createSite(
   const touch = matchMedia("(pointer: coarse)").matches;
 
   const hands = (): Hands => {
+    if (build.on) return { gas: 0, steer: 0, lift: 0, dig: false, dump: false };
     const key = (a: string, b: string) =>
       (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0);
     const h: Hands = {
@@ -478,6 +496,25 @@ export function createSite(
   const happened = (what: string) =>
     trip.levels.filter((l) => l.when === what).forEach(win);
   const home = () => land.id === "town";
+  /** Under which name this land is kept. A city has somebody it belongs to. */
+  const slot = () => (land.id === "city" ? map.slot() : land.id);
+  const build = createBuild(e, {
+    ray(x, y) {
+      return last3 && { eye: last3.eye, to: ray(last3, { x, y }) };
+    },
+    look,
+    mapped: () => land.id === "city",
+    tell: tell.build,
+    say: tell.say,
+    happened,
+    changed() {
+      lastBuilt = clock;
+      renamed = land.id === "city";
+      // Soon, but not while you are still pulling.
+      savedAt = Math.min(savedAt, clock - 6.6);
+    },
+    buzz: () => void navigator.vibrate?.(10),
+  });
 
   /** From your eye through this place on the screen. */
   function ray(v: View, at: { x: number; y: number } | null) {
@@ -494,7 +531,7 @@ export function createSite(
   function target(v: View) {
     aim = null;
     // Without a mouse nothing is aimed at until a finger is there.
-    if (me.kind !== "foot" || (touch && !finger)) return;
+    if (build.on || me.kind !== "foot" || (touch && !finger)) return;
     const d = ray(v, finger);
     const from = Math.hypot(v.eye[0] - me.x, v.eye[2] - me.z);
     let free: number[] | null = null;
@@ -598,11 +635,18 @@ export function createSite(
   function meet(p: Person) {
     const k = plan ? plan.who.indexOf(people.indexOf(p)) : -1;
     if (k >= 0 && plan && !plan.heard[k]) return hear(k, p);
-    next(p, clock, clock - lastBuilt < 90);
+    if (p.id && p.tree) {
+      // They remember you, the way they do in the 3D city.
+      const before = greetingFor(loadNpcMemory(p.id));
+      recordMeeting(p.id);
+      const first = p.tree[0].text;
+      say(p, before ? [before, first] : [first, ""], clock, 6);
+    } else next(p, clock, clock - lastBuilt < 90);
     p.until = clock + 6;
     chatting = people.indexOf(p);
     look.yaw = Math.atan2(p.m.x - me.x, p.m.z - me.z);
-    tell.chat({ who: chatting, name: p.name, line: p.shout! });
+    const { name, id, tree } = p;
+    tell.chat({ who: chatting, name, line: p.shout!, id, tree });
   }
 
   const over2 = (m: Machine) => e.top(m.x, m.z) > m.y + 1.5;
@@ -730,7 +774,7 @@ export function createSite(
     show();
     if (role === "guest") return;
     host?.tell(town());
-    keepTown(land.id, { signs, book, plan }).catch(() => {});
+    keepTown(slot(), { signs, book, plan }).catch(() => {});
   }
   const town = () => ({
     t: "town",
@@ -881,7 +925,7 @@ export function createSite(
       happened("car");
       const c = m.x - CARS.x;
       const d = m.z - CARS.z;
-      if (!home() && c > 0 && c < CARS.w && d > 0 && d < CARS.d)
+      if (land.id === "works" && c > 0 && c < CARS.w && d > 0 && d < CARS.d)
         happened("new car");
     }
     aboard = null;
@@ -900,6 +944,13 @@ export function createSite(
 
   function moment() {
     const h = hands();
+    if (build.on && count % 30 === 0) build.check();
+    if (build.on)
+      build.pan(
+        Number(held.has("up")) - Number(held.has("down")),
+        Number(held.has("right")) - Number(held.has("left")),
+        STEP,
+      );
     stroll(people, e, me, clock, STEP);
     if (role !== "guest") {
       const watched = (m: Machine) => hill.near(m.x, m.z);
@@ -940,7 +991,8 @@ export function createSite(
         if (m !== me && (m !== walker || me.kind === "drone"))
           if (m.kind !== "drone" && m.kind !== "lifter") rest(m);
     // On somebody else's land the ground only moves in their browser.
-    if (role !== "guest") e.step();
+    // Nothing falls while you hold it in your hand.
+    if (role !== "guest" && !build.lifting) e.step();
     for (let f = e.falls.pop(); f; f = e.falls.pop()) {
       crash(f);
       host?.tell({ t: "fall", ...f });
@@ -1380,12 +1432,15 @@ export function createSite(
   }
 
   function eyes(dt: number): View & { under: boolean; close: boolean } {
-    const { far } = MACHINES.find((k) => k.id === me.kind)!;
-    const thin = slim(me.kind);
-    const foot = me.kind === "foot";
+    // While you build you look down on it, like on a table.
+    const bird = build.on;
+    const far = bird ? 74 : MACHINES.find((k) => k.id === me.kind)!.far;
+    const thin = !bird && slim(me.kind);
+    const foot = !bird && me.kind === "foot";
     // It swings back behind you, once you drive and stop looking around.
     if (
       !foot &&
+      !bird &&
       clock - look.at > (thin ? 0.7 : 1.2) &&
       Math.abs(me.speed) > 3
     ) {
@@ -1398,18 +1453,21 @@ export function createSite(
     const below = me.kind === "lifter" ? e.top(me.x, me.z) : me.y;
     // On foot you look over your own shoulder, so the middle stays free.
     const aside = foot ? 0.75 : 0;
-    const middle = {
-      x: me.x - Math.cos(look.yaw) * aside,
-      // The lifter shares the picture with the place it hangs over.
-      y:
-        me.kind === "lifter"
-          ? below + (me.y - below) * 0.42
-          : me.y + (foot ? 1.05 : thin ? 1.1 : me.kind === "borer" ? BORE : 7),
-      z: me.z + Math.sin(look.yaw) * aside,
-    };
+    const middle = bird
+      ? { ...build.focus }
+      : {
+          x: me.x - Math.cos(look.yaw) * aside,
+          // The lifter shares the picture with the place it hangs over.
+          y:
+            me.kind === "lifter"
+              ? below + (me.y - below) * 0.42
+              : me.y +
+                (foot ? 1.05 : thin ? 1.1 : me.kind === "borer" ? BORE : 7),
+          z: me.z + Math.sin(look.yaw) * aside,
+        };
     const near = 1 - Math.exp(-dt / (thin ? 0.035 : 0.06));
     // The road may be bumpy. The picture isn't.
-    const car = me.kind === "car";
+    const car = !bird && me.kind === "car";
     const calm = car ? 1 - Math.exp(-dt / 0.16) : near;
     fast += ((car ? me.speed : 0) - fast) * (1 - Math.exp(-dt / 0.5));
     seen.x += (middle.x - seen.x) * near;
@@ -1418,10 +1476,10 @@ export function createSite(
     // Upright screens need to stand further back.
     const wide = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     let d =
-      (far + fast * 0.07 + (thin ? 0 : (me.y - below) * 0.9)) *
+      (far + fast * 0.07 + (thin || bird ? 0 : (me.y - below) * 0.9)) *
       look.zoom *
       (wide < 1 && !foot ? 1.3 : 1);
-    const low = !thin && e.top(me.x, me.z) > me.y + 13;
+    const low = !thin && !bird && e.top(me.x, me.z) > me.y + 13;
     small = low;
     const nose = [Math.sin(me.yaw), Math.cos(me.yaw)];
     let { tilt } = look;
@@ -1455,7 +1513,8 @@ export function createSite(
         let i = 0;
         i < 22 &&
         ((eye[1] < e.top(eye[0], eye[2]) + 3 && e.top(eye[0], eye[2]) < 96) ||
-          free([seen.x, seen.y - 2, seen.z], eye, 1) < d * 0.9);
+          // From the table you look over the roofs, not between them.
+          (!bird && free([seen.x, seen.y - 2, seen.z], eye, 1) < d * 0.9));
         i++
       )
         eye = place((tilt = Math.min(1.45, tilt + 0.06)));
@@ -1719,6 +1778,100 @@ export function createSite(
     pen.globalAlpha = 1;
   }
 
+  /** The names of the buildings, as they float over them in the 3D city. */
+  function names(v: View, flat: ReturnType<typeof onto>) {
+    const most = build.on ? 260 : 60;
+    pen.textAlign = "center";
+    pen.textBaseline = "middle";
+    pen.font = `600 12px ${getComputedStyle(over).fontFamily}`;
+    const taken: Array<[number, number, number]> = [];
+    const tags = map.labels().map((t) => ({
+      ...t,
+      far: Math.hypot(t.x - v.eye[0], t.y - v.eye[1], t.z - v.eye[2]),
+    }));
+    people.forEach(({ id, name, m, shout, until }) => {
+      if (!id || (shout && until > clock)) return;
+      const far = Math.hypot(m.x - v.eye[0], m.y - v.eye[1], m.z - v.eye[2]);
+      const text = `💬 ${stageBadge(loadNpcMemory(id))}${name}`;
+      if (far < 80) tags.push({ text, x: m.x, y: m.y + 0.6, z: m.z, far });
+    });
+    for (const t of tags.sort((a, b) => a.far - b.far)) {
+      const q = t.far < most && flat(t.x, t.y + 1.4, t.z, 1);
+      // At the top there is the map, and what to do.
+      if (!q || q.y < 78) continue;
+      const wide = pen.measureText(t.text).width + 16;
+      // Only one of two that would lie on top of each other.
+      if (
+        taken.some(
+          ([x, y, w]) =>
+            Math.abs(y - q.y) < 24 && Math.abs(x - q.x) < (w + wide) / 2,
+        )
+      )
+        continue;
+      if (taken.length > 14) break;
+      taken.push([q.x, q.y, wide]);
+      pen.globalAlpha = build.on ? 0.92 : clamp((most - t.far) / 20, 0, 0.92);
+      pen.fillStyle = "rgba(20,22,27,.6)";
+      pen.beginPath();
+      pen.roundRect(q.x - wide / 2, q.y - 11, wide, 22, 11);
+      pen.fill();
+      pen.fillStyle = "#fff";
+      pen.fillText(t.text, q.x, q.y + 0.5);
+    }
+    pen.globalAlpha = 1;
+  }
+  /** The box around what you hold, and the road that is about to be. */
+  function table(
+    flat: ReturnType<typeof onto>,
+    line: (points: Array<[number, number, number]>, close?: boolean) => void,
+  ) {
+    const { held, line: way, road, lifted } = build.marks();
+    pen.lineCap = pen.lineJoin = "round";
+    if (held) {
+      const { x, y, z, p } = held;
+      const g = 0.15;
+      const c = (i: number, j: number, k: number): [number, number, number] => [
+        i ? x + p.w + g : x - g,
+        j ? y + p.h + g : y + 0.05,
+        k ? z + p.d + g : z - g,
+      ];
+      const lines = () => {
+        for (const j of [0, 1])
+          line([c(0, j, 0), c(1, j, 0), c(1, j, 1), c(0, j, 1)], true);
+        for (const [i, k] of [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ])
+          line([c(i, 0, k), c(i, 1, k)]);
+      };
+      pen.strokeStyle = "rgba(20,22,27,.45)";
+      pen.lineWidth = 5;
+      lines();
+      pen.strokeStyle = "#fff";
+      pen.lineWidth = lifted ? 2.6 : 1.8;
+      lines();
+    }
+    const ways: Array<Array<[number, number, number]>> = [];
+    if (way) ways.push([way.a, way.b]);
+    if (road)
+      ways.push(
+        road.points.map((q) => [map.toX(q.x), land.far + 0.2, map.toZ(q.y)]),
+      );
+    ways.forEach((points) => {
+      const q = flat(...points[0], 1);
+      pen.strokeStyle = "rgba(255,255,255,.55)";
+      pen.lineWidth = clamp((q?.s ?? 3) * 5, 6, 60);
+      line(points);
+      pen.strokeStyle = "#fff";
+      pen.lineWidth = 2;
+      pen.setLineDash([9, 8]);
+      line(points);
+      pen.setLineDash([]);
+    });
+  }
+
   function sketch(v: View) {
     const w = over.clientWidth;
     const h = over.clientHeight;
@@ -1747,7 +1900,9 @@ export function createSite(
       pen.stroke();
     };
 
-    if (me.kind === "foot") {
+    if (build.on) table(flat, line);
+    if (land.id === "city" && role !== "guest") names(v, flat);
+    if (me.kind === "foot" && !build.on) {
       if (aim) {
         // The cell you look at, and a light touch where the next one goes.
         const [x, y, z] = aim.hit;
@@ -1773,8 +1928,8 @@ export function createSite(
         pen.fill();
       }
     }
-    lights(v);
-    beacon(v);
+    if (!build.on) lights(v);
+    if (!build.on) beacon(v);
     others.forEach((o) => {
       // Behind a hill you still see where your friends are.
       const high = o.m.kind === "wheel" ? 20 : slim(o.m.kind) ? 1.5 : 9;
@@ -2147,7 +2302,7 @@ export function createSite(
 
   /** Keeps the way to the light up to date, a little in every frame. */
   function guide() {
-    if (!level || (me.kind !== "foot" && me.kind !== "car")) {
+    if (!level || build.on || (me.kind !== "foot" && me.kind !== "car")) {
       trail = [];
       lead = null;
       return;
@@ -2201,7 +2356,8 @@ export function createSite(
       saved = -1;
       tell.say("The ring is closed. Protons are on their way.");
     }
-    near = me.kind === "foot" && !ride ? (nearby()?.label ?? "") : "";
+    near =
+      me.kind === "foot" && !ride && !build.on ? (nearby()?.label ?? "") : "";
     const [area = null] = land.areas.filter(
       (a) => Math.hypot(a.x - me.x, a.z - me.z) < a.r,
     );
@@ -2223,21 +2379,39 @@ export function createSite(
     });
   }
 
+  /** A new name changes no cell, but it wants to be kept as well. */
+  let renamed = false;
+  let sentAt = 0;
   async function save() {
     savedAt = clock;
     // Somebody else's land is not yours to keep.
     if (saving || gone || between || !me || role === "guest") return;
+    // What you have in your hand right now stands nowhere yet.
+    if (build.lifting) return;
     saving = true;
     const mark = e.changes;
     const here = place(me);
     const rest = [walker, ...fleet].filter((m) => m !== me).map(place);
     const spotted = JSON.stringify(here);
     try {
-      if (spotted !== stayed) await stay(land.id, here, rest);
+      if (spotted !== stayed) await stay(slot(), here, rest);
       stayed = spotted;
-      if (saved !== mark) {
-        await keep(land.id, e, here, rest, closed);
-        localStorage.setItem(`earth-razed-${land.id}`, String(e.razed));
+      if (saved !== mark || renamed) {
+        renamed = false;
+        // First what is on the map, so both of them tell the same story.
+        const sent = land.id === "city" ? map.save(e) : null;
+        await keep(slot(), e, here, rest, closed);
+        localStorage.setItem(`earth-razed-${slot()}`, String(e.razed));
+        if (sent) {
+          map.settled();
+          tell.kept((await sent) ? "there" : "here");
+        }
+        sentAt = clock;
+      } else if (land.id === "city" && map.behind() && clock - sentAt > 45) {
+        // The database didn't answer last time.
+        sentAt = clock;
+        tell.kept((await map.save(e)) ? "there" : "here");
+        map.settled();
       }
       saved = mark;
     } catch {
@@ -2269,6 +2443,18 @@ export function createSite(
       return m;
     });
     people = settle(e, land.homes, land.voices);
+    if (land.id === "city" && role !== "guest")
+      people.push(
+        ...locals(
+          e,
+          map.city().npcs.map((npc) => ({
+            npc,
+            x: map.toX(npc.position.x) + 0.5,
+            z: map.toZ(npc.position.y) + 0.5,
+          })),
+          land.far + 3,
+        ),
+      );
     const { x, z, yaw } = land.begin;
     walker = at("foot", x, z, yaw);
     // Under the roof of the platform, not on top of it.
@@ -2340,19 +2526,27 @@ export function createSite(
     e.load = 0;
     closed = false;
     let kept: Awaited<ReturnType<typeof load>> = null;
+    tell.kept("");
+    if (land.id === "city") {
+      const { same } = await map.open();
+      Object.assign(land, map.places());
+      // Somebody built on it with another device since.
+      if (!same) await forget(slot()).catch(() => {});
+      if (gone) return;
+    }
     try {
-      kept = await load(land.id, e, land.shape);
+      kept = await load(slot(), e, land.shape);
     } catch {
       // Private browsing, or a damaged save: a new land.
     }
     if (gone) return;
     if (!kept) land.shape(e);
-    e.razed = kept ? Number(localStorage.getItem(`earth-razed-${land.id}`)) : 0;
+    e.razed = kept ? Number(localStorage.getItem(`earth-razed-${slot()}`)) : 0;
     done = new Set(await loadDone().catch(() => undefined));
     if (gone) return;
     begin();
     pick(upcoming());
-    const agreed = await loadTown(land.id).catch(() => undefined);
+    const agreed = await loadTown(slot()).catch(() => undefined);
     if (gone) return;
     signs = agreed?.signs ?? [];
     book = agreed?.book ?? [];
@@ -2420,6 +2614,37 @@ export function createSite(
         else lastBuilt = clock;
       }
     },
+    /** The table for building: on, or back to where you stood. */
+    building(yes: boolean) {
+      if (yes === build.on) return;
+      if (yes && role === "guest")
+        return tell.say(
+          "This is your friend's land. Dig, or go home to build.",
+        );
+      if (yes) {
+        if (me !== walker) sit(walker);
+        ride = null;
+        errand = null;
+        held.clear();
+        build.open(
+          me.x + Math.sin(look.yaw) * 12,
+          me.y + 2,
+          me.z + Math.cos(look.yaw) * 12,
+        );
+        return;
+      }
+      build.close();
+      look.tilt = 0.12;
+      look.zoom = 1;
+      // Somebody may have put a house on you.
+      walker.y = Math.max(walker.y, e.top(walker.x, walker.z, walker.y + 2));
+      if (e.solid(walker.x, walker.y + 0.5, walker.z))
+        walker.y = e.top(walker.x, walker.z);
+      void save();
+    },
+    build,
+    /** The city is gone from the screen, and this one takes its place. */
+    link: () => `${location.origin}/game?mode=earth&city=${map.key()}`,
     stick(x: number, y: number) {
       stick.x = x;
       stick.y = y;
@@ -2430,6 +2655,16 @@ export function createSite(
         look.tilt + dy * 0.005,
         slim(me.kind) ? -1.2 : -0.15,
         1.45,
+      );
+      look.at = clock;
+    },
+    /** The same by turning the phone, as far as you turn it. */
+    lean(yaw: number, nod: number) {
+      look.yaw += yaw;
+      look.tilt = clamp(
+        look.tilt - nod,
+        build.on ? 0.12 : slim(me.kind) ? -1.2 : -0.15,
+        build.on ? 1.5 : 1.45,
       );
       look.at = clock;
     },
@@ -2456,6 +2691,7 @@ export function createSite(
       if (!next || role !== "alone" || between)
         return tell.say("You are together here. Go home first, then travel.");
       const same = next.land === trip.land;
+      build.close();
       if (me !== walker) sit(walker);
       while (saving) await new Promise((done) => setTimeout(done, 60));
       await save();
@@ -2505,10 +2741,12 @@ export function createSite(
       tell.chat(null);
     },
     zoom(by: number) {
-      look.zoom = clamp(look.zoom * by, slim(me.kind) ? 0.1 : 0.4, 4.5);
+      if (build.on) look.zoom = clamp(look.zoom * by, 0.18, 3.2);
+      else look.zoom = clamp(look.zoom * by, slim(me.kind) ? 0.1 : 0.4, 4.5);
     },
     /** Calls a machine to where you are, or gets out of the one you are in. */
     use(kind: Kind) {
+      this.building(false);
       if (me.kind === kind) return;
       if (kind === "foot") return sit(walker);
       const { x, y, z, yaw } = me;
@@ -2579,6 +2817,7 @@ export function createSite(
     },
     /** By U-Bahn. Whatever you were driving stays where it is. */
     travel(id: string) {
+      build.close();
       const stop = land.stops.find((s) => s.id === id);
       if (!stop) return false;
       if (me !== walker) sit(walker);
@@ -2648,6 +2887,12 @@ export function createSite(
     },
     async again() {
       if (role !== "alone") return;
+      build.close();
+      // Your city starts over with whatever is in the editor right now.
+      if (land.id === "city") {
+        await map.open("editor");
+        Object.assign(land, map.places());
+      }
       e.cells.fill(0);
       e.load = 0;
       e.razed = 0;
@@ -2664,7 +2909,7 @@ export function createSite(
       tell.kind("foot");
       pick(upcoming());
       goal();
-      await forget(land.id).catch(() => {});
+      await forget(slot()).catch(() => {});
       await keepDone(Array.from(done)).catch(() => {});
     },
     /** For pictures: this many, however long it takes. */

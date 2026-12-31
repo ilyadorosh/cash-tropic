@@ -1,6 +1,7 @@
 import { type Ride, RIDES } from "./campus";
+import { places, shape as drawn, STATION as PLATFORM } from "./city";
 import { shape as valley } from "./land";
-import { type Level, LEVELS, NIGHTS, SHIFTS } from "./levels";
+import { type Level, LEVELS, NIGHTS, SHIFTS, SITES } from "./levels";
 import type { Bend } from "./light";
 import type { Kind } from "./machines";
 import type { Earth } from "./matter";
@@ -33,7 +34,7 @@ export interface Area {
 export type Way = Ride & { done?: string };
 /** Ground to walk on, and whatever stands and lives there. */
 export interface Land {
-  id: "town" | "works";
+  id: "town" | "works" | "city";
   shape(e: Earth): void;
   stops: Stop[];
   signs: Sign[];
@@ -308,11 +309,45 @@ const works: Land = {
   rail: bend(TRACK),
 };
 
-export const LANDS = { town, works };
+/** What was placed on the map in the editor. It is filled in once it is here. */
+const city: Land = {
+  id: "city",
+  shape: drawn,
+  ...places(),
+  signs: [],
+  ways: [],
+  homes: [{ x: 288, z: 232, many: 14, wide: 110, y: G + 2 }],
+  voices: {
+    any: [
+      ["Hier wird viel gebaut.", "There is a lot of building going on here."],
+      ["Baust du auch ein Haus?", "Are you building a house, too?"],
+      ["Gestern war hier noch nichts.", "Yesterday there was nothing here."],
+      ["Ich suche eine Wohnung.", "I am looking for a flat."],
+      ["Wann kommt der Bus?", "When does the bus come?"],
+    ],
+    near: [],
+  },
+  fleet: [
+    ["car", 312, 436, Math.PI],
+    ["drone", 286, 436, 0.4],
+    ["wheel", 340, 420, 2.6],
+    ["dozer", 326, 436, Math.PI],
+    ["borer", 360, 430, 2.6],
+    ["lifter", 262, 432, 0.4],
+    ["car", 316, 436, Math.PI],
+  ],
+  // In front of the station, with the city before you and the train behind.
+  begin: { x: PLATFORM.x - 10, z: PLATFORM.z - 15, yaw: Math.PI },
+  station: PLATFORM,
+  arrive: { x: PLATFORM.x - 10, z: PLATFORM.z - 15, yaw: Math.PI },
+  far: G,
+};
+
+export const LANDS = { town, works, city };
 
 /** Where the S-Bahn goes. Some places are worth going to twice. */
 export interface Trip {
-  id: "town" | "night" | "works";
+  id: "town" | "night" | "works" | "city";
   land: Land["id"];
   icon: string;
   name: string;
@@ -351,6 +386,16 @@ export const TRIPS: Trip[] = [
     line: "Trains, a furnace, a car works and an Autobahn",
     night: false,
     levels: SHIFTS,
+  },
+  {
+    id: "city",
+    land: "city",
+    icon: "🏗️",
+    name: "Your city",
+    de: "Deine Stadt",
+    line: "The map from your editor. Build, move and break it",
+    night: false,
+    levels: SITES,
   },
 ];
 export const ALL_LEVELS = TRIPS.flatMap((t) => t.levels);

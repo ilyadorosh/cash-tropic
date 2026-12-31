@@ -75,6 +75,11 @@ export function createFingers(
     const spent = tell.away();
     world.setPointerCapture(e.pointerId);
     const { x, y } = place(e);
+    const table = site()?.build;
+    if (table?.on) {
+      table.down(e.pointerId, x, y, false);
+      return;
+    }
     const f: Finger = {
       x0: x,
       y0: y,
@@ -105,7 +110,11 @@ export function createFingers(
   }
   function move(e: PointerEvent) {
     const f = all.get(e.pointerId);
-    if (!f) return;
+    if (!f) {
+      if (e.pointerType === "mouse") return;
+      const { x, y } = place(e);
+      return site()?.build.move(e.pointerId, x, y);
+    }
     const was = { x: f.x, y: f.y };
     Object.assign(f, place(e));
     if (f.role === "") {
@@ -133,7 +142,11 @@ export function createFingers(
   }
   function up(e: PointerEvent) {
     const f = all.get(e.pointerId);
-    if (!f) return;
+    if (!f) {
+      if (e.pointerType === "mouse") return;
+      const { x, y } = place(e);
+      return site()?.build.up(e.pointerId, x, y, e.type === "pointerup");
+    }
     all.delete(e.pointerId);
     clearTimeout(f.timer);
     const s = site();

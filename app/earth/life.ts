@@ -81,7 +81,12 @@ function town(land: Land, e: Earth, hooks: Hooks, done: Set<string>): Life {
     last: "",
   };
   const all = decks(train);
-  const lamps = NIGHTS[0].points!.map(([x, z]) => ({ x, y: e.top(x, z), z }));
+  // The lanterns only stand in the old town.
+  const lamps = (land.id === "town" ? NIGHTS[0].points! : []).map(([x, z]) => ({
+    x,
+    y: e.top(x, z),
+    z,
+  }));
   const on = new Set<number>(
     done.has(NIGHTS[0].id) ? lamps.map((_, i) => i) : [],
   );
@@ -124,7 +129,8 @@ function town(land: Land, e: Earth, hooks: Hooks, done: Set<string>): Life {
       bell(392 * [1, 1.125, 1.25, 1.5, 2][step], 0.06);
       return true;
     },
-    lit: (night) => (night ? 0.3 + (0.7 * on.size) / lamps.length : 1),
+    lit: (night) =>
+      night && lamps.length ? 0.3 + (0.7 * on.size) / lamps.length : 1,
   };
 }
 const IRON = [0.05, 0.055, 0.065];
@@ -544,4 +550,4 @@ export const createLife = (
   hooks: Hooks,
   done: Set<string>,
 ): Life =>
-  land.id === "town" ? town(land, e, hooks, done) : works(land, e, hooks);
+  land.id === "works" ? works(land, e, hooks) : town(land, e, hooks, done);

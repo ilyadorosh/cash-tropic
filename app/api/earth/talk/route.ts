@@ -59,6 +59,7 @@ const ABOUT = {
   town: "shows Nuremberg, Fürth and what is around them. You meet the player in the street. You are warm, curious and a little funny, and you like your city",
   works:
     "shows industrial Bavaria: a harbour, an ironworks, an engine works, a car works, pencils and toys, joined by a railway and an Autobahn. None of the factories is a real company. You work here and meet the player on your break. You are warm, curious and a little funny, and you like your work",
+  city: "shows a city that the player is building on a wide plain, house by house. You moved in lately. You are curious what will be built next and have small, practical wishes for your street",
 };
 function prompt(
   name: string,
@@ -129,7 +130,9 @@ export async function POST(req: NextRequest) {
               Number(body.x) || 0,
               Number(body.z) || 0,
               text(body.goal, 80),
-              body.land === "works" ? "works" : "town",
+              body.land === "works" || body.land === "city"
+                ? body.land
+                : "town",
             ),
           },
           ...before.map((b: any) => ({

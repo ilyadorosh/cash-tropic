@@ -153,7 +153,7 @@ function dice(x: number, y: number, z: number) {
   c += d;
   return f((a + b) * c);
 }
-function field(x: number, z: number) {
+export function field(x: number, z: number) {
   const row = Math.floor(z / 46);
   const u = x / 74 + row * 0.37;
   const h = dice(Math.floor(u), row, 4);

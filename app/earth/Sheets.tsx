@@ -1,3 +1,5 @@
+import { recordTopic } from "../game/NpcMemory";
+import type { NPCDialogue } from "../game/types";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LANDS, type Trip, TRIPS } from "./lands";
 import { type Kind } from "./machines";
@@ -105,6 +107,8 @@ export function Menu({
   see,
   dusk,
   fresh,
+  build,
+  link,
 }: {
   goal: Goal;
   start(id: string): void;
@@ -128,10 +132,14 @@ export function Menu({
   /** Night, or day. */
   dusk(on: boolean): void;
   fresh?: () => void;
+  build(): void;
+  /** Your city on another device. */
+  link?: () => void;
 }) {
   const now = goal.level;
   const trip = TRIPS.find((t) => t.id === goal.trip)!;
   const tools: Array<[string, string, () => void]> = [
+    ["🏗️", "Build", build],
     ["🚆", "S-Bahn", () => open("trip")],
     ["🗺️", "Map", () => open("map")],
     [
@@ -143,6 +151,9 @@ export function Menu({
     ["✍️", "Sign", () => open("sign")],
     ["👥", "Together", () => open("friends")],
     ["📋", "Copy", copy],
+    ...(link
+      ? [["🔗", "Other device", link] as [string, string, () => void]]
+      : []),
   ];
   return (
     <>
@@ -284,7 +295,9 @@ export function Menu({
         {games}
         {fresh && (
           <button type="button" className="ui-link" onClick={fresh}>
-            New land
+            {goal.trip === "city"
+              ? "Load the map from /editor again"
+              : "New land"}
           </button>
         )}
       </footer>
@@ -407,6 +420,7 @@ const FIRST: Array<[string, string]> = [
 const THEN: Record<string, [string, string]> = {
   town: ["Wie komme ich nach Fürth?", "How do I get to Fürth?"],
   works: ["Was arbeitest du?", "What is your work?"],
+  city: ["Was fehlt hier noch?", "What is still missing here?"],
 };
 interface Said {
   you?: boolean;
@@ -414,7 +428,57 @@ interface Said {
   en?: string;
 }
 /** You say whatever you like, and somebody who lives here answers. */
-export function Talking({ chat, site }: { chat: Chat; site: Site }) {
+/** What they were given to say in the editor. You choose what you answer. */
+function Told({ chat, site }: { chat: Chat; site: Site }) {
+  const tree = chat.tree!;
+  const [all, setAll] = useState<Said[]>([
+    { de: chat.line[0] },
+    ...(chat.line[1] ? [{ de: chat.line[1] }] : []),
+  ]);
+  const [at, setAt] = useState<NPCDialogue | undefined>(tree[0]);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    end.current!.scrollTop = end.current!.scrollHeight;
+  }, [all]);
+  return (
+    <>
+      <div ref={end} className={styles.talk} aria-live="polite">
+        {all.map((s, i) => (
+          <p key={i} data-you={s.you || undefined}>
+            <span>{s.de}</span>
+          </p>
+        ))}
+      </div>
+      <div className={styles.row}>
+        {(at?.responses ?? []).map((r) => (
+          <button
+            key={r.text}
+            type="button"
+            className="ui-btn"
+            onClick={() => {
+              const next = tree.find((d) => d.id === r.nextDialogueId);
+              if (chat.id) recordTopic(chat.id, r.text);
+              setAll((old) => [
+                ...old,
+                { you: true, de: r.text },
+                ...(next ? [{ de: next.text }] : []),
+              ]);
+              if (next) site.answer(chat.who, [next.text, ""]);
+              setAt(next);
+            }}
+          >
+            {r.text}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function Talking(props: { chat: Chat; site: Site }) {
+  return props.chat.tree ? <Told {...props} /> : <Asking {...props} />;
+}
+function Asking({ chat, site }: { chat: Chat; site: Site }) {
   const [all, setAll] = useState<Said[]>([
     { de: chat.line[0], en: chat.line[1] },
   ]);

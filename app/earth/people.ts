@@ -1,3 +1,4 @@
+import type { NPC, NPCDialogue } from "../game/types";
 import { run, start, type Hands, type Machine, wrap } from "./machines";
 import { type Earth, inside, ROAD } from "./matter";
 import { CAMPUS, MUSEUM } from "./campus";
@@ -23,6 +24,9 @@ export interface Person {
   glad?: number;
   /** What people talk about where they live. */
   says?: Voices;
+  /** From the map in the database: they stay where you put them. */
+  id?: string;
+  tree?: NPCDialogue[];
 }
 /** What is said anywhere in a land, and what near a certain place. */
 export interface Voices {
@@ -175,6 +179,31 @@ const HOMES: Home[] = [
   { x: 232, z: 380, many: 20, wide: 105, y: CAMPUS.y + 2 },
   { x: 506, z: 366, many: 14, wide: 48, y: FUERTH.y + 2 },
 ];
+/** Those who were placed in the editor, with what they have to say. */
+export function locals(
+  e: Earth,
+  all: Array<{ npc: NPC; x: number; z: number }>,
+  y: number,
+): Person[] {
+  return all.map(({ npc, x, z }) => {
+    const m = start("foot", x, z, e);
+    // Not on top of a roof, if somebody built a house around them.
+    m.y = e.top(x, z, y);
+    const n = parseInt((npc.color ?? "#f6e05e").replace("#", ""), 16) || 0;
+    const light = (v: number) => ((v & 255) / 255) ** 2;
+    return {
+      m,
+      name: npc.name.slice(0, 40),
+      coat: [light(n >> 16), light(n >> 8), light(n)],
+      way: 0,
+      rest: 0,
+      line: 0,
+      until: 0,
+      id: npc.id,
+      tree: npc.dialogues?.length ? npc.dialogues : undefined,
+    };
+  });
+}
 /** Everybody starts on a street, or in a hall with a floor like one. */
 export function settle(e: Earth, homes = HOMES, says?: Voices): Person[] {
   const list: Person[] = [];
@@ -261,7 +290,8 @@ export function stroll(
     } else if (p.goal || (you.kind === "foot" && far < 2.6)) {
       // They stop and look at you.
       m.yaw += wrap(Math.atan2(-dx, -dz) - m.yaw) * 0.12;
-    } else if (p.rest > 0) p.rest -= dt;
+    } else if (p.id) go = [0, 0];
+    else if (p.rest > 0) p.rest -= dt;
     else {
       if (!clear(e, m, p.way)) {
         const first = (Math.floor(m.x * 7 + m.z * 13 + time) & 1) * 2 + 1;

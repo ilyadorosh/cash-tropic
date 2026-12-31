@@ -116,6 +116,8 @@ export class Earth {
   private shaky = new Set<number>();
   private ticks = 0;
   private checkAt = 0;
+  /** While somebody builds: what was there before, so it can be taken back. */
+  log: Map<number, number> | null = null;
   /** Hears of every change made here, for those who dig along. */
   onPut?: (i: number, was: number, m: number) => void;
   private awake = new Uint8Array(BX * BY * BZ);
@@ -142,6 +144,7 @@ export class Earth {
   private put(x: number, y: number, z: number, m: number) {
     const i0 = at(x, y, z);
     const was = this.cells[i0];
+    if (this.log && !this.log.has(i0)) this.log.set(i0, was);
     this.cells[i0] = m;
     this.changes++;
     this.onPut?.(i0, was, m);
@@ -162,13 +165,25 @@ export class Earth {
   }
   /** Only the picture of a change. What follows from it happens elsewhere. */
   paint(i: number, m: number) {
-    if (this.cells[i] === m) return;
+    const was = this.cells[i];
+    if (was === m) return;
+    if (this.log && !this.log.has(i)) this.log.set(i, was);
     this.cells[i] = m;
     this.changes++;
     const x = i % NX;
     const y = Math.floor(i / NX) % NY;
     const z = Math.floor(i / (NX * NY));
     this.dirty.add((x >> 3) + BX * ((y >> 3) + BY * (z >> 3)));
+  }
+  /** Something was put down or picked up here: does all of it still hold? */
+  stir(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    for (let z = z0 - 1; z <= z1 + 1; z++)
+      for (let y = Math.max(0, y0 - 1); y <= y1 + 1; y++)
+        for (let x = x0 - 1; x <= x1 + 1; x++) {
+          if (!inside(x, y, z)) continue;
+          this.wake(x, y, z);
+          if (isBuilt(this.cells[at(x, y, z)])) this.shaky.add(at(x, y, z));
+        }
   }
   private wake(x: number, y: number, z: number) {
     if (inside(x, y, z))

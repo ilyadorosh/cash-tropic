@@ -8,6 +8,9 @@ import {
   useState,
 } from "react";
 import { bell } from "./bell";
+import { Bench } from "./Bench";
+import { type Grip, NOTHING } from "./build";
+import { visit } from "./city";
 import { buzz, createFingers } from "./fingers";
 import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
@@ -39,6 +42,7 @@ import {
   type Site,
   type Talk,
 } from "./site";
+import { askTilt, listen } from "./tilt";
 import { Bar, type View } from "./Bar";
 import styles from "./earth.module.scss";
 
@@ -148,6 +152,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     others: 0,
     role: "alone",
   });
+  /** The table for building, and what you hold there. */
+  const [grip, setGrip] = useState<Grip>(NOTHING);
+  const [kept, setKept] = useState<"" | "there" | "here">("");
+  const [tilt, setTilt] = useState(false);
+  const building = grip.on;
   const open = !!(page || reading || chat);
   /** The same, for handlers that were made long ago. */
   const opened = useRef(open);
@@ -208,6 +217,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           document.exitPointerLock?.();
         },
         place: setHere,
+        build: setGrip,
+        kept: setKept,
         leave: () => show("trip"),
         kind: (k) => {
           setKind(k);
@@ -225,7 +236,10 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     site.current = s;
     if (process.env.NODE_ENV !== "production") (window as any).__site = s;
     // A link can lead straight to a place, and to what there is to do.
-    const at = new URLSearchParams(location.search).get("at");
+    const asked = new URLSearchParams(location.search);
+    const own = asked.get("city");
+    const at = own ? "city" : asked.get("at");
+    if (own) visit(own);
     const trip = TRIPS.find(
       (t) =>
         t.id === at ||
@@ -238,11 +252,14 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       setReady(true);
       try {
         // Whoever has been here before can't know that there is more now.
-        if (!localStorage.getItem("earth-new") && localStorage["earth-can"])
+        if (
+          localStorage.getItem("earth-new") !== "build" &&
+          localStorage["earth-can"]
+        )
           setSaid(
-            "New: the S-Bahn. It goes to the factories, and into the night.",
+            "New: 🏗️ at the bottom. Place, move and copy, also in your own city.",
           );
-        localStorage.setItem("earth-new", "s-bahn");
+        localStorage.setItem("earth-new", "build");
       } catch {
         // Then they find it on their own.
       }
@@ -270,8 +287,32 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       (e.target as HTMLElement).closest?.("input, textarea, select");
     const down = (e: KeyboardEvent) => {
       if (e.key === "Escape") return shut();
-      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (typing(e)) return;
       const key = e.key.toLowerCase();
+      if (s.build.on && !e.altKey) {
+        const far = e.metaKey || e.ctrlKey;
+        const does = {
+          c: far && s.build.copy,
+          v: far && s.build.paste,
+          z: far && s.build.undo,
+          r: !far && (() => s.build.turn()),
+          q: !far && (() => s.look(60, 0)),
+          e: !far && (() => s.look(-60, 0)),
+          b: !far && (() => s.building(false)),
+          "+": !far && (() => s.build.size(1)),
+          "-": !far && (() => s.build.size(-1)),
+          delete: s.build.remove,
+          backspace: s.build.remove,
+        }[key];
+        if (does) {
+          e.preventDefault();
+          return does();
+        }
+        if (!far && KEYS[key]) s.hold(KEYS[key], true);
+        if (KEYS[key]) e.preventDefault();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const what = (s.mode() === "foot" ? FEET : KEYS)[key];
       if (what) {
         // Space would also press the button you clicked last.
@@ -289,6 +330,10 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         learn("menu");
         if (opened.current) shut();
         else show(key === "m" ? "map" : "menu");
+      } else if (key === "b") {
+        shut();
+        document.exitPointerLock?.();
+        s.building(true);
       } else if (key === "g") ask();
       else if (key === "t") {
         e.preventDefault();
@@ -350,6 +395,33 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     // The handlers only touch refs and setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Turning the phone: with something in your hand it turns that, otherwise
+  // it turns what you see.
+  useEffect(() => {
+    if (!tilt) return;
+    return listen(
+      (yaw, nod, roll) => {
+        const s = site.current;
+        if (!s) return;
+        if (s.build.on && s.build.lifting) s.build.twist(-roll);
+        else s.lean(yaw, nod);
+      },
+      () => {
+        setTilt(false);
+        setSaid("This device doesn't tell the browser how it is turned.");
+      },
+    );
+  }, [tilt]);
+  async function lean() {
+    if (tilt) return setTilt(false);
+    if (await askTilt()) setTilt(true);
+    else setSaid("Your phone said no. You can allow it in its settings.");
+  }
+  function table() {
+    shut();
+    site.current?.building(true);
+  }
 
   // Somebody came: the sheet makes room for them.
   const company = facts.others > 0;
@@ -448,6 +520,17 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     setChosen("Your copy");
     setSaid(`Copied ${cubic(got.cost)}. Fly on and place it anywhere.`);
   }
+  /** The same city on the phone and on the computer. */
+  const carry = async () => {
+    const url = site.current!.link();
+    shut();
+    try {
+      await navigator.clipboard.writeText(url);
+      setSaid("Link copied. Whoever has it can change your city, too.");
+    } catch {
+      setSaid(url);
+    }
+  };
   const share = async () => {
     setGoing("Opening your land…");
     try {
@@ -497,19 +580,32 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   const mouse = (go: (e: PointerEvent) => void) => (e: PointerEvent) => {
     if (e.pointerType === "mouse" && !document.pointerLockElement) go(e);
   };
+  const onTable = (e: PointerEvent) => {
+    const box = canvas.current!.getBoundingClientRect();
+    return [e.pointerId, e.clientX - box.left, e.clientY - box.top] as const;
+  };
   const press = mouse((e) => {
     e.currentTarget.setPointerCapture(e.pointerId);
+    if (building) {
+      if (open) shut();
+      return site.current?.build.down(...onTable(e), e.button === 2);
+    }
     drag.current = { x: e.clientX, y: e.clientY };
   });
   const slide = mouse((e) => {
+    if (building) return site.current?.build.move(...onTable(e));
     const was = drag.current;
     if (!was) return;
     site.current?.look(e.clientX - was.x, e.clientY - was.y);
     drag.current = { x: e.clientX, y: e.clientY };
   });
-  const lift = () => (drag.current = null);
+  const lift = (e: PointerEvent) => {
+    drag.current = null;
+    if (building && e.pointerType === "mouse")
+      site.current?.build.up(...onTable(e), e.type === "pointerup");
+  };
   const grab = () => {
-    if (touch) return;
+    if (touch || building) return;
     if (open) return shut();
     if (kind !== "foot" || document.pointerLockElement) return;
     // Some browsers say no, or answer later. Dragging works either way.
@@ -600,6 +696,12 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           shut();
         }}
         turn={() => site.current?.turn()}
+        build={table}
+        link={
+          goal.trip === "city" && facts.role === "alone"
+            ? () => void carry()
+            : undefined
+        }
         plan={plan}
         drop={() => site.current?.drop()}
         games={games}
@@ -617,7 +719,9 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
             ? () => {
                 if (
                   !window.confirm(
-                    "Start over with fresh land? This one is gone then.",
+                    goal.trip === "city"
+                      ? "Load the map from /editor again? What you built here is gone then."
+                      : "Start over with fresh land? This one is gone then.",
                   )
                 )
                   return;
@@ -739,6 +843,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       data-seen={SEEN[seen]?.toLowerCase()}
       data-view={view}
       data-rows={view === "all" && !/car|wheel|borer/.test(kind) ? 2 : 1}
+      data-table={building ? (grip.name ? 2 : 1) : undefined}
     >
       <div className={styles.scene}>
         <canvas
@@ -759,7 +864,19 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         </div>
       </div>
       {!ready && <p className={styles.wait}>{broken || "Shaping the land…"}</p>}
-      {ready && !sheet && !journey && (
+      {ready && !sheet && !journey && building && (
+        <Bench
+          key={`${grip.name}${grip.own}`}
+          site={site.current!}
+          grip={grip}
+          tilt={tilt}
+          lean={() => void lean()}
+          kept={kept}
+          mapped={goal.trip === "city"}
+          touch={touch}
+        />
+      )}
+      {ready && !sheet && !journey && !building && (
         <Bar
           view={view}
           see={see}
@@ -776,6 +893,9 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           turn={() => site.current?.turn()}
           copy={copy}
           razed={facts.razed}
+          build={table}
+          tilt={tilt}
+          lean={touch ? () => void lean() : undefined}
         />
       )}
       {ready && !sheet && !journey && view !== "none" && (
@@ -832,96 +952,102 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
               {here}
             </p>
           )}
-          <Hints can={can} pass={pass} touch={touch} kind={kind} />
-          <div className={styles.side}>
-            <div className={styles.act}>
-              {act && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    site.current?.act();
-                    learn("tap");
-                  }}
-                >
-                  {act}
-                  {!touch && <kbd>E</kbd>}
-                </button>
-              )}
-            </div>
-            <div className={styles.levers} data-many={LEVERS[kind].length}>
-              {facts.others > 0 &&
-                foot &&
-                CALLS.map((c, i) => (
+          {!building && (
+            <Hints can={can} pass={pass} touch={touch} kind={kind} />
+          )}
+          {!building && (
+            <div className={styles.side}>
+              <div className={styles.act}>
+                {act && (
                   <button
-                    key={c}
                     type="button"
-                    className={styles.call}
-                    aria-label={`Call ${c}`}
-                    onClick={() => site.current?.call(i)}
+                    onClick={() => {
+                      site.current?.act();
+                      learn("tap");
+                    }}
                   >
-                    {c}
+                    {act}
+                    {!touch && <kbd>E</kbd>}
+                  </button>
+                )}
+              </div>
+              <div className={styles.levers} data-many={LEVERS[kind].length}>
+                {facts.others > 0 &&
+                  foot &&
+                  CALLS.map((c, i) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={styles.call}
+                      aria-label={`Call ${c}`}
+                      onClick={() => site.current?.call(i)}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                {foot && facts.load > 0 && (
+                  <button
+                    type="button"
+                    className={styles.hand}
+                    title="Another material (Q)"
+                    onClick={another}
+                  >
+                    {HAND.find((h) => h.m === block)!.name}
+                    <small>{cubic(facts.load)}</small>
+                  </button>
+                )}
+                {kind === "lifter" && (
+                  <button
+                    type="button"
+                    className={styles.hand}
+                    title="Another piece"
+                    onClick={() => show("menu")}
+                  >
+                    {chosen}
+                    <small>{cubic(facts.load)}</small>
+                  </button>
+                )}
+                {foot && touch && (
+                  <button
+                    type="button"
+                    aria-label="Jump"
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      site.current?.hold("rise", true);
+                    }}
+                    onPointerUp={() => site.current?.hold("rise", false)}
+                    onPointerCancel={() => site.current?.hold("rise", false)}
+                    onLostPointerCapture={() =>
+                      site.current?.hold("rise", false)
+                    }
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 14l7-7 7 7" />
+                    </svg>
+                  </button>
+                )}
+                {LEVERS[kind].map(([what, name, key]) => (
+                  <button
+                    key={what}
+                    type="button"
+                    aria-label={SAID[name] ?? name}
+                    title={`${SAID[name] ?? name} (${key})`}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      site.current?.hold(what, true);
+                    }}
+                    onPointerUp={() => site.current?.hold(what, false)}
+                    onPointerCancel={() => site.current?.hold(what, false)}
+                    onLostPointerCapture={() => site.current?.hold(what, false)}
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
+                    {name}
                   </button>
                 ))}
-              {foot && facts.load > 0 && (
-                <button
-                  type="button"
-                  className={styles.hand}
-                  title="Another material (Q)"
-                  onClick={another}
-                >
-                  {HAND.find((h) => h.m === block)!.name}
-                  <small>{cubic(facts.load)}</small>
-                </button>
-              )}
-              {kind === "lifter" && (
-                <button
-                  type="button"
-                  className={styles.hand}
-                  title="Another piece"
-                  onClick={() => show("menu")}
-                >
-                  {chosen}
-                  <small>{cubic(facts.load)}</small>
-                </button>
-              )}
-              {foot && touch && (
-                <button
-                  type="button"
-                  aria-label="Jump"
-                  onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    site.current?.hold("rise", true);
-                  }}
-                  onPointerUp={() => site.current?.hold("rise", false)}
-                  onPointerCancel={() => site.current?.hold("rise", false)}
-                  onLostPointerCapture={() => site.current?.hold("rise", false)}
-                  onContextMenu={(e) => e.preventDefault()}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M5 14l7-7 7 7" />
-                  </svg>
-                </button>
-              )}
-              {LEVERS[kind].map(([what, name, key]) => (
-                <button
-                  key={what}
-                  type="button"
-                  aria-label={SAID[name] ?? name}
-                  title={`${SAID[name] ?? name} (${key})`}
-                  onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    site.current?.hold(what, true);
-                  }}
-                  onPointerUp={() => site.current?.hold(what, false)}
-                  onPointerCancel={() => site.current?.hold(what, false)}
-                  onLostPointerCapture={() => site.current?.hold(what, false)}
-                  onContextMenu={(e) => e.preventDefault()}
-                >
-                  {name}
-                </button>
-              ))}
+              </div>
             </div>
-          </div>
+          )}
         </>
       )}
       {sheet}
