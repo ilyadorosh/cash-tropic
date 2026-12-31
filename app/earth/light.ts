@@ -39,6 +39,9 @@ uniform sampler3D uCells, uFour, uSixteen;
 uniform vec2 uSize;
 uniform vec3 uEye, uRight, uUp, uAhead;
 uniform float uTime, uCut;
+/** What stands between you and the eye is glass. How far away you are, how wide
+ * you see around yourself, where your feet are, and 1 with the eye in a wall. */
+uniform vec4 uSee, uAim;
 uniform vec3 uLamp;
 uniform highp sampler2D uThings;
 uniform int uCrowd;
@@ -412,6 +415,16 @@ vec3 lamps(vec3 p, vec3 n, float o){
   return c;
 }
 
+/** The sun, the sky, the lamps around, and the one on your machine. */
+vec3 lighted(vec3 base, vec3 q, vec3 n){
+  float s = max(dot(n, SUN), 0.);
+  if (s > 0.) s *= shade(q, n);
+  float o = room(q, n);
+  vec3 l = uLamp - q; float r = dot(l, l);
+  return base * (sunlight() * s + skylight(n.y * .5 + .5) * o + lamps(q, n, o))
+    + base * vec3(1., .74, .44) * max(dot(n, normalize(l)), 0.) * 150. / (r + 40.) * (1.1 - o) * mix(.9, .3, uNight);
+}
+
 void main(){
   vec2 uv = (gl_FragCoord.xy * 2. - uSize) / uSize.y;
   vec3 rd = normalize(uAhead * 1.55 + uRight * uv.x + uUp * uv.y);
@@ -429,12 +442,35 @@ void main(){
   float dist = far;
   float t, tw = -1.; vec3 n, face = vec3(0); ivec3 c; int m; bool got = false;
   bool cut = false;
+  float veil = 0.; vec3 glass = vec3(0);
   if (end > near) {
     face = near == lo.x ? vec3(-sign(rd.x), 0, 0) : near == lo.y ? vec3(0, -sign(rd.y), 0) : vec3(0, 0, -sign(rd.z));
     float from = near + .002;
     if (uCut > from) { from = uCut; face = -rd; cut = true; }
     got = walk(ro, rd, from, min(end, far), 330, true, t, n, c, m);
     if (got && t < from + .001) n = face; else cut = false;
+    if (uSee.x > 0. && got && m != 5) {
+      float along = dot(rd, uAim.xyz);
+      // Up to the plane you stand in, but never through the floor before you.
+      float to = along > .05 ? uSee.x / along : 0.;
+      bool floored = rd.y < 0. && ro.y > uSee.z && (uSee.z - ro.y) / rd.y < to;
+      if (floored) to = (uSee.z - ro.y) / rd.y;
+      if (t < to - .01) {
+        float aside = length(rd / along - uAim.xyz) * uAim.w;
+        float open = max(uSee.w, 1. - smoothstep(uSee.y * .5, uSee.y, aside));
+        if (open > 0.) {
+          // Just inside a wall there is nothing to see of it.
+          bool within = t < from + .02;
+          if (!within) {
+            glass = lighted(stuff(m, vec3(c), n, ro + rd * t, t), ro + rd * t + n * .03, n);
+          }
+          veil = within ? 1. - open : 1. - open * .84;
+          got = walk(ro, rd, to, min(end, far), 330, true, t, n, c, m);
+          cut = got && t < to + .001;
+          if (cut) n = floored ? vec3(0, 1, 0) : -rd;
+        }
+      }
+    }
     if (got && m == 5) {
       tw = t;
       vec3 wn = n;
@@ -453,7 +489,7 @@ void main(){
     vec3 h = normalize(SUN - rd);
     col += vec3(1., .85, .65) * pow(max(dot(bn, h), 0.), 40.) * s * mix(.7, .12, uNight);
     // Cut open, it lies under the lamp of whoever looks at it.
-    if (uCut > 0.) col += k * (.3 + .8 * max(dot(bn, -rd), 0.));
+    if (uCut > 0. || uSee.w > 0.) col += k * (.3 + .8 * max(dot(bn, -rd), 0.));
     col += k * paint.w;
     dist = far;
   } else if (got) {
@@ -469,17 +505,11 @@ void main(){
       // The cut face glows a little, like a slide under a microscope.
       col = base * (.75 + .3 * room(p + rd * 2., rd));
     } else {
-      float s = max(dot(n, SUN), 0.);
-      if (s > 0.) s *= shade(q, n);
-      float o = room(q, n);
       // A hair of light on every edge near you, so size can be read.
       vec3 f = abs(fract(p) - .5) * (1. - abs(n));
       float edge = smoothstep(.40, .5, max(f.x, max(f.y, f.z))) * smoothstep(70., 20., t);
       if (m < 12) base *= 1. - edge * .13;
-      col = base * (sunlight() * s + skylight(n.y * .5 + .5) * o + lamps(q, n, o));
-      // The machine carries lamps. Below ground they are all there is.
-      vec3 l = uLamp - q; float r = dot(l, l);
-      col += base * vec3(1., .74, .44) * max(dot(n, normalize(l)), 0.) * 150. / (r + 40.) * (1.1 - o) * mix(.9, .3, uNight);
+      col = lighted(base, q, n);
       if (m == 26) col += base * 1.4 * uLit;
       if (m == 37) col += base * 1.7;
       if (m == 35 && base.r > .9) col += base * mix(.4, .9, uNight);
@@ -488,7 +518,7 @@ void main(){
       if (m == 8) {
         vec3 r2 = reflect(rd, n);
         float fr = .25 + .75 * pow(1. - max(dot(-rd, n), 0.), 4.);
-        col = mix(col, sky(vec3(r2.x, abs(r2.y), r2.z)) * (.35 + .65 * o), fr);
+        col = mix(col, sky(vec3(r2.x, abs(r2.y), r2.z)) * (.35 + .65 * room(q, n)), fr);
         if (hash(vec3(c / 3)) > .8 - .3 * uNight) col += vec3(.8, .42, .14) * .4 * uLit;
       }
     }
@@ -529,6 +559,7 @@ void main(){
     vec3 h = normalize(vec3(rd.x, .06, rd.z));
     col = mix(col, sky(h), fog * mix(.8, .55, uNight));
   }
+  if (veil > 0.) col = mix(col, glass, veil);
   // Dust, where something came down.
   for (int i = 0; i < ${CLOUDS}; i++) {
     if (uThick[i] <= 0.) continue;
@@ -559,6 +590,9 @@ export interface View {
   ahead: [number, number, number];
   /** Nothing nearer than this is drawn: the world is cut open there. */
   cut: number;
+  /** The way to you, and what is on it turns to glass: see the shader. */
+  see: [number, number, number, number];
+  aim: [number, number, number, number];
   time: number;
   /** Where you are: you carry the light that shines below ground. */
   lamp: [number, number, number];
@@ -908,6 +942,8 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       gl.uniform3fv(u("uAhead"), v.ahead);
       gl.uniform1f(u("uTime"), v.time);
       gl.uniform1f(u("uCut"), v.cut);
+      gl.uniform4fv(u("uSee"), v.see);
+      gl.uniform4fv(u("uAim"), v.aim);
       gl.uniform3fv(u("uLamp"), v.lamp);
       gl.uniform1i(u("uCrowd"), pack(crowd));
       thick.fill(0);

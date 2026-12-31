@@ -1,7 +1,7 @@
-import { Redis } from "@upstash/redis";
 import { NextRequest, NextResponse } from "next/server";
 import { GROQ_DEFAULT_MODEL } from "@/app/constant";
 import { LANDS } from "@/app/earth/lands";
+import { tooMuch } from "@/app/lib/rate";
 
 /**
  * What somebody in the old town answers. The prompt lives here and not in the
@@ -18,31 +18,6 @@ const text = (v: unknown, most: number) =>
   typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, most) : "";
 const no = (error: string, status: number) =>
   NextResponse.json({ error }, { status });
-
-/** Counts only numbers, per address and minute, and for everybody per day. */
-async function tooMuch(req: NextRequest) {
-  if (
-    !process.env.UPSTASH_REDIS_REST_URL ||
-    !process.env.UPSTASH_REDIS_REST_TOKEN
-  )
-    return false;
-  const now = Date.now();
-  const ip = req.ip ?? req.headers.get("x-real-ip") ?? "unknown";
-  const mine = `rate:talk:${ip}:${Math.floor(now / 60_000)}`;
-  const all = `rate:talk:${Math.floor(now / 86_400_000)}`;
-  try {
-    const [a, , b] = await Redis.fromEnv()
-      .multi()
-      .incr(mine)
-      .expire(mine, 120)
-      .incr(all)
-      .expire(all, 172_800)
-      .exec<[number, number, number, number]>();
-    return a > PER_MINUTE || b > PER_DAY;
-  } catch {
-    return false;
-  }
-}
 
 const SIDES = ["south", "south-east", "east", "north-east", "north"];
 /** Which way, and how far, in words. */
@@ -105,7 +80,8 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const said = text(body?.said, 240);
   if (!said) return no("Say something.", 400);
-  if (await tooMuch(req)) return no("One after the other, please.", 429);
+  if (await tooMuch(req, "talk", PER_MINUTE, PER_DAY))
+    return no("One after the other, please.", 429);
   const name = text(body.name, 20).replace(/[^\p{L} -]/gu, "") || "Lena";
   const before = Array.isArray(body.before) ? body.before.slice(-6) : [];
   try {

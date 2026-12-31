@@ -230,7 +230,7 @@ export const SUMMARIZE_MODEL = "gpt-4o-mini";
 export const GEMINI_SUMMARIZE_MODEL = "gemini-pro";
 
 export const KnowledgeCutOffDate: Record<string, string> = {
-  default: "2021-09",
+  default: "2024-06",
   "gpt-4-turbo": "2023-12",
   "gpt-4-turbo-2024-04-09": "2023-12",
   "gpt-4-turbo-preview": "2023-12",
@@ -246,7 +246,6 @@ export const KnowledgeCutOffDate: Record<string, string> = {
 
 const openaiModels = [
   "o1-preview-2024-09-12",
-  // "gpt-3.5-turbo",
   "gpt-4o-2024-05-13",
   // "gpt-4o",
   // "gpt-4o-mini",

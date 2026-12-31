@@ -75,6 +75,9 @@ export const inside = (x: number, y: number, z: number) =>
 export const isBuilt = (m: number) =>
   (m >= CONCRETE && m <= ROOF) || (m >= STONE && m <= BLUE) || m >= BRICK;
 const open = (m: number) => m === AIR || m === WATER;
+/** Lies on something. It carries what is on it, if it is carried itself. */
+const loose = (m: number) =>
+  !open(m) && !isBuilt(m) && m !== ROCK && m !== SOIL;
 /** What was there before anybody built, or was dug out of it. */
 export const isGround = (m: number) =>
   m === ROCK || m === SOIL || m === GRASS || m === DIRT;
@@ -92,6 +95,20 @@ const REACH = 28;
 const BEAR = 1000;
 /** The further out a cell hangs, the heavier it weighs on its foot. */
 const LEVER = 0.5;
+/**
+ * What a wall or a pillar can hold: so many cells, so far out, and so far out
+ * on average. The wider it stands, the more. Every building that comes with the
+ * game stays well below, so this is about what is left when you were there.
+ */
+const STANDS = {
+  many: (feet: number) => 300 + 60 * feet,
+  out: (feet: number) => 7 + 0.75 * feet,
+  lean: 4.2,
+  /** Held from both sides it reaches so much further, as a bridge does. */
+  span: 2,
+  /** A small bridge, a lamp or a crane may do as it likes. */
+  slight: 150,
+};
 /** Larger than this, a building is taken to stand, if it touches the ground. */
 const VAST = 24_000;
 
@@ -209,6 +226,21 @@ export class Earth {
     SIDES.forEach(([dx, dz]) => look(x + dx, y, z + dz));
   }
 
+  /** The first thing over or under this cell that isn't just lying there. */
+  private past(i: number, step: number) {
+    let j = i + step;
+    while (j >= 0 && j < this.cells.length && loose(this.cells[j])) j += step;
+    return j;
+  }
+  /** It stands on the ground, or on what lies on it. Rubble in the air doesn't
+   * count: or a house would stand on its own rubble. */
+  private rests(i: number) {
+    if (Math.floor(i / NX) % NY === 0) return true;
+    const m = this.cells[this.past(i, -NX)];
+    // A ship lies on the water, and that is fine.
+    return m === ROCK || m === SOIL || m === WATER;
+  }
+
   /**
    * Does it still stand? Every wall hands its weight down to the ground, by
    * the shortest way. Too far out, or too much on one foot, and it comes down.
@@ -236,8 +268,8 @@ export class Earth {
       const x = i % NX;
       const y = Math.floor(i / NX) % NY;
       const z = Math.floor(i / (NX * NY));
-      if (y + 1 < NY) f(i + NX, 0);
-      if (y > 0) f(i - NX, 1);
+      if (y + 1 < NY) f(this.past(i, NX), 0);
+      if (y > 0) f(this.past(i, -NX), 1);
       if (x > 0) f(i - 1, 1);
       if (x + 1 < NX) f(i + 1, 1);
       if (z > 0) f(i - NX * NY, 1);
@@ -253,9 +285,7 @@ export class Earth {
     const n = all.length;
     const feet: number[] = [];
     all.forEach((i, k) => {
-      const y = Math.floor(i / NX) % NY;
-      const under = y ? cells[i - NX] : ROCK;
-      let held = !open(under) && !isBuilt(under);
+      let held = this.rests(i);
       // A tunnel is held by the rock around it, a cellar by the ground.
       if (!held)
         next(i, (j) => {
@@ -296,6 +326,99 @@ export class Earth {
       load[foot[k]] -= 1 + far[k] * LEVER;
       far[k] = 255;
     }
+    // Feet that stand side by side carry together. What hangs on them has to be
+    // above them, more or less. A block of flats doesn't hang on one corner.
+    const group = new Int32Array(n).fill(-1);
+    const wide: number[] = [];
+    const lean: number[] = [];
+    const held: number[] = [];
+    feet.forEach((k0) => {
+      if (group[k0] >= 0) return;
+      const g = lean.length;
+      lean.push(0);
+      held.push(0);
+      const row = [k0];
+      group[k0] = g;
+      // The list grows while it is read, until all of the wall is in it.
+      for (let q = 0; q < row.length; q++)
+        next(all[row[q]], (j) => {
+          const o = id.get(j);
+          if (o === undefined || far[o] !== 0 || foot[o] !== o || group[o] >= 0)
+            return;
+          group[o] = g;
+          row.push(o);
+        });
+      wide.push(row.length);
+    });
+    // Feet that hold the same thing from several sides belong together.
+    const same = wide.map((_, g) => g);
+    const top = (g: number) => {
+      while (same[g] !== g) g = same[g] = same[same[g]];
+      return g;
+    };
+    order.forEach((k) => {
+      if (far[k] > REACH) return;
+      next(all[k], (j) => {
+        const o = id.get(j);
+        if (o === undefined || far[o] > REACH) return;
+        same[top(group[foot[o]])] = top(group[foot[k]]);
+      });
+    });
+    // How wide they stand, and where the middle is of what they hold.
+    const box = wide.map(() => [Infinity, Infinity, -Infinity, -Infinity]);
+    const mids = wide.map(() => [0, 0, 0]);
+    const spot = (k: number) => [all[k] % NX, Math.floor(all[k] / (NX * NY))];
+    const weigh = (k: number, by: 1 | -1) => {
+      const g = group[foot[k]];
+      const [x, z] = spot(k);
+      const mid = mids[top(g)];
+      mid[0] += x * by;
+      mid[1] += z * by;
+      mid[2] += by;
+      lean[g] += far[k] * by;
+      held[g] += by;
+    };
+    order.forEach((k) => {
+      if (far[k] > REACH) return;
+      weigh(k, 1);
+      if (far[k]) return;
+      const [x, z] = spot(k);
+      const b = box[top(group[k])];
+      b[0] = Math.min(b[0], x);
+      b[1] = Math.min(b[1], z);
+      b[2] = Math.max(b[2], x);
+      b[3] = Math.max(b[3], z);
+    });
+    const ends = wide.map(() => 0);
+    same.forEach((_, g) => ends[top(g)]++);
+    // Held from two sides and with its middle between them, it is a bridge.
+    const spans = (g: number) => {
+      const t = top(g);
+      const [x0, z0, x1, z1] = box[t];
+      const [x, z, m] = mids[t];
+      return (
+        ends[t] > 1 &&
+        x / m >= x0 - 1 &&
+        x / m <= x1 + 1 &&
+        z / m >= z0 - 1 &&
+        z / m <= z1 + 1
+      );
+    };
+    for (let q = order.length - 1; q >= 0; q--) {
+      const k = order[q];
+      if (far[k] > REACH || far[k] === 0) continue;
+      const g = group[foot[k]];
+      const more = spans(g) ? STANDS.span : 1;
+      if (
+        held[g] <= STANDS.slight ||
+        (far[k] <= STANDS.out(wide[g]) * more &&
+          lean[g] <= STANDS.lean * more * held[g] &&
+          held[g] <= STANDS.many(wide[g]))
+      )
+        continue;
+      weigh(k, -1);
+      far[k] = 255;
+    }
     const down = all.filter((_, k) => far[k] > REACH);
     if (!down.length) return;
     this.razed += down.length;
@@ -327,6 +450,7 @@ export class Earth {
       been[i >> 5] |= bit;
       return true;
     };
+    const past = this.past.bind(this);
     const way: number[] = [];
     let busy = 0;
     /** Everything that hangs together with what is in the list. */
@@ -340,8 +464,8 @@ export class Earth {
         const go = (j: number) => {
           if (isBuilt(cells[j]) && isNew(j)) way.push(j);
         };
-        if (y + 1 < NY) go(i + NX);
-        if (y > 0) go(i - NX);
+        if (y + 1 < NY) go(past(i, NX));
+        if (y > 0) go(past(i, -NX));
         if (x > 0) go(i - 1);
         if (x + 1 < NX) go(i + 1);
         if (z > 0) go(i - NX * NY);
@@ -354,11 +478,8 @@ export class Earth {
     for (let z = 0; z < NZ; z++) {
       for (let i = z * slice; i < (z + 1) * slice; i++) {
         if (!isBuilt(cells[i])) continue;
-        const under = cells[i - NX];
         if (
-          i % slice >= NX &&
-          // A ship lies on the water, and that is fine.
-          (under === AIR || isBuilt(under)) &&
+          !this.rests(i) &&
           !ground(cells[i - 1]) &&
           !ground(cells[i + 1]) &&
           !ground(cells[i - slice]) &&

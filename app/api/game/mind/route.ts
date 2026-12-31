@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GROQ_BASE_URL, GROQ_DEFAULT_MODEL } from "@/app/constant";
 import { CHANGE_SCHEMA, type Reason, tidy } from "@/app/game/mind/levers";
+import { tooMuch } from "@/app/lib/rate";
 import { tidyWish, WISH_RULES, WISH_SCHEMA } from "@/app/cave/wish";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +77,11 @@ export async function POST(req: NextRequest) {
   if (!key) {
     return NextResponse.json({ error: "No model key is set" }, { status: 503 });
   }
+  if (await tooMuch(req, "mind", 15, 3000))
+    return NextResponse.json(
+      { error: "That was a lot at once. Try again in a minute" },
+      { status: 429 },
+    );
 
   const name = clip(body?.who?.name, 60);
   const role = name

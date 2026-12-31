@@ -77,11 +77,6 @@ function getModelConfig(modelId: string): ModelConfig | null {
       provider: "openai",
     },
     "gpt-4o": { id: "gpt-4o", name: "GPT-4o", provider: "openai" },
-    "gpt-3.5-turbo": {
-      id: "gpt-3.5-turbo",
-      name: "GPT-3.5 Turbo",
-      provider: "openai",
-    },
 
     // Anthropic
     "claude-3-opus-20240229": {

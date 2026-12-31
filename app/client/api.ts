@@ -18,7 +18,6 @@ import { SambanovaApi } from "./platforms/sambanova";
 export const ROLES = ["system", "user", "assistant"] as const;
 export type MessageRole = (typeof ROLES)[number];
 
-export const Models = ["gpt-3.5-turbo", "gpt-4"] as const;
 export type ChatModel = ModelType;
 
 export interface MultimodalContent {
@@ -220,18 +219,18 @@ export function getHeaders() {
     const apiKey = isGoogle
       ? accessStore.googleApiKey
       : isAzure
-      ? accessStore.azureApiKey
-      : isAnthropic
-      ? accessStore.anthropicApiKey
-      : isByteDance
-      ? accessStore.bytedanceApiKey
-      : isAlibaba
-      ? accessStore.alibabaApiKey
-      : isGroq
-      ? accessStore.groqApiKey
-      : isSambanova
-      ? accessStore.sambanovaApiKey
-      : "fuck me";
+        ? accessStore.azureApiKey
+        : isAnthropic
+          ? accessStore.anthropicApiKey
+          : isByteDance
+            ? accessStore.bytedanceApiKey
+            : isAlibaba
+              ? accessStore.alibabaApiKey
+              : isGroq
+                ? accessStore.groqApiKey
+                : isSambanova
+                  ? accessStore.sambanovaApiKey
+                  : "fuck me";
     // : accessStore.openaiApiKey;
     console.log("============", isSambanova, "is sambanova. API key: ", apiKey);
     console.log(accessStore.groqApiKey, "key groq");

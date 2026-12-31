@@ -134,19 +134,27 @@ const SIDE: Partial<Record<Kind, number>> = {
 const SEATED = 0.2;
 /**
  * Where your eyes are in each of them: how high, how far in front, how you hold
- * your head, and how close the camera comes before it slides in there.
+ * your head, and how close the camera comes before it slides in there. And how
+ * thick it is, and how much room around it you want to see through a wall.
  */
 const SEAT: Record<
   Kind,
-  { up: number; ahead: number; nod: number; size: number }
+  {
+    up: number;
+    ahead: number;
+    nod: number;
+    size: number;
+    thick: number;
+    around: number;
+  }
 > = {
-  foot: { up: 0.93, ahead: 0.04, nod: 0.05, size: 1.4 },
-  car: { up: 0.84, ahead: 0.5, nod: 0.08, size: 2.6 },
-  drone: { up: 0.14, ahead: 0.36, nod: 0.25, size: 1.2 },
-  wheel: { up: 9, ahead: 1.4, nod: 0.12, size: 14 },
-  dozer: { up: 4.9, ahead: 0.8, nod: 0.22, size: 8 },
-  borer: { up: BORE, ahead: 5.4, nod: 0, size: 9 },
-  lifter: { up: 0.7, ahead: 5.4, nod: 0.45, size: 9 },
+  foot: { up: 0.93, ahead: 0.04, nod: 0.05, size: 1.4, thick: 0.4, around: 3 },
+  car: { up: 0.84, ahead: 0.5, nod: 0.08, size: 2.6, thick: 1.3, around: 5 },
+  drone: { up: 0.14, ahead: 0.36, nod: 0.25, size: 1.2, thick: 0.5, around: 3 },
+  wheel: { up: 9, ahead: 1.4, nod: 0.12, size: 14, thick: 6, around: 22 },
+  dozer: { up: 4.9, ahead: 0.8, nod: 0.22, size: 8, thick: 4, around: 13 },
+  borer: { up: BORE, ahead: 5.4, nod: 0, size: 9, thick: 4, around: 13 },
+  lifter: { up: 0.7, ahead: 5.4, nod: 0.45, size: 9, thick: 4, around: 14 },
 };
 /** What has a wheel to turn. On foot and in the drone you look instead. */
 export const steered = (k: Kind) => k !== "foot" && k !== "drone";
@@ -370,6 +378,8 @@ export function createSite(
   let gone = false;
   let seen = { x: 0, y: 0, z: 0 };
   let small = false;
+  /** How far the wall around the eye has opened. */
+  let iris = 0;
   let fixed = false;
   const touch = matchMedia("(pointer: coarse)").matches;
 
@@ -1594,17 +1604,22 @@ export function createSite(
           }
       rise += (up - rise) * (1 - Math.exp(-dt / (up > rise ? 0.12 : 0.5)));
       if (rise > 0.01) tilt += rise;
-      // And if not, it comes closer. Never does it look through a wall.
+      // And if not, it comes closer, but only as far as you still see yourself.
+      // What is in the way then turns to glass.
       const room = free(from, place(tilt), step);
       reach = room < reach ? room : reach + (room - reach) * near * 0.35;
-      d = Math.min(apart, reach);
+      d = Math.min(apart, Math.max(reach, far * 0.62));
     } else {
       rise = 0;
       reach = d;
     }
     let eye = place(tilt);
-    // Close to yourself you slide into your own head, or into the cab.
+    // Zoomed in on yourself you slide into your own head, or into the cab.
     const tight = !bird && !above && d < seat.size;
+    // With the eye in a wall all of it opens, and not just the way to you.
+    const stuck = !tight && !low && e.solid(eye[0], eye[1], eye[2]);
+    iris += ((stuck ? 1 : 0) - iris) * (1 - Math.exp(-dt / 0.07));
+    if (iris < 0.01) iris = 0;
     if (tight) {
       const head = [
         seen.x + nose[0] * seat.ahead,
@@ -1637,6 +1652,9 @@ export function createSite(
       eye[1] += Math.sin(clock * 71) * shake * 0.5;
       eye[0] += Math.sin(clock * 57) * shake * 0.3;
     }
+    const you = [seen.x - eye[0], seen.y - eye[1], seen.z - eye[2]];
+    const away = Math.hypot(...you) || 1;
+    const glass = !bird && !low && !tight && !(above && !roof);
     const flat = Math.hypot(ahead[0], ahead[2]) || 1;
     // Right of the view, in a world where x runs left when you look along z.
     const right = [-ahead[2] / flat, 0, ahead[0] / flat];
@@ -1651,6 +1669,14 @@ export function createSite(
       up: up as View["up"],
       ahead: ahead as View["ahead"],
       cut: low || roof ? d - 2 : 0,
+      see: [
+        glass && !roof ? away - seat.thick : 0,
+        seat.around,
+        // Not the floor you stand on. A flying thing has none.
+        /drone|lifter/.test(me.kind) ? -1 : me.y + 0.04,
+        iris,
+      ],
+      aim: [you[0] / away, you[1] / away, you[2] / away, away],
       time: clock,
       lamp:
         car && night > 0.3

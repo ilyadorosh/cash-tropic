@@ -35,13 +35,6 @@ export async function GET() {
       available: hasOpenAI,
       description: "Optimized GPT-4 for speed and quality",
     },
-    {
-      id: "gpt-3.5-turbo",
-      name: "GPT-3.5 Turbo",
-      provider: "openai",
-      available: hasOpenAI,
-      description: "Fast and cost-effective",
-    },
 
     // Anthropic Models
     {
