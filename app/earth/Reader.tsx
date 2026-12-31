@@ -4,6 +4,7 @@ import { nameFrom, pageOf, pictureOf, textOf, ways } from "./github";
 import {
   about,
   ask,
+  calm,
   city,
   few,
   linesOf,
@@ -14,6 +15,7 @@ import {
   sortOf,
   SORTS,
   titleOf,
+  trouble,
 } from "./repo";
 import earth from "./earth.module.scss";
 import styles from "./reader.module.scss";
@@ -62,8 +64,11 @@ export function TownHall({
   const { name, about: what, files, fresh, news, more } = repo();
   const [text, setText] = useState("");
   const [sort, setSort] = useState<Sort | "">("");
-  const [other, setOther] = useState("");
+  const [lost] = useState(trouble);
+  const [other, setOther] = useState(lost?.name ?? "");
   const [bad, setBad] = useState(false);
+  // Said once. Next time this page is about the city around it again.
+  useEffect(() => calm, []);
   const all = useMemo(() => {
     const sums: Partial<Record<Sort, number>> = {};
     for (const f of files) {
@@ -104,6 +109,12 @@ export function TownHall({
   const lines = files.reduce((n, f) => n + linesOf(f), 0);
   return (
     <>
+      {lost && (
+        <p role="alert" className={styles.lost}>
+          <b>{lost.name}</b>
+          {lost.why}
+        </p>
+      )}
       {!!files.length && (
         <>
           {part() ? (

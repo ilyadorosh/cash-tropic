@@ -3,6 +3,7 @@ import test from "node:test";
 import { lead, nameFrom, pageOf, ways } from "../app/earth/github";
 import {
   about,
+  ask,
   city,
   type House,
   land,
@@ -12,8 +13,10 @@ import {
   shape,
   show,
   sights,
+  signed,
   sortOf,
   titleOf,
+  trouble,
 } from "../app/earth/repo";
 import { AIR, Earth, NX } from "../app/engine/matter";
 
@@ -151,6 +154,32 @@ test("a file's name says what kind of house it is", () => {
   assert.equal(titleOf(long), "chat/route.ts");
   assert.equal(linesOf(long), 100);
   assert.equal(about(314_847), "310,000");
+});
+
+test("one that isn't there says so, and the city around you stays", async () => {
+  show(repo(made(30)));
+  const real = globalThis.fetch;
+  const answer = (status: number, body = {}, headers = {}) => {
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify(body), { status, headers });
+  };
+  try {
+    answer(404);
+    ask("nobody/nothing");
+    await assert.rejects(land.open!(), /no public repository/);
+    assert.equal(trouble()?.name, "nobody/nothing");
+    assert.equal(signed(), "a/b");
+    answer(403, {}, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "9" });
+    ask("some/thing");
+    await assert.rejects(land.open!(), /60 questions an hour/);
+    answer(200, { sha: "2", tree: [{ type: "blob", path: "a.py", size: 9 }] });
+    ask("some/thing");
+    await land.open!();
+    assert.equal(trouble(), null);
+    assert.equal(signed(), "some/thing");
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test("a name can be pasted in many ways", () => {

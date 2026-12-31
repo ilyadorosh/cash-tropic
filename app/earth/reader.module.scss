@@ -1,5 +1,15 @@
 /* The town hall and the files, in the same clothes as every other sheet. */
 
+.lost {
+  padding: 12px 14px;
+  border-radius: min(var(--ui-r), 14px);
+  background: var(--ui-belt);
+
+  b {
+    display: block;
+  }
+}
+
 .sorts {
   display: flex;
   flex-wrap: wrap;

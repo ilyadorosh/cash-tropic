@@ -353,6 +353,8 @@ export function createSite(
   let between = false;
   let night = 0;
   let dark = false;
+  /** Day or night, if you chose it yourself. It stays until you travel. */
+  let chosen: boolean | null = null;
   /** On top of which wagon you stand, and where on it. */
   let aboard: { i: number; x: number; z: number; yaw: number } | null = null;
   /** How far you got with something that has several steps. */
@@ -549,7 +551,7 @@ export function createSite(
     step = 0;
     knockOff();
     while (l?.points && step < l.points.length && life.did(l.id, step)) step++;
-    dark = l?.night ?? trip.night;
+    dark = l?.night ?? chosen ?? trip.night;
   }
   /** What comes after this one, or the first that is left. */
   const upcoming = (l?: Level) => {
@@ -2890,6 +2892,7 @@ export function createSite(
   function arrive(t: Trip) {
     trip = t;
     land = LANDS[t.land];
+    chosen = null;
     dark = t.night;
     night = Number(dark);
     if (role === "guest") return;
@@ -3165,7 +3168,7 @@ export function createSite(
     },
     /** Lets the sun set, or brings the morning back. */
     dusk(on: boolean) {
-      dark = on;
+      dark = chosen = on;
       goal();
     },
     /** Somebody answers you. */

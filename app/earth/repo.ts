@@ -769,27 +769,37 @@ export const wanted = () => titled(asked.name, asked.part);
 export const signed = () => now.name && titled(now.name, only);
 const titled = (name: string, part: string) =>
   part ? `${name.split("/")[1]} / ${part}` : name;
+/** The last one that couldn't be fetched, and why. */
+let missed: { name: string; why: string } | null = null;
+export const trouble = () => missed;
+export const calm = () => void (missed = null);
 const YOUNG = 10 * 60_000;
 
 async function open() {
+  // Somebody may ask for the next one while this one is still on its way.
+  const want = asked;
   type Kept = { repo: Repo; when: number; part: string };
   const kept = await shelf.get<Kept>("repo", "about").catch(() => undefined);
-  const mine = kept?.repo.name === asked.name ? kept : undefined;
+  const mine = kept?.repo.name === want.name ? kept : undefined;
   let next = mine && Date.now() - mine.when < YOUNG ? mine.repo : null;
   let when = mine?.when ?? 0;
+  calm();
   if (!next)
     try {
-      next = await fetchRepo(asked.name);
+      next = await fetchRepo(want.name);
       when = Date.now();
     } catch (why) {
       // Better the city from yesterday than none.
       if (!mine) {
+        const text =
+          why instanceof Error ? why.message : "It can't be fetched.";
+        missed = { name: want.name, why: text };
         asked = { name: now.name || OURS, part: only };
         throw why;
       }
       next = mine.repo;
     }
-  show(next, asked.part);
+  show(next, want.part);
   const about: Kept = { repo: next, when, part: only };
   if (when !== mine?.when || only !== mine.part)
     await shelf.put("repo", "about", about).catch(() => {});
