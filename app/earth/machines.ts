@@ -4,7 +4,9 @@ import {
   CONCRETE,
   DIRT,
   type Earth,
+  inside,
   isBuilt,
+  LEAF,
   NX,
   NY,
   NZ,
@@ -32,7 +34,11 @@ export interface Hands {
   dump: boolean;
   /** On foot: where to, whichever way you face, and off the ground. */
   go?: [number, number];
+  /** On the road: the direction your thumb points to. */
+  to?: number;
   jump?: boolean;
+  /** Jumps by itself where one step isn't enough. */
+  hop?: boolean;
 }
 export interface Machine {
   kind: Kind;
@@ -48,12 +54,16 @@ export interface Machine {
   /** Counts the turns of whatever turns. */
   spin: number;
   busy: number;
+  /** Where a thumb pointed, the way that was found, and when to look again. */
+  to?: number;
+  way?: number;
+  look?: number;
 }
 
 /** Cells per second, at full speed. */
 const PACE: Record<Kind, number> = {
   foot: 8.5,
-  car: 54,
+  car: 40,
   drone: 34,
   wheel: 26,
   dozer: 34,
@@ -139,6 +149,7 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
   const { kind } = m;
   if (kind === "foot") return walk(m, e, hands, dt);
   if (kind === "drone") return hover(m, e, hands, dt);
+  if (kind === "car") return drive(m, e, hands, dt);
   m.speed += (hands.gas * PACE[kind] - m.speed) * ease(dt, 0.14);
   if (Math.abs(m.speed) < 0.05) m.speed = 0;
   const quick = {
@@ -146,8 +157,6 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
     dozer: 1.9,
     borer: 1.1,
     lifter: 2.2,
-    // A car only turns while it rolls, and the wrong way round backwards.
-    car: 2.6 * clamp(m.speed / 14, -1, 1) * (1 - Math.abs(m.speed) / 130),
   }[kind];
   m.turn += (-hands.steer * quick - m.turn) * ease(dt, 0.08);
   m.yaw += m.turn * dt;
@@ -166,7 +175,7 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
   const x = clamp(m.x + Math.sin(m.yaw) * way, 6, NX - 6);
   const z = clamp(m.z + Math.cos(m.yaw) * way, 6, NZ - 6);
   if (kind === "dozer" && hands.dig && way > 0) push(m, e);
-  const climb = { wheel: 4, dozer: 3, car: 1.6 }[kind];
+  const climb = { wheel: 4, dozer: 3 }[kind];
   const y = stand(e, m, x, z, climb);
   if (y === null) m.speed *= 0.4;
   else {
@@ -190,6 +199,213 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
       3,
       Math.ceil(3000 * dt),
     );
+}
+
+/**
+ * The ground a wheel would find there, or nothing if it is a wall. Leaves only
+ * brush against the windows, and arches only matter when they hang low.
+ */
+function kerb(e: Earth, x: number, z: number, from: number) {
+  const [xx, zz] = [Math.floor(x), Math.floor(z)];
+  if (!inside(xx, 0, zz)) return null;
+  const hard = (y: number) => {
+    const m = e.get(xx, y, zz);
+    return m !== AIR && m !== LEAF && m !== WATER;
+  };
+  const ground = (y: number) => {
+    while (y > 0 && !hard(y - 1)) y--;
+    return y;
+  };
+  const y = Math.round(from);
+  const top = ground(y + 3);
+  if (top <= y + 2) return top;
+  return hard(y + 1) ? null : ground(y + 1);
+}
+const wet = (e: Earth, x: number, z: number, y: number) =>
+  e.get(Math.floor(x), y, Math.floor(z)) === WATER;
+/** How far it could go like this from here, and how high that is. */
+function road(e: Earth, from: number[], yaw: number, most: number) {
+  let y = from[1];
+  const [sx, cz] = [Math.sin(yaw), Math.cos(yaw)];
+  const at = (far: number) => ({
+    far,
+    end: [from[0] + sx * far, y, from[2] + cz * far],
+  });
+  for (let far = 1.5; far < most; far += 1) {
+    let next = y;
+    // As wide as the car: in the middle, and left and right of it.
+    for (const side of [0, 1.3, -1.3]) {
+      const x = from[0] + sx * far + cz * side;
+      const z = from[2] + cz * far - sx * side;
+      const top = kerb(e, x, z, y);
+      if (top === null || wet(e, x, z, top)) return at(Math.max(0, far - 1));
+      if (!side) next = top;
+    }
+    y = next;
+  }
+  return at(most);
+}
+const FIRST = [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.15, -1.15, 1.5, -1.5];
+const THEN = [0, 0.4, -0.4, 0.9, -0.9];
+/**
+ * Somebody points somewhere, roughly. Which way gets furthest there, with one
+ * bend on the way? That finds a gate that is a little off to the side.
+ */
+function scout(e: Earth, m: Machine, to: number) {
+  const here = [m.x, m.y, m.z];
+  const most = 14 + Math.abs(m.speed) * 0.5;
+  let best = -Infinity;
+  let pick = to;
+  for (const a of FIRST) {
+    const open = road(e, here, to + a, most).far;
+    // The way is free, so this is the way.
+    if (!a && open === most) return to;
+    // Changing one's mind looks nervous.
+    const cost = Math.abs(wrap(to + a - (m.way ?? to))) * 0.8;
+    for (const part of [0.45, 0.9]) {
+      const leg = open * part;
+      const bend = road(e, here, to + a, leg).end;
+      for (const b of THEN) {
+        const rest = road(e, bend, to + b, most - leg).far;
+        const gain =
+          Math.cos(a) * leg + Math.cos(b) * rest - cost - Math.abs(a - b);
+        if (gain > best) {
+          best = gain;
+          pick = to + a;
+        }
+      }
+    }
+  }
+  return pick;
+}
+const AROUND = [-1, 0, 1].flatMap((a) =>
+  [-1, 0, 1].filter((b) => a || b).map((b) => [a, b]),
+);
+/** The ground under the wheels, or nothing if something is in the way. */
+function wheels(e: Earth, m: Machine, x: number, z: number, dry = false) {
+  const mid = kerb(e, x, z, m.y);
+  if (mid === null || (dry && wet(e, x, z, mid))) return null;
+  let sum = mid;
+  for (const [a, b] of AROUND) {
+    const h = kerb(e, x + a, z + b, mid);
+    if (h === null) return null;
+    sum += Math.max(h, mid - 2);
+  }
+  return sum / 9;
+}
+
+/**
+ * It rolls, it doesn't jump: a second to get going, wide turns when it is
+ * fast, tight ones when it is slow. Nothing ever stops it dead. Along a wall it
+ * glides, and it leans towards wherever there is road.
+ */
+function drive(m: Machine, e: Earth, hands: Hands, dt: number) {
+  let { gas, steer } = hands;
+  const most = 6 + Math.abs(m.speed) * 0.42;
+  let bend = 0;
+  if (hands.to !== undefined) {
+    // The thumb points somewhere, and the car finds the way around the corner.
+    const back = Math.abs(wrap(hands.to - m.yaw)) > 2.2;
+    // It looks around fifteen times a second, and at once if you turn.
+    m.look = (m.look ?? 0) - dt;
+    if (m.look <= 0 || Math.abs(wrap(hands.to - (m.to ?? 9))) > 0.15) {
+      m.look = 1 / 15;
+      m.to = hands.to;
+      m.way = back ? hands.to : scout(e, m, hands.to);
+    }
+    const off = wrap((m.way ?? hands.to) - m.yaw);
+    steer = back ? 0 : clamp(-off * 2, -1, 1);
+    bend = back ? 0 : Math.max(0, Math.abs(off) - 0.3);
+    gas = back ? -Math.abs(gas) : Math.abs(gas) * (1 - Math.abs(steer) * 0.35);
+  }
+  // Stuck for a moment: a little back, the other way round, and again.
+  if (m.busy < 0) {
+    m.busy = Math.min(0, m.busy + dt);
+    gas = -1;
+    steer = -steer || 0.6;
+  }
+  const from = [m.x, m.z];
+  const fast = Math.abs(m.speed);
+  // Nobody takes a sharp corner at full speed.
+  const want = Math.min(
+    gas * PACE.car * (gas < 0 ? 0.4 : 1 - Math.abs(steer) * 0.35),
+    PACE.car / (1 + bend * 4),
+  );
+  // Brakes are quicker than the engine, and rolling out takes the longest.
+  const braking =
+    (Math.sign(want) !== Math.sign(m.speed) && want !== 0) ||
+    (bend > 0 && m.speed > want);
+  m.speed += (want - m.speed) * ease(dt, braking ? 0.22 : want ? 0.7 : 0.9);
+  if (!want && fast < 0.6) m.speed = 0;
+
+  if (m.speed > 4) {
+    const here = [m.x, m.y, m.z];
+    const ahead = road(e, here, m.yaw, most).far;
+    const near = 1 - ahead / most;
+    if (near > 0 && hands.to === undefined) {
+      const [left, right] = [0.45, -0.45].map(
+        (a) => road(e, here, m.yaw + a, most).far,
+      );
+      const help = clamp((left - right) / most, -1, 1);
+      steer = clamp(steer - help * near * 1.4, -1, 1);
+    }
+    // Slower before the wall is there, but never standing still.
+    if (near > 0.4 && fast > 9) m.speed *= 1 - near * dt * 3;
+  }
+  const quick =
+    (3 * clamp((want > 0 ? Math.max(2.5, m.speed) : m.speed) / 7, -1, 1)) /
+    (1 + Math.max(0, fast - 12) / 18);
+  m.turn += (-steer * quick - m.turn) * ease(dt, 0.09);
+  m.yaw += m.turn * dt;
+
+  const way = m.speed * dt;
+  const [dx, dz] = [Math.sin(m.yaw) * way, Math.cos(m.yaw) * way];
+  // The bank of a river is as good as a wall, as long as you are not in it.
+  const dry = !wet(e, m.x, m.z, e.top(m.x, m.z, m.y + 1));
+  const at = (x: number, z: number) => {
+    const [a, b] = [clamp(x, 3, NX - 3), clamp(z, 3, NZ - 3)];
+    if (wheels(e, m, a, b, dry) === null) return false;
+    m.x = a;
+    m.z = b;
+    return true;
+  };
+  // Past a corner it squeezes by a hand's breadth.
+  const by = [0, 0.12, -0.12, 0.3, -0.3].some((a) =>
+    at(m.x + dx + Math.cos(m.yaw) * a, m.z + dz - Math.sin(m.yaw) * a),
+  );
+  if (!by) {
+    // Along the wall, and the nose follows.
+    const slide = Math.abs(dx) > Math.abs(dz) ? [dx, 0] : [0, dz];
+    const other = slide[0] ? [0, dz] : [dx, 0];
+    const free = [slide, other].find(([a, b]) => at(m.x + a, m.z + b));
+    if (free) {
+      const along = Math.atan2(free[0] * way, free[1] * way);
+      m.yaw += wrap(along - m.yaw) * ease(dt, 0.12);
+      m.speed *= 1 - 0.9 * dt;
+    } else {
+      m.speed *= 1 - Math.min(1, 9 * dt);
+      // Whatever got too close pushes it back onto the road.
+      if (wheels(e, m, m.x, m.z) === null)
+        for (const [a, b] of AROUND)
+          if (kerb(e, m.x + a, m.z + b, m.y) === null) {
+            m.x -= a * dt * 3;
+            m.z -= b * dt * 3;
+          }
+    }
+  }
+  const moved = Math.hypot(m.x - from[0], m.z - from[1]);
+  if (m.busy >= 0) m.busy = want > 2 && moved < 1.5 * dt ? m.busy + dt : 0;
+  if (m.busy > 0.5) {
+    m.busy = -0.8;
+    m.way = undefined;
+  }
+  const ground = wheels(e, m, m.x, m.z) ?? kerb(e, m.x, m.z, m.y) ?? m.y;
+  settle(m, ground, dt, 0.1);
+  // The nose goes up with the road.
+  const lean = (far: number) =>
+    e.top(m.x + Math.sin(m.yaw) * far, m.z + Math.cos(m.yaw) * far, m.y + 2.6);
+  const slope = clamp((lean(1.3) - lean(-1.3)) / 2.6, -0.6, 0.6);
+  m.pitch += (Math.atan(slope) - m.pitch) * ease(dt, 0.14);
 }
 
 /** Is there room for a body this wide and high? */
@@ -223,6 +439,7 @@ function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
 
   const r = FOOT.foot;
   const stands = !room(e, m.x, m.y - 0.08, m.z, r, 0.1);
+  let hop = !!hands.jump;
   for (const [dx, dz] of [
     [Math.sin(m.turn) * m.speed * dt, 0],
     [0, Math.cos(m.turn) * m.speed * dt],
@@ -241,10 +458,11 @@ function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
       m.z = z;
       m.y = up;
       m.fall = 0;
-    }
+    } else if (hands.hop && far > 0.5 && room(e, x, up + 1, z, r, TALL))
+      hop = true;
   }
-  if (swim) m.fall += ((hands.jump ? 5 : 2.4) - m.fall) * ease(dt, 0.15);
-  else if (stands && m.fall <= 0) m.fall = hands.jump ? 13.5 : 0;
+  if (swim) m.fall += ((hop ? 5 : 2.4) - m.fall) * ease(dt, 0.15);
+  else if (stands && m.fall <= 0) m.fall = hop ? 13.5 : 0;
   else m.fall -= 38 * dt;
   let way = clamp(m.fall * dt, -0.9, 0.9);
   if (way < 0) {
@@ -280,13 +498,13 @@ function hover(m: Machine, e: Earth, hands: Hands, dt: number) {
   for (let i = 0; i < NY && !room(e, m.x, m.y, m.z, 0.2, 0.3); i++) m.y += 1;
 }
 
-function settle(m: Machine, ground: number, dt: number) {
+function settle(m: Machine, ground: number, dt: number, soft = 0.06) {
   if (m.y > ground + 0.6) {
     m.fall += 60 * dt;
     m.y = Math.max(ground, m.y - m.fall * dt);
   } else {
     m.fall = 0;
-    m.y += (ground - m.y) * ease(dt, 0.06);
+    m.y += (ground - m.y) * ease(dt, soft);
   }
 }
 
@@ -482,6 +700,7 @@ export function boxes(m: Machine, coat: Colour = RED): Box[] {
     add(0, 0.87, 0.01, 0.09, 0.1, 0.1, SKIN);
     add(0, 0.96, -0.02, 0.1, 0.04, 0.11, [0.13, 0.08, 0.05]);
   } else if (m.kind === "car") {
+    const body = out.length;
     [-0.42, 0.42].forEach((x) =>
       [-0.72, 0.72].forEach((z) =>
         add(x, 0.18, z, 0.1, 0.18, 0.18, DARK, m.speed ? m.x + m.z : 0),
@@ -492,6 +711,11 @@ export function boxes(m: Machine, coat: Colour = RED): Box[] {
     add(0, 0.82, -0.12, 0.41, 0.03, 0.5, coat);
     add(0, 0.38, 1.14, 0.4, 0.06, 0.03, [1, 0.9, 0.7], 0, 1.6);
     add(0, 0.42, -1.14, 0.4, 0.05, 0.03, [0.9, 0.05, 0.03], 0, 0.8);
+    // All of it leans with the road.
+    for (const b of out.slice(body)) {
+      b[1] += ((b[0] - m.x) * s + (b[2] - m.z) * c) * Math.tan(m.pitch);
+      b[7] -= m.pitch;
+    }
   } else if (m.kind === "drone") {
     add(0, 0.2, 0, 0.2, 0.09, 0.3, LIGHT, m.pitch);
     add(0, 0.12, 0.24, 0.07, 0.07, 0.07, DARK, m.pitch);

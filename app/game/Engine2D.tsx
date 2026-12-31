@@ -615,7 +615,7 @@ export default function GameEngine() {
     <div
       style={{
         width: "100vw",
-        height: "100vh",
+        height: "100dvh",
         overflow: "hidden",
         backgroundColor: "#000",
       }}

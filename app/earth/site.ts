@@ -1,15 +1,21 @@
 import { BED, RIDES, type Ride } from "./campus";
+import { bell } from "./bell";
 import { createHill } from "./hill";
 import {
   forget,
   keep,
+  keepDone,
   keepTown,
   load,
+  loadDone,
   loadTown,
   type Place,
   stay,
 } from "./keep";
 import { RING, ringAt, shape } from "./land";
+import { type Level, LEVELS } from "./levels";
+import { createRoute } from "./trail";
+import { CLIMBS, NOON, WISH } from "./sights";
 import { createLight, CROWD, LENS, type Light, type View } from "./light";
 import {
   BORE,
@@ -127,6 +133,14 @@ const COATS: Array<[number, number, number]> = [
 export const CALLS = ["👋", "❤️", "😄", "👀"];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const cubic = (n: number) => `${(n * CUBIC).toLocaleString("en")} m³`;
+/** Everything that lifts you up, or lets you slide down. */
+const WAYS: Array<Ride & { done?: string }> = [
+  ...RIDES,
+  ...CLIMBS.flatMap(({ low, high, name }) => [
+    { label: `Climb ${name}`, from: low, to: high, done: `up ${name}` },
+    { label: "Climb down", from: high, to: low },
+  ]),
+];
 /** You look out of its own eyes: no steep view from above, no cutaway. */
 const slim = (k: Kind) => k === "foot" || k === "car" || k === "drone";
 
@@ -155,6 +169,17 @@ export interface Talk {
     happy: boolean;
   }>;
 }
+/** What there is to do now, and what is done already. */
+export interface Goal {
+  level: Level | null;
+  done: string[];
+}
+/** Somebody you talk to, and what they just said. */
+export interface Chat {
+  who: number;
+  name: string;
+  line: LineOf;
+}
 /** A sign, and the pages if it is the town's book. */
 export type Reading = Sign & { pages?: Page[] };
 /** Somebody else on this land, as their browser last told us. */
@@ -176,6 +201,10 @@ export function createSite(
     say(text: string): void;
     read(sign: Reading | null): void;
     plan(p: Talk | null): void;
+    goal(g: Goal): void;
+    /** You finished a level. */
+    won(l: Level): void;
+    chat(c: Chat | null): void;
     broken(why: string): void;
   },
 ) {
@@ -210,7 +239,28 @@ export function createSite(
   let book: Page[] = [];
   let plan: Plan | null = null;
   let reading: Sign | null = null;
-  let ride: { r: Ride; t: number } | null = null;
+  let ride: { r: (typeof WAYS)[number]; t: number } | null = null;
+  /** One thing to do at a time, and what is done already. */
+  let level: Level | null = null;
+  let done = new Set<string>();
+  let blocks = 0;
+  let chatting = -1;
+  /** Where your finger is, or nothing: then it is the middle that counts. */
+  let finger: { x: number; y: number } | null = null;
+  /** Something you tapped. You walk there by yourself. */
+  let errand: { x: number; z: number; near: number; go(): void } | null = null;
+  let errandAt = 0;
+  let wishAt = -99;
+  let noonAt = -99;
+  let last3: View | null = null;
+  let beaconAt = 0;
+  /** The way there: whose it is, how old it is, and its next steps. */
+  const route = createRoute(e);
+  let routeTo: { level: Level; at: number; changes: number } | null = null;
+  let trail: Array<[number, number, number]> = [];
+  let lead: number | null = null;
+  /** How fast the car has been lately. The camera stays further back. */
+  let fast = 0;
   const hill = createHill(e);
   /** Who speaks next. One after the other, so everybody can be read. */
   let turns: Array<{ at: number; who: number; line: LineOf }> = [];
@@ -239,22 +289,36 @@ export function createSite(
   let fixed = false;
   const touch = matchMedia("(pointer: coarse)").matches;
 
-  const hands = (): Hands => ({
-    gas: clamp(
-      (held.has("up") ? 1 : 0) - (held.has("down") ? 1 : 0) - stick.y,
-      -1,
-      1,
-    ),
-    steer: clamp(
-      (held.has("right") ? 1 : 0) - (held.has("left") ? 1 : 0) + stick.x,
-      -1,
-      1,
-    ),
-    lift: (held.has("rise") ? 1 : 0) - (held.has("sink") ? 1 : 0),
-    dig: held.has("dig"),
-    dump: held.has("dump"),
-    jump: held.has("rise"),
-  });
+  const hands = (): Hands => {
+    const key = (a: string, b: string) =>
+      (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0);
+    const h: Hands = {
+      gas: clamp(key("up", "down") - stick.y, -1, 1),
+      steer: clamp(key("right", "left") + stick.x, -1, 1),
+      lift: key("rise", "sink"),
+      dig: held.has("dig"),
+      dump: held.has("dump"),
+      jump: held.has("rise"),
+      hop: touch,
+    };
+    const push = Math.min(1, Math.hypot(stick.x, stick.y));
+    if (push < 0.05 || me.kind === "foot") return h;
+    // Whatever you drive goes where your thumb points, as you see it.
+    const to = look.yaw + (SIDE[me.kind] ?? 0) - Math.atan2(stick.x, -stick.y);
+    if (me.kind === "car") {
+      // Roughly along the lights is meant to be along the lights.
+      const off = lead === null ? 9 : wrap(lead - to);
+      const help = Math.abs(off) < 0.75 ? off * 0.6 : 0;
+      return { ...h, gas: push, steer: 0, to: to + help };
+    }
+    const off = wrap(to - me.yaw);
+    const back = Math.abs(off) > 2.2;
+    return {
+      ...h,
+      gas: back ? -push : push * Math.max(0, Math.cos(off)),
+      steer: back ? 0 : clamp(-off * 2, -1, 1),
+    };
+  };
 
   /** On foot you go where you look, sideways and backwards too. */
   function onFoot(h: Hands): Hands {
@@ -272,11 +336,17 @@ export function createSite(
     if (h.dig) {
       const [x, y, z] = aim.hit;
       if (e.load >= HOLD) return;
-      if (e.take(x, y, z)) handAt = clock + 0.1;
+      if (e.take(x, y, z)) {
+        handAt = clock + (touch ? 0.14 : 0.1);
+        bitten(x, z);
+      }
       return;
     }
     if (!aim.free) return;
-    const [x, y, z] = aim.free;
+    put(aim.free);
+  }
+  /** One cell of what you carry. */
+  function put([x, y, z]: number[]) {
     const body =
       Math.abs(x + 0.5 - me.x) < 0.8 &&
       Math.abs(z + 0.5 - me.z) < 0.8 &&
@@ -290,18 +360,58 @@ export function createSite(
     if (e.give(x, y, z, block)) {
       handAt = clock + 0.14;
       lastBuilt = clock;
+      if (++blocks === 10) happened("built");
     }
   }
+  function bitten(x: number, z: number) {
+    if (x >= BED.x && z >= BED.z && x < BED.x + BED.n && z < BED.z + BED.n)
+      happened("bite");
+  }
 
-  /** The first cell in the middle of the picture, and the free one before it. */
+  // ── One thing to do at a time ─────────────────────────────────────────────
+
+  function goal() {
+    tell.goal({ level, done: Array.from(done) });
+  }
+  function win(l: Level) {
+    if (done.has(l.id)) return;
+    done.add(l.id);
+    keepDone(Array.from(done)).catch(() => {});
+    tell.won(l);
+    // On with whatever comes after it.
+    if (level === l || !level) {
+      const i = LEVELS.indexOf(l);
+      level =
+        [...LEVELS.slice(i + 1), ...LEVELS].find((q) => !done.has(q.id)) ??
+        null;
+    }
+    goal();
+  }
+  const happened = (what: string) =>
+    LEVELS.filter((l) => l.when === what).forEach(win);
+
+  /** From your eye through this place on the screen. */
+  function ray(v: View, at: { x: number; y: number } | null) {
+    if (!at) return v.ahead;
+    const h = over.clientHeight;
+    const k = 2 / (LENS * h);
+    const a = (at.x - over.clientWidth / 2) * k;
+    const b = (h / 2 - at.y) * k;
+    const d = [0, 1, 2].map((i) => v.ahead[i] + v.right[i] * a + v.up[i] * b);
+    const long = Math.hypot(...d);
+    return d.map((q) => q / long);
+  }
+  /** The first cell in this direction, and the free one before it. */
   function target(v: View) {
     aim = null;
-    if (me.kind !== "foot") return;
+    // Without a mouse nothing is aimed at until a finger is there.
+    if (me.kind !== "foot" || (touch && !finger)) return;
+    const d = ray(v, finger);
     const from = Math.hypot(v.eye[0] - me.x, v.eye[2] - me.z);
     let free: number[] | null = null;
     // Steps small enough not to slip through a corner.
     for (let t = Math.max(0, from - 0.6); t < from + REACH; t += 0.06) {
-      const c = [0, 1, 2].map((i) => Math.floor(v.eye[i] + v.ahead[i] * t));
+      const c = [0, 1, 2].map((i) => Math.floor(v.eye[i] + d[i] * t));
       const m = e.get(c[0], c[1], c[2]);
       if (m !== AIR && m !== WATER) {
         if (inside(c[0], c[1], c[2])) aim = { hit: c, free };
@@ -309,6 +419,101 @@ export function createSite(
       }
       if (!free || free.some((q, i) => q !== c[i])) free = c;
     }
+  }
+
+  /**
+   * A tap. Whatever is under your finger is what you want: somebody to talk
+   * to, a sign, a car. You walk there by yourself. Where there is nothing, one
+   * block of what you carry goes down. Your own back is the menu.
+   */
+  function tap(x: number, y: number): "you" | "thing" | "block" | null {
+    const v = last3;
+    if (!v) return null;
+    const flat = onto(v);
+    let best: { d: number; far: number; go(): void } | null = null;
+    const look = (
+      p: { x: number; y: number; z: number },
+      size: number,
+      far: number,
+      go: () => void,
+    ) => {
+      const q = flat(p.x, p.y + size / 2, p.z);
+      const away = Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z);
+      if (!q || away > far) return;
+      const d = Math.hypot(q.x - x, q.y - y) / Math.max(30, q.s * size * 0.7);
+      if (d > 1 || (best && best.d < d)) return;
+      const to = [p.x, p.y + size, p.z];
+      const long = Math.hypot(...to.map((w, i) => w - v.eye[i]));
+      if (free(v.eye, to, 0.4) < long - size - 1) return;
+      best = { d, far: away, go };
+    };
+    look(
+      { x: me.x, y: me.y, z: me.z },
+      me.kind === "foot" ? 0.9 : 2,
+      1,
+      () => {},
+    );
+    if (best) return "you";
+    if (me.kind !== "foot" || ride) return null;
+    const want = (
+      p: { x: number; y: number; z: number },
+      size: number,
+      near: number,
+      go: () => void,
+    ) =>
+      look(p, size, 26, () => {
+        errand = { x: p.x, z: p.z, near, go };
+        errandAt = clock;
+      });
+    for (const p of people) want(p.m, 1, 2.2, () => meet(p));
+    for (const s of [...SIGNS, ...signs])
+      want({ ...s, y: e.top(s.x, s.z, s.y + 2) }, 0.9, 1.9, () => read(s));
+    for (const m of fleet)
+      want(m, DOOR[m.kind] / 3, DOOR[m.kind] - 1, () => sit(m));
+    for (const r of WAYS)
+      want(
+        { x: r.from[0], y: r.from[1], z: r.from[2] },
+        1.4,
+        1.6,
+        () => (ride = { r, t: 0 }),
+      );
+    want({ ...WISH, y: e.top(WISH.x, WISH.z) }, 1.6, 1.8, wish);
+    if (best) {
+      (best as { go(): void }).go();
+      return "thing";
+    }
+    finger = { x, y };
+    target(v);
+    finger = null;
+    const spot = (aim as { free: number[] | null } | null)?.free;
+    aim = null;
+    if (!spot || e.load < 1) return null;
+    put(spot);
+    return "block";
+  }
+  /** You turn the ring. */
+  function wish() {
+    wishAt = clock;
+    bell(660, 0.05);
+    happened("wish");
+  }
+  /** Seven electors walk around their emperor, as they do every day at noon. */
+  function noon() {
+    if (clock - noonAt < 14) return;
+    noonAt = clock;
+    for (let i = 0; i < 4; i++) bell(196, 0.16, i * 1.6);
+    look.tilt = -0.42;
+    look.yaw = Math.PI / 2;
+    happened("noon");
+  }
+  function meet(p: Person) {
+    const k = plan ? plan.who.indexOf(people.indexOf(p)) : -1;
+    if (k >= 0 && plan && !plan.heard[k]) return hear(k, p);
+    next(p, clock, clock - lastBuilt < 90);
+    p.until = clock + 6;
+    chatting = people.indexOf(p);
+    look.yaw = Math.atan2(p.m.x - me.x, p.m.z - me.z);
+    tell.chat({ who: chatting, name: p.name, line: p.shout! });
   }
 
   const over2 = (m: Machine) => e.top(m.x, m.z) > m.y + 1.5;
@@ -368,14 +573,23 @@ export function createSite(
         // Whoever came to be heard comes first.
         far: far(p.m) - (open ? 3 : 0),
         label: open ? `Listen to ${p.name}` : `Talk to ${p.name}`,
-        go: () =>
-          k >= 0 && plan ? hear(k, p) : next(p, clock, clock - lastBuilt < 90),
+        go: () => meet(p),
       });
     }
     for (const s of [...SIGNS, ...signs])
       if (far(s) < 3.4)
         all.push({ far: far(s), label: `Read: ${s.title}`, go: () => read(s) });
-    for (const r of RIDES) {
+    const here = { x: WISH.x, y: me.y, z: WISH.z };
+    if (far(here) < 2.6 && Math.abs(me.y - e.top(here.x, here.z)) < 3)
+      all.push({ far: 0, label: "Turn the golden ring", go: wish });
+    if (Math.abs(me.x - NOON.x) < 22 && Math.abs(me.z - NOON.z) < 7)
+      if (me.y < NOON.y - 3 && clock - noonAt > 14)
+        all.push({
+          far: level?.when === "noon" ? 0 : 3,
+          label: "Strike twelve",
+          go: noon,
+        });
+    for (const r of WAYS) {
       const d = far({ x: r.from[0], y: r.from[1], z: r.from[2] });
       if (d < 3)
         all.push({ far: d, label: r.label, go: () => (ride = { r, t: 0 }) });
@@ -402,6 +616,8 @@ export function createSite(
   }
   function read(s: Sign | null) {
     reading = s;
+    if (s && !s.own) happened("read");
+    if (s) errand = null;
     tell.read(s && (s.book ? { ...s, pages: book } : s));
   }
   /** To whoever owns the ground you stand on. */
@@ -532,6 +748,7 @@ export function createSite(
       to: tally(e, plan.box).built,
     });
     book = book.slice(0, 50);
+    happened("plan");
     const { who } = plan;
     plan = null;
     feast(who);
@@ -559,6 +776,8 @@ export function createSite(
   /** Changes over, and looks the same way as before. */
   function sit(m: Machine) {
     if (m === me) return;
+    errand = null;
+    if (m.kind === "car") happened("car");
     if (m.kind === "foot") {
       out();
       held.clear();
@@ -587,7 +806,7 @@ export function createSite(
     }
     if (ride && me === walker) slideOn();
     else if (me.kind === "foot") {
-      run(me, e, onFoot(h), STEP);
+      run(me, e, errand ? walkTo(h) : onFoot(h), STEP);
       byHand(h);
     } else if (me.kind === "lifter") {
       run(me, e, { ...h, dig: false, dump: false }, STEP);
@@ -613,10 +832,23 @@ export function createSite(
       tell.say("Your load is full. It has to go somewhere.");
   }
 
+  /** On your way to whatever you tapped, until you take over again. */
+  function walkTo(h: Hands): Hands {
+    const { x, z, near, go } = errand!;
+    const [dx, dz] = [x - me.x, z - me.z];
+    const far = Math.hypot(dx, dz);
+    if (h.gas || h.steer || clock - errandAt > 6) errand = null;
+    else if (far < near) {
+      errand = null;
+      go();
+    } else return { ...h, hop: true, go: [dx / far, dz / far] };
+    return onFoot(h);
+  }
+
   /** Down the parabola, or up in the lift. */
   function slideOn() {
     const { r } = ride!;
-    ride!.t = Math.min(1, ride!.t + STEP / 1.5);
+    ride!.t = Math.min(1, ride!.t + STEP / (r.done ? 2.4 : 1.5));
     const t = r.curve ? ride!.t ** 1.4 : ride!.t;
     const way = (k: number) => r.from[k] + (r.to[k] - r.from[k]) * t;
     const high = r.from[1] - r.to[1];
@@ -624,7 +856,9 @@ export function createSite(
     const y = r.curve ? r.to[1] + high * (1 - t) ** 2 : way(1);
     Object.assign(me, { x: way(0), y, z: way(2), speed: 0, fall: 0 });
     if (r.curve) me.yaw = Math.atan2(r.to[0] - r.from[0], r.to[2] - r.from[2]);
-    if (ride!.t === 1) ride = null;
+    if (ride!.t < 1) return;
+    ride = null;
+    if (r.done) happened(r.done);
   }
 
   // ── Digging together ──────────────────────────────────────────────────────
@@ -948,7 +1182,8 @@ export function createSite(
       const c = from.map((v, i) => v + ((to[i] - v) * t) / d);
       if (e.solid(c[0], c[1], c[2])) return Math.max(0.4, t - step * 1.5);
     }
-    return d;
+    // The very end counts too, or the eye slips into the ground.
+    return e.solid(to[0], to[1], to[2]) ? Math.max(0.4, d - step * 1.5) : d;
   }
 
   function eyes(dt: number): View & { under: boolean; close: boolean } {
@@ -965,7 +1200,7 @@ export function createSite(
       look.yaw +=
         wrap(me.yaw - (SIDE[me.kind] ?? 0) - look.yaw) *
         (1 - Math.exp(-dt / (thin ? 0.22 : 0.45)));
-      if (thin) look.tilt += (0.24 - look.tilt) * (1 - Math.exp(-dt / 0.6));
+      if (thin) look.tilt += (0.27 - look.tilt) * (1 - Math.exp(-dt / 0.6));
     }
     const below = me.kind === "lifter" ? e.top(me.x, me.z) : me.y;
     // On foot you look over your own shoulder, so the middle stays free.
@@ -980,13 +1215,17 @@ export function createSite(
       z: me.z + Math.sin(look.yaw) * aside,
     };
     const near = 1 - Math.exp(-dt / (thin ? 0.035 : 0.06));
+    // The road may be bumpy. The picture isn't.
+    const car = me.kind === "car";
+    const calm = car ? 1 - Math.exp(-dt / 0.16) : near;
+    fast += ((car ? me.speed : 0) - fast) * (1 - Math.exp(-dt / 0.5));
     seen.x += (middle.x - seen.x) * near;
-    seen.y += (middle.y - seen.y) * near;
+    seen.y += (middle.y - seen.y) * calm;
     seen.z += (middle.z - seen.z) * near;
     // Upright screens need to stand further back.
     const wide = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     let d =
-      (far + (thin ? 0 : (me.y - below) * 0.9)) *
+      (far + fast * 0.07 + (thin ? 0 : (me.y - below) * 0.9)) *
       look.zoom *
       (wide < 1 && !foot ? 1.3 : 1);
     const under = !thin && e.top(me.x, me.z) > me.y + 13;
@@ -1041,6 +1280,114 @@ export function createSite(
     };
   }
 
+  /** Where something in the world is on the screen, and how large a cell is. */
+  function onto(v: View) {
+    const w = over.clientWidth;
+    const h = over.clientHeight;
+    return (x: number, y: number, z: number, near = 2) => {
+      const d = [x - v.eye[0], y - v.eye[1], z - v.eye[2]];
+      const on = (a: number[]) => d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+      const far = on(v.ahead);
+      if (far < near) return null;
+      const s = (LENS * h) / 2 / far;
+      return { x: w / 2 + on(v.right) * s, y: h / 2 - on(v.up) * s, s };
+    };
+  }
+
+  /** Small lights on the ground, along the way. */
+  function lights(v: View) {
+    const flat = onto(v);
+    const step = me.kind === "car" ? 4 : 3;
+    const low = Math.min(1, Math.abs(v.ahead[1]) + 0.3);
+    pen.fillStyle = "#fff";
+    pen.strokeStyle = "rgba(20, 24, 40, 0.45)";
+    for (let i = step - 1; i < trail.length; i += step) {
+      const [x, y, z] = trail[i];
+      const q = flat(x, y + 0.4, z, 1);
+      if (!q) continue;
+      const to = [x, y + 0.9, z];
+      const long = Math.hypot(...to.map((w, k) => w - v.eye[k]));
+      if (free(v.eye, to, 0.5) < long - 1.5) continue;
+      const wide = clamp(q.s * 0.24, 2.4, 13);
+      // They run ahead, so you can see which way.
+      const wave = 0.5 + 0.5 * Math.sin(clock * 5 - i * 0.45);
+      pen.globalAlpha = (0.6 + 0.4 * wave) * (1 - (0.55 * i) / trail.length);
+      pen.lineWidth = Math.max(1, wide * 0.22);
+      pen.beginPath();
+      pen.ellipse(q.x, q.y, wide, Math.max(1.6, wide * low), 0, 0, 7);
+      pen.stroke();
+      pen.fill();
+    }
+    pen.globalAlpha = 1;
+  }
+
+  /** The light over the place to go to, or an arrow at the edge. */
+  function beacon(v: View) {
+    if (!level || ride) return;
+    const [x, z] = level.at;
+    const away = Math.hypot(x - me.x, z - me.z);
+    if (away < 3) return;
+    const w = over.clientWidth;
+    const h = over.clientHeight;
+    const y = beaconAt;
+    const q = onto(v)(x, y + 1.6 + Math.sin(clock * 3) * 0.15, z, 0.5);
+    const edge = 34;
+    const seen =
+      q && q.x > edge && q.x < w - edge && q.y > 70 && q.y < h - edge;
+    pen.fillStyle = "#fff";
+    pen.strokeStyle = "rgba(20,16,14,.55)";
+    pen.lineWidth = 3;
+    pen.textAlign = "center";
+    pen.textBaseline = "middle";
+    pen.font = `600 14px ${getComputedStyle(over).fontFamily}`;
+    const text = `${Math.round(away * 2)} m`;
+    const label = (x: number, y: number) => {
+      pen.strokeText(text, x, y);
+      pen.fillText(text, x, y);
+    };
+    if (seen) {
+      const top = onto(v)(x, y + 26, z, 0.5);
+      if (top) {
+        const glow = pen.createLinearGradient(0, q.y, 0, top.y);
+        glow.addColorStop(0, "rgba(255,255,255,.75)");
+        glow.addColorStop(1, "rgba(255,255,255,0)");
+        pen.fillStyle = glow;
+        const wide = clamp(q.s * 0.16, 1.5, 7);
+        pen.fillRect(q.x - wide / 2, top.y, wide, q.y - top.y);
+        pen.fillStyle = "#fff";
+      }
+      pen.beginPath();
+      pen.moveTo(q.x - 9, q.y - 12);
+      pen.lineTo(q.x + 9, q.y - 12);
+      pen.lineTo(q.x, q.y);
+      pen.closePath();
+      pen.stroke();
+      pen.fill();
+      return label(q.x, q.y - 26);
+    }
+    // Which way to turn, seen from the middle of the picture.
+    const a = wrap((lead ?? Math.atan2(x - me.x, z - me.z)) - look.yaw);
+    const dir = [-Math.sin(a), -Math.cos(a)];
+    const k = Math.min(
+      (w / 2 - edge) / Math.max(0.01, Math.abs(dir[0])),
+      (h * 0.3) / Math.max(0.01, Math.abs(dir[1])),
+    );
+    const [ax, ay] = [w / 2 + dir[0] * k, h / 2 + dir[1] * k];
+    pen.save();
+    pen.translate(ax, ay);
+    pen.rotate(Math.atan2(dir[0], -dir[1]));
+    pen.beginPath();
+    pen.moveTo(0, -13);
+    pen.lineTo(11, 8);
+    pen.lineTo(0, 3);
+    pen.lineTo(-11, 8);
+    pen.closePath();
+    pen.stroke();
+    pen.fill();
+    pen.restore();
+    label(clamp(ax, 40, w - 40), ay + 24);
+  }
+
   function sketch(v: View) {
     const w = over.clientWidth;
     const h = over.clientHeight;
@@ -1054,14 +1401,7 @@ export function createSite(
     }
     pen.setTransform(dpr, 0, 0, dpr, 0, 0);
     pen.clearRect(0, 0, w, h);
-    const flat = (x: number, y: number, z: number) => {
-      const d = [x - v.eye[0], y - v.eye[1], z - v.eye[2]];
-      const on = (a: number[]) => d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
-      const far = on(v.ahead);
-      if (far < 2) return null;
-      const s = (LENS * h) / 2 / far;
-      return { x: w / 2 + on(v.right) * s, y: h / 2 - on(v.up) * s, s };
-    };
+    const flat = onto(v);
     const line = (points: Array<[number, number, number]>, close = false) => {
       pen.beginPath();
       let on = false;
@@ -1095,11 +1435,15 @@ export function createSite(
         ])
           line([at(i, 0, q), at(i, 1, q)]);
       }
-      pen.fillStyle = "#fff";
-      pen.beginPath();
-      pen.arc(w / 2, h / 2, 2.2, 0, 7);
-      pen.fill();
+      if (!touch) {
+        pen.fillStyle = "#fff";
+        pen.beginPath();
+        pen.arc(w / 2, h / 2, 2.2, 0, 7);
+        pen.fill();
+      }
     }
+    lights(v);
+    beacon(v);
     others.forEach((o) => {
       // Behind a hill you still see where your friends are.
       const high = o.m.kind === "wheel" ? 20 : slim(o.m.kind) ? 1.5 : 9;
@@ -1161,14 +1505,22 @@ export function createSite(
         );
       });
     }
-    for (const p of people) {
-      if (!p.shout || p.until < clock) continue;
+    // The two who are closest are enough to read.
+    const loud = people
+      .filter((p) => p.shout && p.until > clock && p !== people[chatting])
+      .sort(
+        (a, b) =>
+          Math.hypot(a.m.x - me.x, a.m.z - me.z) -
+          Math.hypot(b.m.x - me.x, b.m.z - me.z),
+      );
+    // Whoever you talk to has their words below.
+    for (const p of loud.slice(0, 2)) {
       const q = flat(p.m.x, p.m.y + 1.25, p.m.z);
       if (!q || Math.hypot(p.m.x - me.x, p.m.z - me.z) > 60) continue;
       bubble(
         p,
         clamp(q.x, 130, Math.max(130, w - 130)),
-        clamp(q.y, w < 700 ? 300 : 230, h - 130),
+        clamp(q.y, 150, h - 130),
       );
     }
     if (me.kind === "borer" && !closed) {
@@ -1257,6 +1609,9 @@ export function createSite(
         boxes(me, me === walker ? COATS[myId % COATS.length] : paint(me)),
       );
     others.forEach((o) => list.push(boxes(o.m, COATS[o.id % COATS.length])));
+    if (Math.hypot(WISH.x - v.eye[0], WISH.z - v.eye[2]) < 40)
+      list.push(golden());
+    if (clock - noonAt < 14) list.push(electors());
     const away = (m: Machine) =>
       Math.hypot(m.x - v.eye[0], m.y - v.eye[1], m.z - v.eye[2]);
     const all: Array<[number, () => Box[]]> = [];
@@ -1281,6 +1636,48 @@ export function createSite(
       .slice(0, (touch ? 11 : CROWD - 1) - others.size)
       .forEach(([, make]) => list.push(make()));
     return list;
+  }
+  /** The ring in the railing. It turns three times, and slows down. */
+  function golden(): Box[] {
+    const t = Math.min(1, (clock - wishAt) / 3);
+    const turn = (1 - (1 - t) ** 3) * Math.PI * 6;
+    const y = e.top(WISH.x, WISH.z) + 1.35;
+    return Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * Math.PI * 2 + turn;
+      // One part is brighter, so you can see it turn.
+      const hot = i === 0 ? 0.9 : 0.06;
+      return [
+        WISH.x + Math.cos(a) * 0.36,
+        y + Math.sin(a) * 0.36,
+        WISH.z - 0.1,
+        ...[0.09, 0.09, 0.05, 0, 0, 0.95, 0.52, 0.1, hot],
+      ] as Box;
+    });
+  }
+  /** Small men in red, around one in gold who nods to each of them. */
+  function electors(): Box[] {
+    const t = clock - noonAt;
+    // High enough to look over the railing.
+    const y = NOON.y + 0.9;
+    const man = (x: number, z: number, h: number, c: number[]): Box[] => [
+      [x, y + h * 0.35, z, 0.24, h * 0.35, 0.24, 0, 0, c[0], c[1], c[2], 0.35],
+      [x, y + h * 0.82, z, 0.15, h * 0.12, 0.15, 0, 0, 0.8, 0.55, 0.42, 0.25],
+      [x, y + h * 1.0, z, 0.19, h * 0.08, 0.19, 0, 0, 1, 0.72, 0.2, 0.6],
+    ];
+    const all = man(NOON.x + 0.5, NOON.z, 1.7, [1, 0.72, 0.2]);
+    for (let i = 0; i < 7; i++) {
+      const a = t * 0.9 - i * 0.62;
+      const out = Math.min(1, t / 1.5, Math.max(0.01, (14 - t) / 1.5));
+      all.push(
+        ...man(
+          NOON.x + 0.4 - Math.cos(a) * 1.1 * out,
+          NOON.z + Math.sin(a) * 2.1 * out,
+          1.15,
+          [0.75, 0.1, 0.08],
+        ),
+      );
+    }
+    return all;
   }
   function lectern(s: Sign): Box[] {
     const y = e.top(s.x, s.z, s.y + 2);
@@ -1394,12 +1791,37 @@ export function createSite(
       d.r = d.most * (0.35 + 0.65 * (1 - Math.exp(-age / 0.8)));
       d.thick = 4 * Math.min(1, age * 5) * Math.exp(-age / 2.3);
     });
+    guide();
     const v = eyes(dt);
+    last3 = v;
     target(v);
     light.draw(v, crowd(v));
     sketch(v);
     if (count % 12 === 0) survey();
     if (clock - savedAt > 8) void save();
+  }
+
+  /** Keeps the way to the light up to date, a little in every frame. */
+  function guide() {
+    if (!level || (me.kind !== "foot" && me.kind !== "car")) {
+      trail = [];
+      lead = null;
+      return;
+    }
+    const old = routeTo && routeTo.level !== level;
+    // Somebody may have built a house in the middle of the street.
+    const stale =
+      routeTo && e.changes !== routeTo.changes && clock - routeTo.at > 15;
+    if (!routeTo || old || stale) {
+      const [x, z] = level.at;
+      beaconAt = e.top(x, z, level.under);
+      route.aim(x, beaconAt, z);
+      routeTo = { level, at: clock, changes: e.changes };
+    }
+    route.work(2500, me.x, me.z);
+    if (count % 5) return;
+    trail = route.path(me.x, me.z, me.kind === "car" ? 80 : 46);
+    lead = route.way(me.x, me.y, me.z);
   }
 
   function survey() {
@@ -1408,8 +1830,18 @@ export function createSite(
       const p = ringAt(i);
       if (!e.solid(p.x, p.y, p.z)) parts++;
     }
+    for (const l of LEVELS)
+      if (l.near && !done.has(l.id))
+        if (Math.hypot(l.at[0] - me.x, l.at[1] - me.z) < l.near) win(l);
+    const mate = people[chatting];
+    if (mate) {
+      const far = Math.hypot(mate.m.x - me.x, mate.m.z - me.z);
+      if (far > 7) chatting = -1;
+      if (far > 7) tell.chat(null);
+    }
     if (parts === RING.parts && !closed) {
       closed = true;
+      happened("ring");
       beam = 0;
       saved = -1;
       tell.say("The ring is closed. Protons are on their way.");
@@ -1481,16 +1913,18 @@ export function createSite(
       at("car", 455, 143, -Math.PI / 2),
     ];
     people = settle(e);
-    walker = at("foot", 304, 189, 1.5);
+    walker = at("foot", 304, 189, 1.95);
     walker.y = e.top(walker.x, walker.z);
     me = walker;
-    look.yaw = 1.5;
+    // Towards the red car.
+    look.yaw = 1.95;
     look.tilt = 0.12;
     look.zoom = 1;
     seen = { x: me.x, y: me.y + 1, z: me.z };
     aim = null;
     dust = [];
     ride = null;
+    routeTo = null;
     if (reading) read(null);
     if (role !== "guest") hill.again();
   }
@@ -1517,6 +1951,9 @@ export function createSite(
     }
     if (gone) return;
     if (!kept) shape(e);
+    done = new Set(await loadDone().catch(() => undefined));
+    if (gone) return;
+    level = LEVELS.find((l) => !done.has(l.id)) ?? null;
     begin();
     const agreed = await loadTown().catch(() => undefined);
     if (gone) return;
@@ -1544,8 +1981,10 @@ export function createSite(
       if (!slim(me.kind)) look.tilt = 0.42;
       seen = { x: me.x, y: me.y + 1, z: me.z };
     }
-    saved = e.changes;
+    // New places grew into your old land. Keep it like this from now on.
+    saved = kept?.moved ? -1 : e.changes;
     stayed = "";
+    goal();
   }
 
   // A friend is on your land while you look at another tab: it goes on, slowly.
@@ -1589,6 +2028,42 @@ export function createSite(
       );
       look.at = clock;
     },
+    /** Your finger is here, or gone. What it points at can be dug. */
+    point(at: { x: number; y: number } | null) {
+      finger = at;
+    },
+    tap,
+    /** Does this first. If it is far away, you go there. */
+    start(id: string, there = true) {
+      const l = LEVELS.find((q) => q.id === id);
+      if (!l) return;
+      level = l;
+      if (there) this.travel(l.start);
+      goal();
+    },
+    /** Somebody answers you. */
+    answer(who: number, line: LineOf) {
+      const p = people[who];
+      if (p) say(p, line, clock, 8);
+      happened("talk");
+    },
+    /** One of their own lines, for when nobody can answer. */
+    smalltalk(who: number): LineOf {
+      const p = people[who];
+      if (!p) return ["…", ""];
+      next(p, clock, clock - lastBuilt < 90);
+      return p.shout!;
+    },
+    /** For whoever answers: where you are, and what you are up to. */
+    where: () => ({
+      x: Math.round(me.x),
+      z: Math.round(me.z),
+      goal: level?.title ?? "",
+    }),
+    bye() {
+      chatting = -1;
+      tell.chat(null);
+    },
     zoom(by: number) {
       look.zoom = clamp(look.zoom * by, slim(me.kind) ? 0.1 : 0.4, 4.5);
     },
@@ -1629,6 +2104,11 @@ export function createSite(
         Math.floor(walker.y),
         Math.floor(walker.z),
       ];
+      if (me.kind === "foot" && last3 && !aim) {
+        finger = { x: over.clientWidth / 2, y: over.clientHeight / 2 };
+        target(last3);
+        finger = null;
+      }
       const hit =
         me.kind === "foot" && aim
           ? aim.hit
@@ -1663,6 +2143,7 @@ export function createSite(
       if (!stop) return false;
       if (me !== walker) sit(walker);
       ride = null;
+      errand = null;
       Object.assign(walker, {
         x: stop.x + 0.5,
         z: stop.z + 0.5,
@@ -1672,7 +2153,7 @@ export function createSite(
         fall: 0,
       });
       look.yaw = stop.yaw;
-      look.tilt = 0.12;
+      look.tilt = stop.tilt ?? 0.12;
       seen = { x: me.x, y: me.y + 1, z: me.z };
       return true;
     },
@@ -1731,6 +2212,9 @@ export function createSite(
       gather();
       show();
       tell.kind("foot");
+      done.clear();
+      level = LEVELS[0];
+      goal();
       await forget().catch(() => {});
     },
     /** For pictures: this many, however long it takes. */
@@ -1757,6 +2241,11 @@ export function createSite(
       plan,
       signs,
       book,
+      level,
+      done,
+      view: last3,
+      lead,
+      onto,
     }),
     free() {
       if (role === "host") closeUp();

@@ -1,5 +1,5 @@
-import { shape } from "./land";
-import { type Earth, HOLD, NX, NY, NZ, OLD, OLD_Z } from "./matter";
+import { shape, VERSION } from "./land";
+import { Earth, HOLD, NX, NY, NZ, OLD, OLD_Z } from "./matter";
 import type { Kind } from "./machines";
 import type { Page, Plan } from "./plan";
 import type { Sign } from "./signs";
@@ -9,6 +9,8 @@ interface Kept {
   cells: ArrayBuffer;
   load: number;
   closed: boolean;
+  /** Which land it was, before anybody dug in it. */
+  version?: number;
   me: Place;
   /** Whatever stands around, and you, if you are not in it. */
   rest?: Place[];
@@ -66,7 +68,7 @@ export async function keep(
     new CompressionStream("deflate-raw"),
   );
   await run("readwrite", (s) =>
-    s.put({ cells, load, closed, me, rest }, "mine"),
+    s.put({ cells, load, closed, me, rest, version: VERSION }, "mine"),
   );
 }
 /** Where everybody is. Small, so walking alone doesn't pack the whole land. */
@@ -78,7 +80,31 @@ export const keepTown = (town: Town) =>
 export const loadTown = (): Promise<Town | undefined> =>
   run("readonly", (s) => s.get("town"));
 
+export const keepDone = (done: string[]) =>
+  run("readwrite", (s) => s.put(done, "done"));
+export const loadDone = (): Promise<string[] | undefined> =>
+  run("readonly", (s) => s.get("done"));
+
 /** Fills the land with what was kept. Null when there is nothing. */
+/**
+ * The land has grown since. What you changed stays yours, cell by cell, and
+ * everywhere else there is what is new.
+ */
+export function merge(e: Earth, cells: Uint8Array) {
+  const was = new Earth();
+  shape(was, 7, 1);
+  const mine = was.cells.slice();
+  if (cells.length === OLD * NY * OLD_Z)
+    for (let i = 0; i < NY * OLD_Z; i++)
+      mine.set(cells.subarray(i * OLD, i * OLD + OLD), i * NX);
+  else if (cells.length <= mine.length && cells.length % (NX * NY) === 0)
+    mine.set(cells);
+  else return false;
+  shape(e);
+  for (let i = 0; i < mine.length; i++)
+    if (mine[i] !== was.cells[i]) e.cells[i] = mine[i];
+  return true;
+}
 export async function load(e: Earth) {
   const kept: Kept | undefined = await run("readonly", (s) => s.get("mine"));
   const where: Pick<Kept, "me" | "rest"> | undefined = await run(
@@ -89,25 +115,22 @@ export async function load(e: Earth) {
     // You looked around, but never touched anything.
     if (!where) return null;
     shape(e);
-    return { me: where.me, rest: where.rest ?? [], closed: false };
+    return {
+      me: where.me,
+      rest: where.rest ?? [],
+      closed: false,
+      moved: false,
+    };
   }
   const cells = new Uint8Array(
     await through(kept.cells, new DecompressionStream("deflate-raw")),
   );
-  if (cells.length === OLD * NY * OLD_Z) {
-    // From before the town. It becomes the western part of the new land.
-    shape(e);
-    for (let i = 0; i < NY * OLD_Z; i++)
-      e.cells.set(cells.subarray(i * OLD, i * OLD + OLD), i * NX);
-  } else if (cells.length === NX * NY * OLD_Z) {
-    // From before the campus, which lies further south.
-    shape(e);
-    e.cells.set(cells);
-  } else if (cells.length !== NX * NY * NZ) return null;
-  else e.cells.set(cells);
+  const moved = kept.version !== VERSION;
+  if (!moved && cells.length === NX * NY * NZ) e.cells.set(cells);
+  else if (!merge(e, cells)) return null;
   e.load = Math.max(0, Math.min(HOLD, Number(kept.load) || 0));
   e.fresh();
   const { me, rest = [] } = where ?? kept;
-  return { me, rest, closed: !!kept.closed };
+  return { me, rest, closed: !!kept.closed, moved };
 }
 export const forget = () => run("readwrite", (s) => s.clear());

@@ -125,7 +125,7 @@ const watch = piece(4, 11, 9, (x, y, z) => {
   return r > 3.4 || x === 0 ? OCHRE : x === 2 ? CREAM : OCHRE;
 });
 /** The Adler, with one wagon. The chimney is almost as long as the boiler. */
-const train = piece(5, 9, 13, (x, y, z) => {
+export const train = piece(5, 9, 13, (x, y, z) => {
   const side = Math.abs(x - 2);
   const wheel = (at: number, r: number) =>
     side === 2 && Math.hypot(y - r, z - at) <= r + 0.3;

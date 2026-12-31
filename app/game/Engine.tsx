@@ -245,8 +245,8 @@ export default function GameEngine() {
           road.type === "autobahn"
             ? 0x4a5568
             : road.type === "hauptstrasse"
-            ? 0x718096
-            : 0xa0aec0;
+              ? 0x718096
+              : 0xa0aec0;
 
         roadGraphics.lineStyle(road.width, color, 1);
         roadGraphics.beginPath();
@@ -533,7 +533,7 @@ export default function GameEngine() {
     <div
       style={{
         width: "100vw",
-        height: "100vh",
+        height: "100dvh",
         overflow: "hidden",
         backgroundColor: "#000",
       }}
@@ -596,8 +596,8 @@ export default function GameEngine() {
             {loadingProgress < 50
               ? "Loading game data..."
               : loadingProgress < 90
-              ? "Initializing engine..."
-              : "Starting game..."}
+                ? "Initializing engine..."
+                : "Starting game..."}
           </p>
         </div>
       )}

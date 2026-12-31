@@ -122,6 +122,11 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
     return () => window.removeEventListener(TRAVEL, go);
   }, []);
 
+  // This one has its own menu, and nothing lies on top of it.
+  const own = mode === "earth";
+  const games = (
+    <GameModeSwitcher mode={mode} onChange={changeMode} inline={own} />
+  );
   const renderMode = () => {
     switch (mode) {
       case "loop":
@@ -133,7 +138,7 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
       case "cosmos":
         return <Cosmos />;
       case "earth":
-        return <Earthworks />;
+        return <Earthworks games={games} />;
       case "sort":
         return <Sort />;
       case "kaivos":
@@ -158,15 +163,16 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
   return (
     <main
       style={{
-        position: "relative",
-        width: "100vw",
+        // Fixed, so there is nothing to scroll away by accident.
+        position: "fixed",
+        inset: 0,
+        // As high as what you can see, also while the browser shows its bars.
         height: "100dvh",
-        minHeight: "100vh",
         overflow: "hidden",
         background: "#111",
       }}
     >
-      <GameModeSwitcher mode={mode} onChange={changeMode} />
+      {own ? null : games}
       <div style={{ position: "absolute", inset: 0 }}>{renderMode()}</div>
       {mode === "3d" ? <CoreSamplePanel /> : null}
       {mode === "3d" ? <MeaningMapOverlay /> : null}

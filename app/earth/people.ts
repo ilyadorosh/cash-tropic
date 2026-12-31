@@ -2,6 +2,7 @@ import { run, start, type Hands, type Machine, wrap } from "./machines";
 import { type Earth, inside, ROAD } from "./matter";
 import { CAMPUS, MUSEUM } from "./campus";
 import type { Ways } from "./plan";
+import { FUERTH } from "./sights";
 import { CASTLE, MARKET, TOWN } from "./town";
 
 /** Someone who lives here. They speak simple German, as in a first lesson. */
@@ -79,8 +80,27 @@ const NEAR: Array<{ x: number; z: number; r: number; lines: Line[] }> = [
     lines: [
       ["Das Wasser im Brunnen ist kalt.", "The water in the fountain is cold."],
       ["Drei Äpfel, bitte.", "Three apples, please."],
+      ["Dreh den Ring und wünsch dir etwas!", "Turn the ring and make a wish!"],
+      ["Um zwölf Uhr laufen die Männlein.", "At twelve the little men walk."],
       ["Die Kirche hat zwei Türme.", "The church has two towers."],
       ["Was kostet das?", "How much is that?"],
+    ],
+  },
+  {
+    x: 506,
+    z: 356,
+    r: 60,
+    lines: [
+      ["Fürth ist nicht Nürnberg!", "Fürth is not Nuremberg!"],
+      [
+        "Der Turm kommt aus Florenz. Fast.",
+        "The tower comes from Florence. Almost.",
+      ],
+      ["Im Park blühen die Rosen.", "The roses are in bloom in the park."],
+      [
+        "Der Adler war die erste Lokomotive hier.",
+        "The Adler was the first engine here.",
+      ],
     ],
   },
   {
@@ -139,6 +159,7 @@ const HOMES = [
   { x: MARKET.x - 12, z: MARKET.z, many: 36, wide: 95, y: 0 },
   { x: MUSEUM.x + 14, z: MUSEUM.z + 14, many: 6, wide: 24, y: MUSEUM.y + 3 },
   { x: 232, z: 380, many: 20, wide: 105, y: CAMPUS.y + 2 },
+  { x: 506, z: 366, many: 14, wide: 48, y: FUERTH.y + 2 },
 ];
 /** Everybody starts on a street, or in a hall with a floor like one. */
 export function settle(e: Earth): Person[] {

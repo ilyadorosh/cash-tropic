@@ -5972,7 +5972,7 @@ export default function GTAEngine3D() {
     <div
       style={{
         width: "100vw",
-        height: "100vh",
+        height: "100dvh",
         overflow: "hidden",
         position: "relative",
         background: "#000",
@@ -5980,7 +5980,7 @@ export default function GTAEngine3D() {
     >
       <div
         ref={mountRef}
-        style={{ width: "100%", height: "100vh", position: "relative" }}
+        style={{ width: "100%", height: "100dvh", position: "relative" }}
       />
 
       {!stats.isCutscene && (

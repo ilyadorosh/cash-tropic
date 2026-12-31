@@ -1,13 +1,23 @@
+// Nothing lies on the picture that you don't need right now. What does lie
+// there is small, dark glass. Everything else waits in a sheet, and while that
+// is open, the world moves up instead of being covered.
+$glass: rgba(20, 22, 27, 0.58);
+$ease: cubic-bezier(0.32, 0.72, 0, 1);
+
 .root {
+  --kb: 0px;
+
   position: absolute;
   inset: 0;
   overflow: hidden;
   background: #b98f80;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 
   kbd {
-    margin-left: 7px;
+    margin-left: 8px;
     font: inherit;
     font-size: 0.8em;
     opacity: 0.6;
@@ -19,12 +29,17 @@
   }
 }
 
+.scene,
 .world,
 .over {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.scene {
+  transition: transform 0.36s $ease;
 }
 
 .world {
@@ -52,60 +67,514 @@
   text-align: center;
 }
 
-.top {
+// ── On the picture ──────────────────────────────────────────────────────────
+
+.top,
+.act,
+.levers {
   position: absolute;
-  // Below the strip of the game menu.
-  top: 66px;
-  left: 14px;
-  display: grid;
+  display: flex;
   gap: 8px;
-  justify-items: start;
-  max-width: min(540px, calc(100% - 28px));
   pointer-events: none;
 
   button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 22px;
+    background: $glass;
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
     pointer-events: auto;
+    touch-action: none;
+    transition:
+      transform 0.12s,
+      background 0.12s;
+
+    &:active {
+      background: rgba(20, 22, 27, 0.78);
+      transform: scale(0.95);
+    }
+
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
   }
 }
 
-.machines b {
-  margin-left: 6px;
+.top {
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+  left: 12px;
+  justify-content: center;
 }
 
-.name {
-  display: none;
+button.goal {
+  position: relative;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+
+  b {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    animation: come 0.4s $ease;
+  }
+
+  // How much you carry.
+  i {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    background: #fff;
+    opacity: 0.75;
+
+    &[data-full] {
+      background: #ff7a59;
+      opacity: 1;
+    }
+  }
+
+  small {
+    margin-left: -2px;
+    opacity: 0.7;
+  }
+
+  &[data-won] {
+    padding-block: 10px;
+    background: #1f7a45;
+    text-align: left;
+
+    b {
+      white-space: normal;
+    }
+  }
 }
 
-.machines,
-.pieces {
+.act {
+  right: 12px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  left: 12px;
+  justify-content: center;
+
+  button {
+    min-height: 48px;
+    padding: 0 22px;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.94);
+    color: #15181d;
+    box-shadow: 0 4px 18px rgba(20, 12, 8, 0.22);
+    animation: come 0.24s $ease;
+
+    &:active {
+      background: #fff;
+    }
+  }
+}
+
+.levers {
+  right: 14px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 144px;
+
+  button {
+    flex: none;
+    width: 66px;
+    height: 66px;
+    padding: 0;
+    border-radius: 33px;
+    font-size: 0.93em;
+  }
+
+  button.call {
+    width: 46px;
+    height: 46px;
+    font-size: 1.15em;
+  }
+
+  button.hand {
+    display: grid;
+    align-content: center;
+    width: auto;
+    min-width: 66px;
+    height: 48px;
+    padding: 0 14px;
+    line-height: 1.15;
+
+    small {
+      font-weight: 400;
+      opacity: 0.8;
+    }
+  }
+}
+
+// Above the levers, as wide as both of them.
+.levers:not([data-many="0"]) button.hand {
+  width: 100%;
+}
+
+.stick {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 116px;
+  height: 116px;
+  margin: -58px 0 0 -58px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  background: rgba(20, 22, 27, 0.2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s;
+
+  &[data-on] {
+    opacity: 1;
+  }
+
+  i {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 50px;
+    height: 50px;
+    margin: -25px 0 0 -25px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.88);
+  }
+}
+
+.hint {
+  position: absolute;
+  right: 0;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  left: 0;
+  display: grid;
+  justify-items: center;
+  color: #fff;
+  pointer-events: none;
+  animation: come 0.4s $ease;
+
+  p {
+    margin: 0;
+    padding: 9px 16px;
+    border-radius: 20px;
+    background: $glass;
+  }
+
+  // The finger that isn't there.
+  i {
+    width: 46px;
+    height: 46px;
+    margin-bottom: 18px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.35);
+    animation: slide 2.2s ease-in-out infinite;
+  }
+
+  &[data-what="tap"] i,
+  &[data-what="menu"] i {
+    animation-name: tap;
+  }
+
+  &[data-what="dig"] i {
+    animation-name: still;
+  }
+
+  &[data-touch] {
+    bottom: 27%;
+
+    &[data-what="walk"],
+    &[data-what="drive"] {
+      right: 45%;
+    }
+
+    &[data-what="look"],
+    &[data-what="dig"] {
+      left: 45%;
+    }
+
+    p {
+      max-width: 200px;
+      text-align: center;
+    }
+  }
+}
+
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes slide {
+  0%,
+  100% {
+    transform: translate(-26px, 6px);
+  }
+
+  50% {
+    transform: translate(26px, -10px);
+  }
+}
+
+@keyframes tap {
+  0%,
+  45%,
+  100% {
+    opacity: 0.35;
+    transform: scale(1.25);
+  }
+
+  60%,
+  75% {
+    opacity: 1;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes still {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7);
+  }
+
+  80% {
+    box-shadow: 0 0 0 22px rgba(255, 255, 255, 0);
+  }
+}
+
+.said {
+  position: absolute;
+  top: calc(68px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 6;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: rgba(20, 22, 27, 0.82);
+  color: #fff;
+  opacity: 0;
+  transform: translate(-50%, -6px);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+  pointer-events: none;
+
+  &[data-on] {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+// ── The sheet ───────────────────────────────────────────────────────────────
+
+.sheet {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100% - 28px));
+  height: fit-content;
+  max-height: calc(100% - 28px);
+  animation: aside 0.3s $ease;
+
+  header {
+    display: flex;
+    flex: none;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 14px 8px 20px;
+  }
+
+  h2 {
+    margin: 0;
+    line-height: 1.25;
+  }
+
+  h3 {
+    margin: 18px 0 8px;
+    color: var(--ui-soft);
+    font-size: 0.93em;
+    font-weight: 600;
+
+    small {
+      font-weight: 400;
+    }
+  }
+
+  p {
+    margin: 0 0 10px;
+    line-height: 1.5;
+  }
+
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-top: 20px;
+  }
+}
+
+.close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ui-belt);
+  color: var(--ui-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.inside {
+  padding: 14px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+// While you talk, only the words move. What you type stays in sight.
+.sheet[data-size="talk"] .inside {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+
+  > :not(.talk) {
+    flex: none;
+  }
+}
+
+@keyframes aside {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.now {
+  :global(.ui-btn) {
+    min-height: 46px;
+  }
+}
+
+.row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
-.friends {
-  display: flex;
-  flex-wrap: wrap;
+.tools {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
+  margin-top: 16px;
+
+  button {
+    display: grid;
+    gap: 5px;
+    justify-items: center;
+    min-width: 0;
+    padding: 10px 2px 8px;
+    border: 0;
+    border-radius: min(var(--ui-r), 14px);
+    background: var(--ui-belt);
+    color: var(--ui-ink);
+    font: inherit;
+    font-size: 0.86em;
+    cursor: pointer;
+
+    span {
+      font-size: 1.6em;
+      line-height: 1;
+    }
+  }
+}
+
+.levels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li + li {
+    border-top: 1px solid var(--ui-line);
+  }
+
+  button {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    align-items: center;
+    width: 100%;
+    min-height: 52px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--ui-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    span {
+      grid-row: span 2;
+      font-size: 1.3em;
+    }
+
+    b {
+      align-self: end;
+      font-weight: 600;
+    }
+
+    small {
+      align-self: start;
+      color: var(--ui-soft);
+    }
+
+    &[aria-current] b {
+      color: var(--ui-link);
+    }
+  }
 }
 
 .link {
   width: 100%;
-  margin: 8px 0;
-  padding: 8px 10px;
+  margin: 0 0 8px;
+  padding: 10px 12px;
   border: 1px solid var(--ui-line);
-  border-radius: min(var(--ui-r), 8px);
-  background: var(--ui-floor);
+  border-radius: min(var(--ui-r), 10px);
+  background: var(--ui-field);
   color: var(--ui-ink);
   font: inherit;
-  pointer-events: auto;
+  // Smaller, and phones zoom in to write.
+  font-size: 16px;
   user-select: text;
   -webkit-user-select: text;
-}
-
-.facts > button,
-.facts > .friends {
-  margin-top: 8px;
 }
 
 .wishes,
@@ -121,14 +590,12 @@
   gap: 6px;
 
   li {
-    padding: 4px 10px;
-    border: 1px solid var(--ui-line);
+    padding: 5px 12px;
     border-radius: 99px;
-    background: var(--ui-floor);
+    background: var(--ui-belt);
 
     &[data-done] {
-      border-color: transparent;
-      background: #3fae6a;
+      background: #1f7a45;
       color: #fff;
     }
   }
@@ -139,55 +606,78 @@
   border-top: 1px solid var(--ui-line);
 }
 
-.card {
-  position: absolute;
-  top: 66px;
-  right: 14px;
-  z-index: 4;
-  width: min(400px, calc(100% - 28px));
-  max-height: calc(100% - 240px);
-  padding: 18px 20px;
-  overflow-y: auto;
-
-  > button:first-child {
-    float: right;
-    margin: -6px -8px 0 8px;
-  }
-
-  h2 {
-    margin: 0 0 8px;
-  }
-
-  p {
-    margin: 0 0 10px;
-    line-height: 1.5;
-  }
-}
-
 .german {
   font-size: 1.25em;
   font-weight: 600;
 }
 
-.more {
+.more,
+.small {
   color: var(--ui-soft);
 }
 
-.map {
-  width: min(760px, 100%);
-  max-width: none !important;
-  padding: 14px !important;
+.sheet .small {
+  margin: 10px 0 0;
+  font-size: 0.88em;
+}
+
+.listen {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font-size: 1em;
+  cursor: pointer;
+}
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 64px;
+  margin-bottom: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+  -webkit-user-select: text;
 
   p {
-    margin: 10px 0 0;
-    color: var(--ui-soft);
+    max-width: 88%;
+    width: fit-content;
+    margin: 0;
+    padding: 9px 14px;
+    border-radius: 18px;
+    background: var(--ui-belt);
+    line-height: 1.4;
+
+    small {
+      display: block;
+      color: var(--ui-soft);
+    }
+
+    &[data-you] {
+      align-self: flex-end;
+      background: var(--ui-go);
+      color: var(--ui-go-ink);
+    }
+  }
+}
+
+.ask {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+
+  .link {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
   }
 }
 
 .paper {
   position: relative;
-  max-width: 72vh;
-  margin: 0 auto 10px;
+  max-width: 60dvh;
+  margin: 0 auto 12px;
 
   canvas {
     display: block;
@@ -200,7 +690,7 @@
     padding: 0;
     border: 0;
     background: none;
-    font-size: clamp(17px, 3.4vw, 26px);
+    font-size: 22px;
     line-height: 1;
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
     transform: translate(-50%, -50%);
@@ -246,218 +736,74 @@
   }
 }
 
-.facts {
-  padding: 9px 12px;
-  border: 1px solid var(--ui-line);
-  border-radius: min(var(--ui-r), 12px);
-  background: var(--ui-win);
-  color: var(--ui-ink);
-
-  p {
-    margin: 4px 0 0;
-    color: var(--ui-soft);
-    line-height: 1.4;
-  }
-}
-
-.load {
-  position: relative;
-  display: block;
-  padding-bottom: 8px;
-  font-variant-numeric: tabular-nums;
-
-  &::after,
-  i {
-    content: "";
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    height: 4px;
-    border-radius: 2px;
-  }
-
-  &::after {
-    right: 0;
-    background: var(--ui-line);
-  }
-
-  i {
-    z-index: 1;
-    background: var(--ui-link);
-  }
-
-  &[data-full] i {
-    background: var(--ui-erase);
-  }
-}
-
-.said {
-  position: absolute;
-  top: 42%;
-  left: 50%;
-  max-width: calc(100% - 40px);
-  width: max-content;
-  margin: 0;
-  padding: 10px 16px;
-  border-radius: min(var(--ui-r), 12px);
-  background: var(--ui-ink);
-  color: var(--ui-floor);
-  opacity: 0;
-  transform: translate(-50%, 6px);
-  transition:
-    opacity 0.15s,
-    transform 0.15s;
-  pointer-events: none;
-
-  &[data-on] {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
-
-.hands {
-  position: absolute;
-  right: 14px;
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  display: grid;
-  gap: 10px;
-  justify-items: end;
-  max-width: calc(100% - 28px);
-  pointer-events: none;
-
-  button {
-    pointer-events: auto;
-    touch-action: none;
-  }
-}
-
-.pieces {
-  justify-content: flex-end;
-}
-
-.main {
-  display: flex;
-  gap: 8px;
-
-  button {
-    min-width: 76px;
-    min-height: 48px;
-  }
-}
-
-.help {
-  position: absolute;
-  bottom: 18px;
-  left: 14px;
-  margin: 0;
-  padding: 6px 12px;
-  border-radius: min(var(--ui-r), 12px);
-  background: var(--ui-win);
-  color: var(--ui-soft);
-}
-
-.stick {
-  position: absolute;
-  bottom: calc(22px + env(safe-area-inset-bottom));
-  left: 18px;
-  display: grid;
-  place-items: center;
-  width: 128px;
-  height: 128px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 50%;
-  background: rgba(17, 22, 28, 0.35);
-  touch-action: none;
-
-  i {
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.9);
-  }
-}
-
 @media (max-width: 640px) {
-  .top {
-    right: 12px;
-    left: 12px;
-    max-width: none;
-    justify-items: stretch;
-  }
-
-  // It lies over the panels, and leaves the hands free.
-  .card {
-    right: 12px;
-    left: 12px;
+  .sheet {
+    top: auto;
+    right: 0;
+    bottom: var(--kb);
+    left: 0;
     width: auto;
-    max-height: calc(100% - 330px);
-  }
+    max-height: 48%;
+    max-height: min(48%, calc(100% - var(--kb) - 60px));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-width: 0;
+    border-radius: 22px 22px 0 0;
+    animation-name: rise;
 
-  .friends button {
-    padding-inline: 11px;
-  }
-
-  .machines button {
-    flex: 1;
-    min-width: 0;
-    padding-inline: 4px;
-  }
-
-  .facts p {
-    font-size: 0.92em;
-  }
-
-  .name {
-    display: inline;
-  }
-
-  // Two rows of two, next to the thumb.
-  // Each button keeps its place under the thumb. What you can do right here
-  // comes above them, and never reaches over to the stick.
-  .main {
-    flex-wrap: wrap;
-    align-content: flex-end;
-    width: 226px;
-    min-height: 104px;
-
-    button {
-      flex: 1 1 48px;
-      min-width: 0;
-      padding-inline: 4px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    &[data-size="tall"] {
+      max-height: 86%;
     }
 
-    :global(.ui-go) {
-      flex-basis: 100%;
-      padding-inline: 12px;
+    &[data-size="talk"] {
+      max-height: min(56%, calc(100% - var(--kb) - 60px));
     }
   }
 
-  // One row that slides, so the picture stays free.
-  .pieces {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    max-width: calc(100vw - 24px);
-    // Clear of the stick below it.
-    margin-bottom: 24px;
-    overflow-x: auto;
-    pointer-events: auto;
-    scrollbar-width: none;
-
-    button {
-      flex: none;
-      touch-action: pan-x;
-    }
+  .root[data-open] .scene {
+    transform: translateY(-20%);
   }
 
-  // The panel below says which one it is.
-  .machines b {
-    display: none;
+  // What you carry sits above the act button, out of its way.
+  .levers[data-many="0"] {
+    bottom: calc(84px + env(safe-area-inset-bottom));
   }
 
-  .pieces button {
-    padding-inline: 10px;
+  .act {
+    right: auto;
+    left: 50%;
+    max-width: calc(100% - 24px);
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  // Next to the levers there is less room.
+  .levers:not([data-many="0"]) {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+}
+
+// A phone on its side: the sheet stands next to the world.
+@media (max-height: 480px) and (min-width: 641px) {
+  .sheet {
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    max-height: calc(100% - 16px);
+  }
+
+  .hint[data-touch] {
+    bottom: 20%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene,
+  .sheet,
+  .hint,
+  .hint i,
+  .goal b,
+  .act button {
+    animation: none;
+    transition: none;
   }
 }
