@@ -72,6 +72,8 @@ export function Menu({
   plan,
   drop,
   games,
+  seen,
+  see,
   fresh,
 }: {
   goal: Goal;
@@ -90,6 +92,9 @@ export function Menu({
   plan: Talk | null;
   drop(): void;
   games?: ReactNode;
+  /** How clear the display is: 0, 1 or 2. */
+  seen: number;
+  see(k: number): void;
   fresh?: () => void;
 }) {
   const now = goal.level;
@@ -210,6 +215,20 @@ export function Menu({
           </li>
         ))}
       </ul>
+      <h3>Display</h3>
+      <div className={styles.row} role="group" aria-label="Display">
+        {["Faint", "Soft", "Clear"].map((name, k) => (
+          <button
+            key={name}
+            type="button"
+            className="ui-btn"
+            aria-pressed={seen === k}
+            onClick={() => see(k)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       <footer>
         {games}
         {fresh && (

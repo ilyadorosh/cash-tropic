@@ -13,7 +13,7 @@ import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
 import { type Level, LEVELS } from "./levels";
 import type { Kind } from "./machines";
-import { HOLD, type Piece, STONE } from "./matter";
+import { type Piece, STONE } from "./matter";
 import { Atlas, Card, Menu, type Page, Sheet, Talking, Write } from "./Sheets";
 import {
   CALLS,
@@ -78,6 +78,9 @@ const LEVERS: Record<Kind, Array<[string, string, string]>> = {
   ],
 };
 const SAID: Record<string, string> = { "▲": "Up", "▼": "Down" };
+/** How much of the display you see. Everybody likes that differently. */
+export const SEEN = ["Faint", "Soft", "Clear"];
+const SEEN_AT = "earth-seen";
 
 export default function Earthworks({ games }: { games?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -104,6 +107,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   const [won, setWon] = useState<Level | null>(null);
   const [said, setSaid] = useState("");
   const [touch, setTouch] = useState(false);
+  /** The name of the place you just came to. */
+  const [here, setHere] = useState("");
+  /** Nothing new for a while: the display steps back. */
+  const [quiet, setQuiet] = useState(false);
+  const [seen, setSeen] = useState(1);
   const { can, learn, pass } = useSkills();
   const [facts, setFacts] = useState<Facts>({
     load: 0,
@@ -134,6 +142,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
 
   useEffect(() => {
     setTouch(matchMedia("(pointer: coarse)").matches);
+    try {
+      setSeen(Number(localStorage.getItem(SEEN_AT) ?? 1));
+    } catch {
+      // Then it stays in the middle.
+    }
     setInvited(new URLSearchParams(location.search).get("with") ?? "");
     let s: Site;
     try {
@@ -166,6 +179,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           setPage(null);
           document.exitPointerLock?.();
         },
+        place: setHere,
         kind: (k) => {
           setKind(k);
           if (k !== "foot") document.exitPointerLock?.();
@@ -303,6 +317,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     return () => clearTimeout(t);
   }, [said]);
   useEffect(() => {
+    if (!here) return;
+    const t = setTimeout(() => setHere(""), 3600);
+    return () => clearTimeout(t);
+  }, [here]);
+  useEffect(() => {
     if (!won) return;
     const t = setTimeout(() => setWon(null), 5000);
     return () => clearTimeout(t);
@@ -433,6 +452,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         : goal.level
           ? { icon: goal.level.icon, text: goal.level.title }
           : { icon: "☰", text: "Everything done. The land is yours." };
+  useEffect(() => {
+    setQuiet(false);
+    const t = setTimeout(() => setQuiet(true), 5000);
+    return () => clearTimeout(t);
+  }, [now.text, kind, open]);
   const act = foot ? facts.near : kind === "drone" ? "Land" : "Get out";
 
   const sheet = reading ? (
@@ -480,6 +504,15 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         plan={plan}
         drop={() => site.current?.drop()}
         games={games}
+        seen={seen}
+        see={(k) => {
+          setSeen(k);
+          try {
+            localStorage.setItem(SEEN_AT, String(k));
+          } catch {
+            // Only for now, then.
+          }
+        }}
         fresh={
           facts.role === "alone"
             ? () => {
@@ -599,6 +632,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       className={`ui ${styles.root}`}
       data-open={sheet ? "" : undefined}
       data-touch={touch || undefined}
+      data-seen={SEEN[seen]?.toLowerCase()}
     >
       <div className={styles.scene}>
         <canvas
@@ -621,7 +655,16 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       {!ready && <p className={styles.wait}>{broken || "Shaping the land…"}</p>}
       {ready && !sheet && (
         <>
-          <div className={styles.top}>
+          <div className={styles.top} data-quiet={quiet || undefined}>
+            <button
+              type="button"
+              className={styles.radar}
+              data-far={!foot || undefined}
+              aria-label="Open the map"
+              onClick={() => show("map")}
+            >
+              <canvas ref={(c) => site.current?.radar(c)} />
+            </button>
             <button
               type="button"
               className={styles.goal}
@@ -634,93 +677,125 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
             >
               <span aria-hidden="true">{now.icon}</span>
               <b key={now.text}>{now.text}</b>
-              {!won && <small aria-hidden="true">▾</small>}
-              {facts.load > 0 && (
-                <i
-                  data-full={facts.load >= HOLD || undefined}
-                  style={{ width: `${(facts.load / HOLD) * 100}%` }}
-                />
-              )}
             </button>
             {facts.role !== "alone" && (
               <button
                 type="button"
-                className={styles.goal}
+                className={styles.dot}
+                aria-label={`${facts.others + 1} here together`}
                 onClick={() => show("friends")}
               >
                 👥 {facts.others + 1}
               </button>
             )}
+            <button
+              type="button"
+              className={styles.dot}
+              aria-label="Menu"
+              onClick={() => {
+                learn("menu");
+                show("menu");
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 9h12M6 15h12" />
+              </svg>
+            </button>
           </div>
+          {here && (
+            <p className={styles.here} key={here} aria-live="polite">
+              {here}
+            </p>
+          )}
           <Hints can={can} pass={pass} touch={touch} kind={kind} />
-          <div className={styles.act}>
-            {act && (
-              <button
-                type="button"
-                onClick={() => {
-                  site.current?.act();
-                  learn("tap");
-                }}
-              >
-                {act}
-                {!touch && <kbd>E</kbd>}
-              </button>
-            )}
-          </div>
-          <div className={styles.levers} data-many={LEVERS[kind].length}>
-            {facts.others > 0 &&
-              foot &&
-              CALLS.map((c, i) => (
+          <div className={styles.side}>
+            <div className={styles.act}>
+              {act && (
                 <button
-                  key={c}
                   type="button"
-                  className={styles.call}
-                  aria-label={`Call ${c}`}
-                  onClick={() => site.current?.call(i)}
+                  onClick={() => {
+                    site.current?.act();
+                    learn("tap");
+                  }}
                 >
-                  {c}
+                  {act}
+                  {!touch && <kbd>E</kbd>}
+                </button>
+              )}
+            </div>
+            <div className={styles.levers} data-many={LEVERS[kind].length}>
+              {facts.others > 0 &&
+                foot &&
+                CALLS.map((c, i) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={styles.call}
+                    aria-label={`Call ${c}`}
+                    onClick={() => site.current?.call(i)}
+                  >
+                    {c}
+                  </button>
+                ))}
+              {foot && facts.load > 0 && (
+                <button
+                  type="button"
+                  className={styles.hand}
+                  title="Another material (Q)"
+                  onClick={another}
+                >
+                  {HAND.find((h) => h.m === block)!.name}
+                  <small>{cubic(facts.load)}</small>
+                </button>
+              )}
+              {kind === "lifter" && (
+                <button
+                  type="button"
+                  className={styles.hand}
+                  title="Another piece"
+                  onClick={() => show("menu")}
+                >
+                  {chosen}
+                  <small>{cubic(facts.load)}</small>
+                </button>
+              )}
+              {foot && touch && (
+                <button
+                  type="button"
+                  aria-label="Jump"
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    site.current?.hold("rise", true);
+                  }}
+                  onPointerUp={() => site.current?.hold("rise", false)}
+                  onPointerCancel={() => site.current?.hold("rise", false)}
+                  onLostPointerCapture={() => site.current?.hold("rise", false)}
+                  onContextMenu={(e) => e.preventDefault()}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 14l7-7 7 7" />
+                  </svg>
+                </button>
+              )}
+              {LEVERS[kind].map(([what, name, key]) => (
+                <button
+                  key={what}
+                  type="button"
+                  aria-label={SAID[name] ?? name}
+                  title={`${SAID[name] ?? name} (${key})`}
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    site.current?.hold(what, true);
+                  }}
+                  onPointerUp={() => site.current?.hold(what, false)}
+                  onPointerCancel={() => site.current?.hold(what, false)}
+                  onLostPointerCapture={() => site.current?.hold(what, false)}
+                  onContextMenu={(e) => e.preventDefault()}
+                >
+                  {name}
                 </button>
               ))}
-            {foot && facts.load > 0 && (
-              <button
-                type="button"
-                className={styles.hand}
-                title="Another material (Q)"
-                onClick={another}
-              >
-                {HAND.find((h) => h.m === block)!.name}
-                <small>{cubic(facts.load)}</small>
-              </button>
-            )}
-            {kind === "lifter" && (
-              <button
-                type="button"
-                className={styles.hand}
-                title="Another piece"
-                onClick={() => show("menu")}
-              >
-                {chosen}
-                <small>{cubic(facts.load)}</small>
-              </button>
-            )}
-            {LEVERS[kind].map(([what, name, key]) => (
-              <button
-                key={what}
-                type="button"
-                aria-label={SAID[name] ?? name}
-                title={`${SAID[name] ?? name} (${key})`}
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  site.current?.hold(what, true);
-                }}
-                onPointerUp={() => site.current?.hold(what, false)}
-                onPointerCancel={() => site.current?.hold(what, false)}
-                onLostPointerCapture={() => site.current?.hold(what, false)}
-                onContextMenu={(e) => e.preventDefault()}
-              >
-                {name}
-              </button>
-            ))}
+            </div>
           </div>
         </>
       )}

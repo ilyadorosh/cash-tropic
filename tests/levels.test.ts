@@ -172,7 +172,7 @@ test("the lights on the ground lead a car to every goal", () => {
       let t = 0;
       const far = () => Math.hypot(x - car.x, z - car.z);
       for (; t < 60 * 60 && far() > 10; t++) {
-        route.work(2500, car.x, car.z);
+        route.work(50, car.x, car.z);
         if (t % 15 === 0) to = route.way(car.x, car.y, car.z) ?? to;
         if (to !== null) run(car, first, { ...still, gas: 1, to }, 1 / 60);
       }
@@ -189,7 +189,7 @@ test("a house on the street, and the lights go around it", () => {
   const route = createRoute(e);
   const go = () => {
     route.aim(456, 51, 178);
-    for (let i = 0; i < 80; i++) route.work(2500, 400, 182);
+    for (let i = 0; i < 80; i++) route.work(50, 400, 182);
     return route.path(400, 182, 200);
   };
   const before = go();

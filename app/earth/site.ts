@@ -66,7 +66,7 @@ import {
   WISHES,
   YES,
 } from "./plan";
-import { drawMap } from "./map";
+import { createChart } from "./map";
 import { type Sign, SIGNS, STOPS } from "./signs";
 import {
   FELL,
@@ -141,6 +141,18 @@ const WAYS: Array<Ride & { done?: string }> = [
     { label: "Climb down", from: high, to: low },
   ]),
 ];
+const AREAS = [
+  { name: "Kaiserburg", x: 470, z: 97, r: 30 },
+  { name: "Hauptmarkt", x: 460, z: 168, r: 36 },
+  { name: "St. Lorenz", x: 446, z: 250, r: 24 },
+  { name: "Fürth", x: 506, z: 360, r: 60 },
+  { name: "Museum", x: 341, z: 214, r: 26 },
+  { name: "Garching", x: 150, z: 388, r: 44 },
+  { name: "Erlangen", x: 226, z: 396, r: 34 },
+  { name: "Technische Universität", x: 312, z: 392, r: 40 },
+  { name: "Village", x: 246, z: 238, r: 46 },
+  { name: "The Yard", x: 306, z: 192, r: 36 },
+];
 /** You look out of its own eyes: no steep view from above, no cutaway. */
 const slim = (k: Kind) => k === "foot" || k === "car" || k === "drone";
 
@@ -205,6 +217,8 @@ export function createSite(
     /** You finished a level. */
     won(l: Level): void;
     chat(c: Chat | null): void;
+    /** You came to a place with a name. */
+    place(name: string): void;
     broken(why: string): void;
   },
 ) {
@@ -261,7 +275,13 @@ export function createSite(
   let lead: number | null = null;
   /** How fast the car has been lately. The camera stays further back. */
   let fast = 0;
+  /** How far the eye rises, because something stands behind the car. */
+  let rise = 0;
   const hill = createHill(e);
+  const chart = createChart(e);
+  /** The small round map in the corner. */
+  let radar: CanvasRenderingContext2D | null = null;
+  let area2 = "";
   /** Who speaks next. One after the other, so everybody can be read. */
   let turns: Array<{ at: number; who: number; line: LineOf }> = [];
   const others = new Map<number, Other>();
@@ -798,6 +818,7 @@ export function createSite(
       const watched = (m: Machine) => hill.near(m.x, m.z);
       if (watched(me) || Array.from(others.values()).some((o) => watched(o.m)))
         hill.tick();
+      else hill.rest();
       if (plan && count % 40 === 0) check();
     }
     while (turns.length && turns[0].at <= clock) {
@@ -815,6 +836,7 @@ export function createSite(
         e.eat(me.x, y - 1, me.z, 5, 60);
       }
     } else run(me, e, h, STEP);
+    if (me.kind === "car" && Math.abs(me.speed) > 1) crush();
     // Whatever nobody steers still falls when you dig below it.
     if (count % 3 === 0)
       for (const m of [walker, ...fleet])
@@ -830,6 +852,16 @@ export function createSite(
     clock += STEP;
     if (e.load >= HOLD && (h.dig || me.kind === "borer") && count % 60 === 0)
       tell.say("Your load is full. It has to go somewhere.");
+  }
+
+  /** Hedges and low branches give way to a car. */
+  function crush() {
+    for (let y = 0; y < 3; y++)
+      for (let b = -1; b <= 1; b++)
+        for (let a = -1; a <= 1; a++) {
+          const c = [me.x + a, me.y + y + 0.2, me.z + b].map(Math.floor);
+          if (e.get(c[0], c[1], c[2]) === LEAF) e.take(c[0], c[1], c[2]);
+        }
   }
 
   /** On your way to whatever you tapped, until you take over again. */
@@ -1239,7 +1271,22 @@ export function createSite(
     let eye = place(tilt);
     if (thin) {
       const from = [seen.x, seen.y, seen.z];
+      const want = d;
       d = free(from, eye);
+      // A wall right behind the car: the eye rises over it.
+      let up = 0;
+      if (!foot && d < want * 0.55)
+        for (let more = 0.12; more < 1.1 && tilt + more < 1.4; more += 0.12) {
+          const far = free(from, ((d = want), place(tilt + more)));
+          if (far > want * 0.55 || more > 0.95) {
+            up = more;
+            break;
+          }
+        }
+      rise += (up - rise) * (1 - Math.exp(-dt / (up > rise ? 0.12 : 0.5)));
+      if (rise > 0.01) tilt += rise;
+      d = want;
+      d = free(from, place(tilt));
       eye = place(tilt);
     } else if (!under)
       for (
@@ -1321,6 +1368,106 @@ export function createSite(
     pen.globalAlpha = 1;
   }
 
+  /**
+   * What is around you, turned the way you look. The rim fills up: with speed
+   * while you drive, and on foot with what you carry.
+   */
+  function scan(to: CanvasRenderingContext2D) {
+    const { canvas: c } = to;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const size = Math.round(c.clientWidth * dpr);
+    if (!size) return;
+    if (c.width !== size) c.width = c.height = size;
+    const r = size / 2;
+    const inner = r - 4 * dpr;
+    to.setTransform(1, 0, 0, 1, 0, 0);
+    to.clearRect(0, 0, size, size);
+    // The faster you are, the further you have to see.
+    const reach = slim(me.kind) ? 44 + Math.abs(fast) * 1.3 : 90;
+    const k = inner / reach;
+    const turn = look.yaw - Math.PI;
+    to.save();
+    to.beginPath();
+    to.arc(r, r, inner, 0, 7);
+    to.clip();
+    to.fillStyle = "#3a4a3a";
+    to.fill();
+    to.translate(r, r);
+    to.rotate(turn);
+    to.scale(k, k);
+    to.imageSmoothingEnabled = false;
+    to.drawImage(chart.canvas, -me.x, -me.z);
+    if (trail.length) {
+      to.beginPath();
+      to.moveTo(0, 0);
+      trail.forEach(([x, , z]) => to.lineTo(x - me.x, z - me.z));
+      to.lineJoin = "round";
+      for (const [wide, ink] of [
+        [4.4, "#fff"],
+        [2.4, "#ff5a3c"],
+      ] as const) {
+        to.lineWidth = (wide * dpr) / k;
+        to.strokeStyle = ink;
+        to.stroke();
+      }
+    }
+    to.restore();
+    const dot = (x: number, z: number, size: number, ink: string) => {
+      const [dx, dz] = [x - me.x, z - me.z];
+      const far = Math.hypot(dx, dz) || 1;
+      // What is too far away stays at the rim, in its direction.
+      const on = Math.min(far * k, inner - 3 * dpr) / far;
+      const [s, c] = [Math.sin(turn), Math.cos(turn)];
+      to.beginPath();
+      to.arc(
+        r + (dx * c - dz * s) * on,
+        r + (dx * s + dz * c) * on,
+        size * dpr,
+        0,
+        7,
+      );
+      to.fillStyle = ink;
+      to.fill();
+      to.lineWidth = dpr;
+      to.strokeStyle = "rgba(20,16,14,.6)";
+      to.stroke();
+    };
+    others.forEach((o) => {
+      const [a, b, d] = COATS[o.id % COATS.length].map((v) =>
+        Math.round(255 * Math.sqrt(v)),
+      );
+      dot(o.m.x, o.m.z, 3, `rgb(${a},${b},${d})`);
+    });
+    if (level) dot(level.at[0], level.at[1], 4, "#ff5a3c");
+    to.beginPath();
+    to.moveTo(r, r - 6 * dpr);
+    to.lineTo(r + 4.5 * dpr, r + 5 * dpr);
+    to.lineTo(r, r + 2.5 * dpr);
+    to.lineTo(r - 4.5 * dpr, r + 5 * dpr);
+    to.closePath();
+    to.fillStyle = "#fff";
+    to.fill();
+    to.lineWidth = dpr;
+    to.strokeStyle = "rgba(20,16,14,.7)";
+    to.stroke();
+    const full =
+      me.kind === "car" || me.kind === "drone"
+        ? Math.min(1, Math.abs(me.speed) / 58)
+        : e.load / HOLD;
+    to.lineWidth = 2.5 * dpr;
+    to.lineCap = "round";
+    to.beginPath();
+    to.arc(r, r, r - 2 * dpr, 0, 7);
+    to.strokeStyle = "rgba(255,255,255,.28)";
+    to.stroke();
+    if (full > 0.004) {
+      to.beginPath();
+      to.arc(r, r, r - 2 * dpr, Math.PI / 2, Math.PI / 2 + full * Math.PI * 2);
+      to.strokeStyle = full >= 1 ? "#ff7a59" : "#fff";
+      to.stroke();
+    }
+  }
+
   /** The light over the place to go to, or an arrow at the edge. */
   function beacon(v: View) {
     if (!level || ride) return;
@@ -1339,7 +1486,8 @@ export function createSite(
     pen.lineWidth = 3;
     pen.textAlign = "center";
     pen.textBaseline = "middle";
-    pen.font = `600 14px ${getComputedStyle(over).fontFamily}`;
+    pen.font = `600 12px ${getComputedStyle(over).fontFamily}`;
+    pen.globalAlpha = 0.85;
     const text = `${Math.round(away * 2)} m`;
     const label = (x: number, y: number) => {
       pen.strokeText(text, x, y);
@@ -1357,16 +1505,20 @@ export function createSite(
         pen.fillStyle = "#fff";
       }
       pen.beginPath();
-      pen.moveTo(q.x - 9, q.y - 12);
-      pen.lineTo(q.x + 9, q.y - 12);
+      pen.moveTo(q.x - 7, q.y - 9);
+      pen.lineTo(q.x + 7, q.y - 9);
       pen.lineTo(q.x, q.y);
       pen.closePath();
       pen.stroke();
       pen.fill();
-      return label(q.x, q.y - 26);
+      label(q.x, q.y - 23);
+      pen.globalAlpha = 1;
+      return;
     }
+    // The lights on the ground and the small map already say where to go.
+    if (lead !== null) return;
     // Which way to turn, seen from the middle of the picture.
-    const a = wrap((lead ?? Math.atan2(x - me.x, z - me.z)) - look.yaw);
+    const a = wrap(Math.atan2(x - me.x, z - me.z) - look.yaw);
     const dir = [-Math.sin(a), -Math.cos(a)];
     const k = Math.min(
       (w / 2 - edge) / Math.max(0.01, Math.abs(dir[0])),
@@ -1386,6 +1538,7 @@ export function createSite(
     pen.fill();
     pen.restore();
     label(clamp(ax, 40, w - 40), ay + 24);
+    pen.globalAlpha = 1;
   }
 
   function sketch(v: View) {
@@ -1514,14 +1667,19 @@ export function createSite(
           Math.hypot(b.m.x - me.x, b.m.z - me.z),
       );
     // Whoever you talk to has their words below.
+    let taken: { x: number; y: number } | null = null;
     for (const p of loud.slice(0, 2)) {
       const q = flat(p.m.x, p.m.y + 1.25, p.m.z);
       if (!q || Math.hypot(p.m.x - me.x, p.m.z - me.z) > 60) continue;
-      bubble(
-        p,
-        clamp(q.x, 130, Math.max(130, w - 130)),
-        clamp(q.y, 150, h - 130),
-      );
+      const at = {
+        x: clamp(q.x, 110, Math.max(110, w - 110)),
+        y: clamp(q.y, 160, h - 130),
+      };
+      // Two on top of each other can't be read, so the closer one speaks.
+      if (taken && Math.abs(at.y - taken.y) < 44)
+        if (Math.abs(at.x - taken.x) < 190) continue;
+      bubble(p, at.x, at.y);
+      taken = at;
     }
     if (me.kind === "borer" && !closed) {
       // The circle to dig, seen through the ground.
@@ -1581,24 +1739,27 @@ export function createSite(
     const face = getComputedStyle(over).fontFamily;
     pen.textAlign = "center";
     pen.textBaseline = "middle";
-    pen.font = `600 16px ${face}`;
+    pen.font = `600 13px ${face}`;
     const a = pen.measureText(german).width;
-    pen.font = `13px ${face}`;
+    pen.font = `11px ${face}`;
     const b = pen.measureText(english).width;
-    const c = Math.max(a, b) + 28;
-    pen.fillStyle = "rgba(255,252,246,.96)";
+    const c = Math.max(a, b) + 22;
+    // It comes and goes, it doesn't just appear.
+    pen.globalAlpha = clamp((p.until - clock) * 3, 0, 1);
+    pen.fillStyle = "rgba(20,22,27,.5)";
     pen.beginPath();
-    pen.roundRect(x - c / 2, y - 62, c, 52, 14);
-    pen.moveTo(x - 7, y - 11);
-    pen.lineTo(x, y - 1);
-    pen.lineTo(x + 7, y - 11);
+    pen.roundRect(x - c / 2, y - 48, c, 40, 13);
+    pen.moveTo(x - 5, y - 9);
+    pen.lineTo(x, y - 2);
+    pen.lineTo(x + 5, y - 9);
     pen.fill();
-    pen.fillStyle = "#1d1a18";
-    pen.font = `600 16px ${face}`;
-    pen.fillText(german, x, y - 45);
-    pen.fillStyle = "#6a625b";
-    pen.font = `13px ${face}`;
-    pen.fillText(english, x, y - 25);
+    pen.fillStyle = "#fff";
+    pen.font = `600 13px ${face}`;
+    pen.fillText(german, x, y - 35);
+    pen.globalAlpha *= 0.75;
+    pen.font = `11px ${face}`;
+    pen.fillText(english, x, y - 19);
+    pen.globalAlpha = 1;
   }
 
   /** Everyone and everything near enough to be seen, you first. */
@@ -1797,6 +1958,8 @@ export function createSite(
     target(v);
     light.draw(v, crowd(v));
     sketch(v);
+    chart.some(2);
+    if (radar && count % 2) scan(radar);
     if (count % 12 === 0) survey();
     if (clock - savedAt > 8) void save();
   }
@@ -1811,14 +1974,21 @@ export function createSite(
     const old = routeTo && routeTo.level !== level;
     // Somebody may have built a house in the middle of the street.
     const stale =
-      routeTo && e.changes !== routeTo.changes && clock - routeTo.at > 15;
+      routeTo &&
+      e.changes !== routeTo.changes &&
+      clock - routeTo.at > 3 &&
+      count % 30 === 0 &&
+      !trail.every(([x, y, z]) => {
+        const t = e.top(x, z, y + 2);
+        return Math.abs(t - y) < 2 && !e.solid(x, t + 1, z);
+      });
     if (!routeTo || old || stale) {
       const [x, z] = level.at;
       beaconAt = e.top(x, z, level.under);
       route.aim(x, beaconAt, z);
       routeTo = { level, at: clock, changes: e.changes };
     }
-    route.work(2500, me.x, me.z);
+    route.work(1.2, me.x, me.z);
     if (count % 5) return;
     trail = route.path(me.x, me.z, me.kind === "car" ? 80 : 46);
     lead = route.way(me.x, me.y, me.z);
@@ -1847,6 +2017,10 @@ export function createSite(
       tell.say("The ring is closed. Protons are on their way.");
     }
     near = me.kind === "foot" && !ride ? (nearby()?.label ?? "") : "";
+    const [area = null] = AREAS.filter(
+      (a) => Math.hypot(a.x - me.x, a.z - me.z) < a.r,
+    );
+    if (area && area.name !== area2) tell.place((area2 = area.name));
     if (
       reading &&
       Math.hypot(reading.x - me.x, reading.y - me.y, reading.z - me.z) > 6
@@ -1925,6 +2099,7 @@ export function createSite(
     dust = [];
     ride = null;
     routeTo = null;
+    chart.whole();
     if (reading) read(null);
     if (role !== "guest") hill.again();
   }
@@ -2159,7 +2334,10 @@ export function createSite(
     },
     /** Draws the land, and says where you and your friends are. */
     map(to: HTMLCanvasElement) {
-      drawMap(e, to);
+      chart.whole();
+      to.width = NX;
+      to.height = NZ;
+      to.getContext("2d")!.drawImage(chart.canvas, 0, 0);
       return [
         { x: me.x, z: me.z, yaw: look.yaw, you: true },
         ...Array.from(others.values()).map(({ m }) => ({
@@ -2169,6 +2347,10 @@ export function createSite(
           you: false,
         })),
       ];
+    },
+    /** The small map draws itself in here. */
+    radar(to: HTMLCanvasElement | null) {
+      radar = to?.getContext("2d") ?? null;
     },
     block(m: number) {
       block = m;
@@ -2258,6 +2440,7 @@ export function createSite(
       eye.disconnect();
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("blur", hide);
+      hill.free();
       light.free();
       light = null as unknown as Light;
     },

@@ -1,7 +1,6 @@
 // Nothing lies on the picture that you don't need right now. What does lie
 // there is small, dark glass. Everything else waits in a sheet, and while that
 // is open, the world moves up instead of being covered.
-$glass: rgba(20, 22, 27, 0.58);
 $ease: cubic-bezier(0.32, 0.72, 0, 1);
 
 .root {
@@ -68,34 +67,64 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 // ── On the picture ──────────────────────────────────────────────────────────
+//
+// Small, and you can see through it. What is new comes forward for a moment and
+// then steps back. What you touch is larger than what you see.
+
+.root {
+  --glass: 0.34;
+  --rest: 0.62;
+
+  &[data-seen="faint"] {
+    --glass: 0.18;
+    --rest: 0.4;
+  }
+
+  &[data-seen="clear"] {
+    --glass: 0.6;
+    --rest: 0.95;
+  }
+}
 
 .top,
-.act,
-.levers {
+.side {
   position: absolute;
   display: flex;
-  gap: 8px;
+  gap: 10px;
   pointer-events: none;
 
   button {
-    min-height: 44px;
-    padding: 0 16px;
+    position: relative;
+    flex: none;
+    padding: 0;
     border: 0;
-    border-radius: 22px;
-    background: $glass;
+    border-radius: 50%;
+    background: rgba(20, 22, 27, var(--glass));
     color: #fff;
     font: inherit;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
     pointer-events: auto;
     touch-action: none;
     transition:
-      transform 0.12s,
-      background 0.12s;
+      transform 0.16s $ease,
+      background 0.16s,
+      opacity 0.5s,
+      width 0.36s $ease,
+      height 0.36s $ease;
+
+    // The finger needs more room than the eye.
+    &::after {
+      position: absolute;
+      inset: -7px;
+      content: "";
+    }
 
     &:active {
-      background: rgba(20, 22, 27, 0.78);
-      transform: scale(0.95);
+      background: rgba(20, 22, 27, 0.72);
+      opacity: 1;
+      transform: scale(1.1);
     }
 
     &:focus-visible {
@@ -103,75 +132,137 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
       outline-offset: 2px;
     }
   }
+
+  svg {
+    display: block;
+    width: 55%;
+    margin: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 }
 
 .top {
-  top: calc(12px + env(safe-area-inset-top));
-  right: 12px;
-  left: 12px;
-  justify-content: center;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  left: calc(12px + env(safe-area-inset-left));
+  align-items: flex-start;
+
+  > button {
+    opacity: 1;
+  }
+
+  &[data-quiet] > button {
+    opacity: var(--rest);
+  }
 }
 
-button.goal {
-  position: relative;
+// The map, as round as a coin. It grows when you drive.
+.top button.radar {
+  width: 72px;
+  height: 72px;
+  background: none;
+
+  &[data-far] {
+    width: 96px;
+    height: 96px;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+// Only words. They shrink once you have read them.
+.top button.goal {
   display: flex;
-  gap: 9px;
-  align-items: center;
+  flex: 0 1 auto;
+  gap: 6px;
+  align-items: baseline;
   min-width: 0;
-  overflow: hidden;
+  margin: 5px auto 0 0;
+  padding: 3px 0;
+  border-radius: 12px;
+  background: none;
+  font-size: 15px;
+  line-height: 1.3;
+  text-align: left;
+  text-shadow:
+    0 0 1px rgba(20, 14, 12, 0.7),
+    0 0 3px rgba(20, 14, 12, 0.5),
+    0 1px 7px rgba(20, 14, 12, 0.6);
+  transform-origin: 0 0;
 
   b {
-    overflow: hidden;
     font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     animation: come 0.4s $ease;
   }
 
-  // How much you carry.
-  i {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    height: 3px;
-    background: #fff;
-    opacity: 0.75;
-
-    &[data-full] {
-      background: #ff7a59;
-      opacity: 1;
-    }
-  }
-
-  small {
-    margin-left: -2px;
-    opacity: 0.7;
+  &:active {
+    background: none;
   }
 
   &[data-won] {
-    padding-block: 10px;
-    background: #1f7a45;
-    text-align: left;
+    opacity: 1;
 
-    b {
-      white-space: normal;
+    span {
+      display: grid;
+      place-items: center;
+      align-self: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #25a35a;
+      text-shadow: none;
+      animation: pop 0.5s $ease;
     }
   }
 }
 
-.act {
-  right: 12px;
-  bottom: calc(24px + env(safe-area-inset-bottom));
-  left: 12px;
-  justify-content: center;
+.top[data-quiet] button.goal:not([data-won]) {
+  opacity: calc(var(--rest) + 0.2);
+  transform: scale(0.84);
+}
+
+.top button.dot {
+  width: 34px;
+  height: 34px;
+
+  &:not(:last-child) {
+    width: auto;
+    padding: 0 10px;
+    border-radius: 17px;
+  }
+}
+
+// Everything your right thumb can do, one above the other.
+.side {
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: calc(100% - 32px);
+}
+
+.side .act {
+  max-width: 100%;
 
   button {
-    min-height: 48px;
-    padding: 0 22px;
-    border-radius: 24px;
-    background: rgba(255, 255, 255, 0.94);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: 19px;
+    background: rgba(255, 255, 255, 0.8);
     color: #15181d;
-    box-shadow: 0 4px 18px rgba(20, 12, 8, 0.22);
+    font-size: 14px;
     animation: come 0.24s $ease;
 
     &:active {
@@ -180,59 +271,106 @@ button.goal {
   }
 }
 
-.levers {
-  right: 14px;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+.side .levers {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
-  width: 144px;
+  width: 122px;
+  gap: 12px;
 
   button {
-    flex: none;
-    width: 66px;
-    height: 66px;
-    padding: 0;
-    border-radius: 33px;
-    font-size: 0.93em;
+    width: 54px;
+    height: 54px;
+    border: 1.5px solid rgba(255, 255, 255, 0.3);
+    font-size: 12px;
   }
 
   button.call {
-    width: 46px;
-    height: 46px;
-    font-size: 1.15em;
+    width: 38px;
+    height: 38px;
+    font-size: 1.1em;
   }
 
+  // What you build with, and how much of it you have.
   button.hand {
     display: grid;
     align-content: center;
     width: auto;
-    min-width: 66px;
-    height: 48px;
-    padding: 0 14px;
+    min-width: 54px;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 19px;
     line-height: 1.15;
 
     small {
       font-weight: 400;
+      font-size: 10.5px;
       opacity: 0.8;
     }
   }
 }
 
 // Above the levers, as wide as both of them.
-.levers:not([data-many="0"]) button.hand {
+.side .levers:not([data-many="0"]) button.hand {
   width: 100%;
+}
+
+// Where you are. It comes, and it goes.
+.here {
+  position: absolute;
+  right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(150px + env(safe-area-inset-bottom));
+  margin: 0;
+  color: #fff;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-shadow:
+    0 0 2px rgba(20, 14, 12, 0.4),
+    0 2px 14px rgba(20, 14, 12, 0.55);
+  pointer-events: none;
+  animation: here 3.6s $ease both;
+}
+
+@keyframes here {
+  0% {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+
+  14%,
+  74% {
+    opacity: 0.92;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.2);
+  }
+
+  60% {
+    transform: scale(1.35);
+  }
 }
 
 .stick {
   position: absolute;
   top: 0;
   left: 0;
-  width: 116px;
-  height: 116px;
-  margin: -58px 0 0 -58px;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
   border-radius: 50%;
-  background: rgba(20, 22, 27, 0.2);
+  background: rgba(20, 22, 27, 0.12);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.14s;
@@ -245,11 +383,11 @@ button.goal {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 50px;
-    height: 50px;
-    margin: -25px 0 0 -25px;
+    width: 38px;
+    height: 38px;
+    margin: -19px 0 0 -19px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.88);
+    background: rgba(255, 255, 255, 0.6);
   }
 }
 
@@ -266,9 +404,10 @@ button.goal {
 
   p {
     margin: 0;
-    padding: 9px 16px;
-    border-radius: 20px;
-    background: $glass;
+    padding: 6px 13px;
+    border-radius: 16px;
+    background: rgba(20, 22, 27, 0.42);
+    font-size: 13px;
   }
 
   // The finger that isn't there.
@@ -357,16 +496,17 @@ button.goal {
 
 .said {
   position: absolute;
-  top: calc(68px + env(safe-area-inset-top));
+  top: calc(92px + env(safe-area-inset-top));
   left: 50%;
   z-index: 6;
   width: max-content;
   max-width: calc(100% - 32px);
   margin: 0;
-  padding: 10px 16px;
-  border-radius: 18px;
-  background: rgba(20, 22, 27, 0.82);
+  padding: 7px 13px;
+  border-radius: 16px;
+  background: rgba(20, 22, 27, 0.56);
   color: #fff;
+  font-size: 13px;
   opacity: 0;
   transform: translate(-50%, -6px);
   transition:
@@ -761,24 +901,6 @@ button.goal {
 
   .root[data-open] .scene {
     transform: translateY(-20%);
-  }
-
-  // What you carry sits above the act button, out of its way.
-  .levers[data-many="0"] {
-    bottom: calc(84px + env(safe-area-inset-bottom));
-  }
-
-  .act {
-    right: auto;
-    left: 50%;
-    max-width: calc(100% - 24px);
-    transform: translateX(-50%);
-    white-space: nowrap;
-  }
-
-  // Next to the levers there is less room.
-  .levers:not([data-many="0"]) {
-    bottom: calc(84px + env(safe-area-inset-bottom));
   }
 }
 

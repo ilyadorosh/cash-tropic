@@ -13,9 +13,13 @@ interface Finger {
   /** It closed something. It can still walk or look, but it isn't a tap. */
   spent: boolean;
   timer: number;
+  /** When it came down. */
+  at: number;
 }
 /** How far the thumb goes for full speed. */
 const REACH = 54;
+/** Two fingers that land together, both on the right, want to come closer. */
+const TOGETHER = 200;
 export const buzz = (how: number | number[]) => {
   try {
     navigator.vibrate?.(how);
@@ -27,7 +31,8 @@ export const buzz = (how: number | number[]) => {
 /**
  * What your thumbs mean. Nothing is drawn on the picture until one is there:
  * the left one walks, from wherever it lands. The right one looks around. A tap
- * is for whatever you tap on, and holding still digs right there.
+ * is for whatever you tap on, and holding still digs right there. Two fingers
+ * that land together on the right side come closer, or go further away.
  */
 export function createFingers(
   world: HTMLElement,
@@ -79,9 +84,11 @@ export function createFingers(
       left: x < world.clientWidth * 0.45,
       spent,
       timer: 0,
+      at: e.timeStamp,
     };
+    // One thumb walks and the other one looks around. That is never a pinch.
     const mate = Array.from(all.values()).find(
-      (o) => o.role === "" || o.role === "look",
+      (o) => o.role === "" && !o.left && !f.left && f.at - o.at < TOGETHER,
     );
     if (mate) {
       clearTimeout(mate.timer);

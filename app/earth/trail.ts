@@ -72,10 +72,16 @@ export function createRoute(e: Earth) {
       now = 0;
       waiting = 1;
     },
-    /** Goes on, until it has come well past whoever asks. */
-    work(many: number, x: number, z: number) {
+    /**
+     * Goes on for so many milliseconds, or until it has come well past whoever
+     * asks. A slow phone waits a little longer for the way, but never stutters.
+     */
+    work(ms: number, x: number, z: number) {
+      const until = performance.now() + ms;
+      let many = 0;
       const you = cost[Math.floor(x) + NX * Math.floor(z)];
-      while (waiting && many > 0 && !(you >= 0 && now > you + 120)) {
+      while (waiting && !(you >= 0 && now > you + 120)) {
+        if (many++ % 64 === 63 && performance.now() > until) return;
         const ring = rings[now % rings.length];
         const k = ring.pop();
         if (k === undefined) {
@@ -84,7 +90,6 @@ export function createRoute(e: Earth) {
         }
         waiting--;
         if (cost[k] !== now) continue;
-        many--;
         const kx = k % NX;
         const kz = (k - kx) / NX;
         for (let i = 0; i < 4; i++) {
