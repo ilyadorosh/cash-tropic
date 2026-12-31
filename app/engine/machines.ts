@@ -1,4 +1,3 @@
-import { RING } from "./land";
 import {
   AIR,
   ASPHALT,
@@ -180,7 +179,7 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
   m.busy += ((hands.dig || hands.dump ? 1 : 0) - m.busy) * ease(dt, 0.15);
   if (kind === "borer") {
     m.pitch += (hands.lift * 0.55 - m.pitch) * ease(dt, 0.18);
-    follow(m, hands, dt);
+    follow(m, e.guide, hands, dt);
   } else if (kind === "wheel")
     m.pitch = clamp(m.pitch + hands.lift * dt * 0.9, -0.95, 0.75);
 
@@ -669,20 +668,20 @@ function bore(m: Machine, e: Earth, hands: Hands, dt: number) {
 }
 
 /** Near the marked circle, and with your hands off, it keeps to the line. */
-function follow(m: Machine, hands: Hands, dt: number) {
-  if (hands.steer || Math.abs(m.y + BORE - RING.y) > 9) return;
-  const dx = m.x - RING.x;
-  const dz = m.z - RING.z;
+function follow(m: Machine, line: Earth["guide"], hands: Hands, dt: number) {
+  if (!line || hands.steer || Math.abs(m.y + BORE - line.y) > 9) return;
+  const dx = m.x - line.x;
+  const dz = m.z - line.z;
   const r = Math.hypot(dx, dz);
-  if (Math.abs(r - RING.r) > 9) return;
+  if (Math.abs(r - line.r) > 9) return;
   // Along the circle, in whichever direction it is already going.
   const a = Math.atan2(dx, dz);
   const side = Math.sign(Math.sin(wrap(m.yaw - a))) || 1;
-  const want = a + side * (Math.PI / 2 + clamp((r - RING.r) * 0.1, -0.5, 0.5));
+  const want = a + side * (Math.PI / 2 + clamp((r - line.r) * 0.1, -0.5, 0.5));
   const off = wrap(want - m.yaw);
   if (Math.abs(off) < 0.9) m.yaw += off * ease(dt, 0.25);
   if (!hands.lift && m.speed > 1)
-    m.pitch = clamp((RING.y - BORE - m.y) * 0.12, -0.3, 0.3);
+    m.pitch = clamp((line.y - BORE - m.y) * 0.12, -0.3, 0.3);
 }
 
 function fly(m: Machine, e: Earth, hands: Hands, dt: number) {

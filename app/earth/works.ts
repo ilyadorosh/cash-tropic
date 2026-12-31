@@ -36,8 +36,8 @@ import {
   WATER,
   WHEAT,
   WOOD,
-} from "./matter";
-import type { Halt } from "./rails";
+} from "../engine/matter";
+import type { Halt } from "../engine/rails";
 import { house, tree } from "./town";
 
 /**

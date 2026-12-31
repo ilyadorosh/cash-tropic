@@ -1,4 +1,25 @@
-import type { Site } from "./site";
+/** Whatever has these can be touched. */
+export interface Touched {
+  /** Where the thumb pushes, from -1 to 1. */
+  stick(x: number, y: number): void;
+  look(dx: number, dy: number): void;
+  /** Closer, below 1, or further away. */
+  zoom(by: number): void;
+  /** A finger is here, or gone. */
+  point(at: { x: number; y: number } | null): void;
+  hold(what: "dig", on: boolean): void;
+  /** Says what it was. "you" is you. */
+  tap(x: number, y: number): string | null;
+  /** Whom or what you steer. Only on foot does holding still dig. */
+  mode(): string | undefined;
+  /** A table to build on. While it is on, all fingers are for it. */
+  build: {
+    readonly on: boolean;
+    down(id: number, x: number, y: number, mouse: boolean): void;
+    move(id: number, x: number, y: number): void;
+    up(id: number, x: number, y: number, tapped: boolean): void;
+  };
+}
 
 /** What somebody has found out already. The hints leave them out. */
 export type Skill = "walk" | "look" | "tap" | "dig" | "menu" | "drive";
@@ -37,7 +58,7 @@ export const buzz = (how: number | number[]) => {
 export function createFingers(
   world: HTMLElement,
   ring: HTMLElement,
-  site: () => Site | null,
+  site: () => Touched | null,
   tell: {
     /** Closes whatever is open, and says if there was something. */
     away(): boolean;

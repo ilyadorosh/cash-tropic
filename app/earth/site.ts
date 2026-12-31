@@ -1,5 +1,6 @@
+import { PIECES } from "./pieces";
 import { BED } from "./campus";
-import { bell } from "./bell";
+import { bell } from "../engine/bell";
 import { createBuild, type Grip } from "./build";
 import * as map from "./city";
 import { iconOf, type Place as Building } from "./houses";
@@ -13,19 +14,25 @@ import {
   load,
   loadDone,
   loadTown,
-  type Place,
   stay,
 } from "./keep";
+import type { Place } from "../engine/keep";
 import { RING, ringAt } from "./land";
 import { LANDS, type Trip, TRIPS, type Way } from "./lands";
 import { type Mishap, paid, shift, THERE, TOW } from "./jobs";
 import type { Level } from "./levels";
 import * as purse from "./purse";
 import { createLife, type Life } from "./life";
-import { createRoute } from "./trail";
-import { under } from "./rails";
+import { createRoute } from "../engine/trail";
+import { under } from "../engine/rails";
 import { NOON, WISH } from "./sights";
-import { createLight, CROWD, LENS, type Light, type View } from "./light";
+import {
+  createLight,
+  CROWD,
+  LENS,
+  type Light,
+  type View,
+} from "../engine/light";
 import {
   BORE,
   type Box,
@@ -39,7 +46,7 @@ import {
   soaked,
   start,
   wrap,
-} from "./machines";
+} from "../engine/machines";
 import {
   AIR,
   CONCRETE,
@@ -55,7 +62,6 @@ import {
   NY,
   NZ,
   type Piece,
-  PIECES,
   BRICK,
   RAIL,
   ROAD,
@@ -64,8 +70,8 @@ import {
   TIMBER,
   turned,
   WATER,
-} from "./matter";
-import { invite, knock, type Line, MOST_GUESTS, pipe } from "./link";
+} from "../engine/matter";
+import { invite, knock, type Line, MOST_GUESTS, pipe } from "../engine/link";
 import {
   agreed,
   ask,
@@ -79,7 +85,7 @@ import {
   WISHES,
   YES,
 } from "./plan";
-import { createChart } from "./map";
+import { createChart } from "../engine/map";
 import type { Sign } from "./signs";
 import {
   FELL,
@@ -98,7 +104,12 @@ import {
   stageBadge,
 } from "../game/NpcMemory";
 import type { NPCDialogue } from "../game/types";
-import { createHost, createVisit, type Host, type Visit } from "./together";
+import {
+  createHost,
+  createVisit,
+  type Host,
+  type Visit,
+} from "../engine/together";
 
 export const MACHINES: Array<{
   id: Kind;
@@ -162,6 +173,8 @@ const SEAT: Record<
 /** What has a wheel to turn. On foot and in the drone you look instead. */
 export const steered = (k: Kind) => k !== "foot" && k !== "drone";
 const STEP = 1 / 60;
+/** Where two browsers leave their greetings. */
+const MEET = "/api/earth/meet";
 const REACH = 7;
 const COLOURS: Array<[number, number, number]> = [
   [0.72, 0.1, 0.07],
@@ -1363,6 +1376,7 @@ export function createSite(
     );
     const h = host;
     door = await invite(
+      MEET,
       async (l) => {
         // Listen first: they may send something while the land is packed.
         let id = 0;
@@ -1428,7 +1442,7 @@ export function createSite(
   async function goTo(room: string, progress: (part: number) => void) {
     while (saving) await new Promise((done) => setTimeout(done, 100));
     await save();
-    const l = await knock(room);
+    const l = await knock(MEET, room);
     if (gone) return l.close();
     let there: Trip = TRIPS[0];
     const own = trip;
@@ -2869,6 +2883,7 @@ export function createSite(
     if (gone) return;
     if (!kept) land.shape(e);
     e.laid = land.id === "city" ? new Set() : null;
+    e.guide = home() ? RING : null;
     heard = kept ? -1 : e.changes;
     e.razed = kept ? Number(localStorage.getItem(`earth-razed-${slot()}`)) : 0;
     done = new Set(await loadDone().catch(() => undefined));

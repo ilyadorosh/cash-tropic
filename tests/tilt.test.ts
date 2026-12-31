@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gaze, pose, sink } from "../app/earth/tilt";
+import { gaze, pose, sink } from "../app/engine/tilt";
 
 const near = (a: number, b: number, what = "") =>
   assert.ok(Math.abs(a - b) < 0.02, `${what} ${a} is not ${b}`);

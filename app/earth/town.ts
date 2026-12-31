@@ -1,3 +1,4 @@
+import { PIECES } from "./pieces";
 import {
   AIR,
   at,
@@ -11,10 +12,8 @@ import {
   NY,
   NZ,
   OCHRE,
-  OLD,
   type Piece,
   piece,
-  PIECES,
   ROAD,
   ROOF,
   ROSE,
@@ -25,8 +24,11 @@ import {
   WATER,
   WINDOW,
   WOOD,
-} from "./matter";
+} from "../engine/matter";
 
+/** The first land ended here, and here. The town begins behind it. */
+export const OLD = 320;
+export const OLD_Z = 320;
 export const LAKE = 39;
 /** The wall runs round this. */
 export const TOWN = { x: 458, z: 165, rx: 102, rz: 112 };

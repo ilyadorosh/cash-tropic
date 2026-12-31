@@ -8,11 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { bell } from "./bell";
+import { bell } from "../engine/bell";
 import { Bench } from "./Bench";
 import { type Grip, NOTHING } from "./build";
 import { visit } from "./city";
-import { buzz, createFingers } from "./fingers";
+import { buzz, createFingers } from "../engine/fingers";
 import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
 import { Journey } from "./Journey";
@@ -21,8 +21,8 @@ import type { Level } from "./levels";
 import { ahead, EMPTY, PARTS } from "./purse";
 import { Speed } from "./Speed";
 import { Clock, Garage, Offer, Result } from "./Work";
-import type { Kind } from "./machines";
-import { type Piece, STONE } from "./matter";
+import type { Kind } from "../engine/machines";
+import { type Piece, STONE } from "../engine/matter";
 import {
   Atlas,
   Board,
@@ -48,7 +48,7 @@ import {
   type Site,
   type Talk,
 } from "./site";
-import { askTilt, compass, listen } from "./tilt";
+import { askTilt, compass, listen } from "../engine/tilt";
 import { Bar, type View } from "./Bar";
 import styles from "./earth.module.scss";
 

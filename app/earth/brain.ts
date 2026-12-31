@@ -1,6 +1,15 @@
 import { normalizeWeights, type WeightsJson } from "../nca/player/engine";
 import { createBloom } from "./bloom";
-import { BLUE, COPPER, CREAM, LEAF, OCHRE, ROOF, ROSE, TIMBER } from "./matter";
+import {
+  BLUE,
+  COPPER,
+  CREAM,
+  LEAF,
+  OCHRE,
+  ROOF,
+  ROSE,
+  TIMBER,
+} from "../engine/matter";
 
 /** The colours of the network, and what the ground has instead. */
 const PAINTS: Array<[matter: number, r: number, g: number, b: number]> = [

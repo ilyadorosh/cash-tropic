@@ -29,7 +29,7 @@ import {
   turned,
   WATER,
   WOOD,
-} from "./matter";
+} from "../engine/matter";
 import type { Thing } from "./ours";
 import { G } from "./works";
 

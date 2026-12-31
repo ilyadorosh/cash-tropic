@@ -3,8 +3,8 @@ import test from "node:test";
 import { ALL_LEVELS, LANDS, TRIPS } from "../app/earth/lands";
 import { shape as valley } from "../app/earth/land";
 import { createLife } from "../app/earth/life";
-import { type Hands, run, start } from "../app/earth/machines";
-import { at, Earth, HOT, NX, RAIL, RUBBLE } from "../app/earth/matter";
+import { type Hands, run, start } from "../app/engine/machines";
+import { at, Earth, HOT, NX, RAIL, RUBBLE } from "../app/engine/matter";
 import { waysTo } from "../app/earth/plan";
 import {
   decks,
@@ -14,8 +14,8 @@ import {
   ride,
   under,
   wagons,
-} from "../app/earth/rails";
-import { createRoute } from "../app/earth/trail";
+} from "../app/engine/rails";
+import { createRoute } from "../app/engine/trail";
 import {
   belt,
   CARS,

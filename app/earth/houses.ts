@@ -21,7 +21,7 @@ import {
   TIMBER,
   turned,
   WINDOW,
-} from "./matter";
+} from "../engine/matter";
 import { house, tree } from "./town";
 
 /** How many cells one step on the map of the editor is. */

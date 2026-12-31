@@ -7,7 +7,7 @@ import {
   PARTS,
   report,
   verdict,
-} from "./profile";
+} from "../engine/profile";
 import styles from "./work.module.scss";
 
 const device = (): Device => {

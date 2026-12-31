@@ -5,7 +5,7 @@ import { createBloom } from "../app/earth/bloom";
 import { BED, CAMPUS, MUSEUM, RIDES } from "../app/earth/campus";
 import { createHill } from "../app/earth/hill";
 import { shape } from "../app/earth/land";
-import { start } from "../app/earth/machines";
+import { start } from "../app/engine/machines";
 import {
   at,
   CREAM,
@@ -19,7 +19,7 @@ import {
   ROOF,
   RUBBLE,
   SOIL,
-} from "../app/earth/matter";
+} from "../app/engine/matter";
 import { settle, stroll } from "../app/earth/people";
 import { agreed, ask, measure, waysTo, WISHES } from "../app/earth/plan";
 import { SIGNS, STOPS } from "../app/earth/signs";

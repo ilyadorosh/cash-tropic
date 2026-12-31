@@ -3,7 +3,7 @@ import test from "node:test";
 import { createBuild } from "../app/earth/build";
 import * as map from "../app/earth/city";
 import { KINDS, pack, type Place } from "../app/earth/houses";
-import { AIR, at, Earth, STONE } from "../app/earth/matter";
+import { AIR, at, Earth, STONE } from "../app/engine/matter";
 import { type Change, tidy } from "../app/earth/ours";
 import { G } from "../app/earth/works";
 

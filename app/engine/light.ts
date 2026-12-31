@@ -242,7 +242,7 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
     return mix(vec3(.50, .44, .39), b > .6 ? vec3(.52, .24, .16) : vec3(.62, .58, .52), .3 + .5 * close * step(.3, b)) * (.8 + .3 * h);
   }
   if (m == 14) {
-    // The red sandstone of Nuremberg.
+    // Red sandstone.
     vec3 c = mix(vec3(.55, .37, .29), vec3(.63, .46, .36), h);
     float k = hash(vec3(floor(u / vec2(.62, .34)), 1.));
     return c * mix(1., (.88 + .2 * k) * mix(.72, 1., bricks(u, vec2(.62, .34), .03)), close);
@@ -618,6 +618,25 @@ export interface View {
 }
 /** How far the picture plane stands away. The overlay uses the same lens. */
 export const LENS = 1.55;
+
+/** A picture from here to there, in the evening, with nothing else going on. */
+export function view(eye: View["eye"], at: View["eye"], time = 0): View {
+  const [x, y, z] = eye.map((v, i) => at[i] - v);
+  const far = Math.hypot(x, y, z) || 1;
+  const flat = Math.hypot(x, z) || 1;
+  const ahead: View["eye"] = [x / far, y / far, z / far];
+  const right: View["eye"] = [-z / flat, 0, x / flat];
+  const up: View["eye"] = [
+    -right[2] * ahead[1],
+    right[2] * ahead[0] - right[0] * ahead[2],
+    right[0] * ahead[1],
+  ];
+  return {
+    ...{ eye, right, up, ahead, time, cut: 0, lamp: at, dust: [] },
+    ...{ see: [0, 0, 0, 0], aim: [0, 0, 0, 0], beam: [0, 0, 0, 0] },
+    ...{ night: 0, lit: 0, plain: 0 },
+  };
+}
 
 export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
   const gl = canvas.getContext("webgl2", {

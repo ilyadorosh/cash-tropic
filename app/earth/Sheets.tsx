@@ -3,8 +3,8 @@ import { recordTopic } from "../game/NpcMemory";
 import type { NPCDialogue } from "../game/types";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LANDS, type Trip, TRIPS } from "./lands";
-import { type Kind } from "./machines";
-import { NX, NZ, type Piece } from "./matter";
+import { type Kind } from "../engine/machines";
+import { NX, NZ, type Piece } from "../engine/matter";
 import { WISHES } from "./plan";
 import {
   type Chat,

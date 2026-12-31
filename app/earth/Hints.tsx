@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Skill } from "./fingers";
-import type { Kind } from "./machines";
+import type { Skill } from "../engine/fingers";
+import type { Kind } from "../engine/machines";
 import styles from "./earth.module.scss";
 
 /** One thing at a time, shown by a finger that isn't there. */

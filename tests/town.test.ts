@@ -1,17 +1,17 @@
+import { PIECES } from "../app/earth/pieces";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { shape } from "../app/earth/land";
-import { type Hands, run, start } from "../app/earth/machines";
+import { type Hands, run, start } from "../app/engine/machines";
 import {
   Earth,
   inside,
   isBuilt,
   NY,
-  PIECES,
   ROAD,
   RUBBLE,
   STONE,
-} from "../app/earth/matter";
+} from "../app/engine/matter";
 import { next, settle, stroll } from "../app/earth/people";
 import { ALL_PIECES, house, MARKET } from "../app/earth/town";
 

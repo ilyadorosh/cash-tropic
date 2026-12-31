@@ -1,22 +1,14 @@
+import { PIECES } from "../app/earth/pieces";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { run, start, type Hands } from "../app/earth/machines";
-import {
-  AIR,
-  at,
-  Earth,
-  HOLD,
-  PIECES,
-  SOIL,
-  STONE,
-  WATER,
-} from "../app/earth/matter";
+import { run, start, type Hands } from "../app/engine/machines";
+import { AIR, at, Earth, HOLD, SOIL, STONE, WATER } from "../app/engine/matter";
 import {
   createHost,
   createVisit,
   packEdits,
   type Pipe,
-} from "../app/earth/together";
+} from "../app/engine/together";
 
 const none: Hands = { gas: 0, steer: 0, lift: 0, dig: false, dump: false };
 

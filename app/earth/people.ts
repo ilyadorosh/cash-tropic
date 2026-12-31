@@ -1,6 +1,6 @@
 import type { NPC, NPCDialogue } from "../game/types";
-import { run, start, type Hands, type Machine, wrap } from "./machines";
-import { type Earth, inside, ROAD } from "./matter";
+import { run, start, type Hands, type Machine, wrap } from "../engine/machines";
+import { type Earth, inside, ROAD } from "../engine/matter";
 import { CAMPUS, MUSEUM } from "./campus";
 import type { Ways } from "./plan";
 import { FUERTH } from "./sights";

@@ -1,6 +1,6 @@
 import { BED, MUSEUM } from "./campus";
 import type { Job } from "./jobs";
-import type { Kind } from "./machines";
+import type { Kind } from "../engine/machines";
 import { CLIMBS, NOON, WISH } from "./sights";
 import { RING } from "./land";
 import { CARS, CLIMB, FURNACE, GAP, IRON, LOOP, TRACK } from "./works";

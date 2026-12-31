@@ -1,10 +1,9 @@
 import type { Pipe } from "./together";
 
 /**
- * Brings two browsers together. Our server only passes one greeting each way;
+ * Brings two browsers together. A server only passes one greeting each way;
  * from then on they talk to each other directly.
  */
-const MEET = "/api/earth/meet";
 const SERVERS = [{ urls: "stun:stun.cloudflare.com:3478" }];
 export const MOST_GUESTS = 5;
 
@@ -23,8 +22,8 @@ export const pipe = (c: RTCDataChannel): Pipe => ({
   waiting: () => c.bufferedAmount,
 });
 
-async function ask<T>(body: object): Promise<T> {
-  const r = await fetch(MEET, {
+async function ask<T>(meet: string, body: object): Promise<T> {
+  const r = await fetch(meet, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -76,13 +75,14 @@ const opened = (c: RTCDataChannel) =>
     else c.addEventListener("open", () => done(), { once: true });
   });
 
-/** Opens your land. Whoever has the code can knock. */
+/** Opens your land. Whoever has the code can knock, at the same address. */
 export async function invite(
+  meet: string,
   come: (l: Line) => void,
   room4: () => boolean,
   lost: (why: string) => void,
 ) {
-  const { room, key } = await ask<{ room: string; key: string }>({
+  const { room, key } = await ask<{ room: string; key: string }>(meet, {
     open: true,
   });
   let over = false;
@@ -105,7 +105,7 @@ export async function invite(
     await pc.setRemoteDescription({ type: "offer", sdp: offer });
     await pc.setLocalDescription(await pc.createAnswer());
     await gathered(pc);
-    await ask({ room, key, id, answer: pc.localDescription!.sdp });
+    await ask(meet, { room, key, id, answer: pc.localDescription!.sdp });
     // Somebody who knocked and went away again.
     setTimeout(() => {
       if (pc.connectionState !== "connected") pc.close();
@@ -120,7 +120,7 @@ export async function invite(
       try {
         const { offers } = await ask<{
           offers: Array<{ id: string; offer: string }>;
-        }>({ room, key });
+        }>(meet, { room, key });
         bad = 0;
         offers.forEach((o) => void answer(o.id, o.offer).catch(() => {}));
       } catch (e) {
@@ -139,7 +139,7 @@ export async function invite(
 }
 
 /** Knocks at somebody's land, and waits until they let you in. */
-export async function knock(room: string): Promise<Line> {
+export async function knock(meet: string, room: string): Promise<Line> {
   const pc = new RTCPeerConnection({ iceServers: SERVERS });
   try {
     const sure = pc.createDataChannel("sure");
@@ -150,14 +150,15 @@ export async function knock(room: string): Promise<Line> {
     const l = line(pc, sure, quick);
     await pc.setLocalDescription(await pc.createOffer());
     await gathered(pc);
-    const { id } = await ask<{ id: string }>({
+    const { id } = await ask<{ id: string }>(meet, {
       room,
       offer: pc.localDescription!.sdp,
     });
     let answer = "";
     for (let i = 0; i < 25 && !answer; i++) {
       await wait(1000);
-      answer = (await ask<{ answer?: string }>({ room, id })).answer ?? "";
+      answer =
+        (await ask<{ answer?: string }>(meet, { room, id })).answer ?? "";
     }
     if (!answer) throw new Error("Nobody opened. Is your friend still there?");
     await pc.setRemoteDescription({ type: "answer", sdp: answer });

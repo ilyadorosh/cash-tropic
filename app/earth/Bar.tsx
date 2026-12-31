@@ -1,5 +1,5 @@
-import { type Kind } from "./machines";
-import { type Piece } from "./matter";
+import { type Kind } from "../engine/machines";
+import { type Piece } from "../engine/matter";
 import { cubic, HAND, MACHINES, steered } from "./site";
 import { ALL_PIECES } from "./town";
 import styles from "./earth.module.scss";

@@ -1,3 +1,4 @@
+import { PIECES } from "./pieces";
 import {
   AIR,
   BLUE,
@@ -11,7 +12,6 @@ import {
   NZ,
   OCHRE,
   piece,
-  PIECES,
   ROAD,
   ROSE,
   SAGE,
@@ -21,7 +21,7 @@ import {
   TIMBER,
   WINDOW,
   WOOD,
-} from "./matter";
+} from "../engine/matter";
 import { builder, tree } from "./town";
 
 /**
