@@ -9,7 +9,6 @@ import {
   LAST,
   NX,
   NY,
-  NZ,
   WATER,
 } from "./matter";
 
@@ -113,7 +112,11 @@ export interface Host {
   close(): void;
 }
 
-export function createHost(e: Earth, closed: () => boolean): Host {
+export function createHost(
+  e: Earth,
+  closed: () => boolean,
+  where = () => "town",
+): Host {
   const guests = new Map<number, Guest>();
   let count = 0;
   e.onPut = (i) => guests.forEach((g) => g.news.add(blockOf(i)));
@@ -141,7 +144,13 @@ export function createHost(e: Earth, closed: () => boolean): Host {
       if (!guests.has(id)) return id;
       const bytes = data.byteLength;
       pipe.send(
-        JSON.stringify({ t: "land", bytes, you: id, closed: closed() }),
+        JSON.stringify({
+          t: "land",
+          bytes,
+          you: id,
+          closed: closed(),
+          land: where(),
+        }),
       );
       for (let at = 0; at < bytes; at += CHUNK) {
         const part = new Uint8Array(1 + Math.min(CHUNK, bytes - at));

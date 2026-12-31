@@ -307,13 +307,6 @@ const FALLBACK_MODELS: AIModel[] = [
     description: "Faster GPT-4",
   },
   {
-    id: "gpt-3.5-turbo",
-    name: "GPT-3.5 Turbo",
-    provider: "openai",
-    available: true,
-    description: "Fast and efficient",
-  },
-  {
     id: "claude-3-opus",
     name: "Claude 3 Opus",
     provider: "anthropic",

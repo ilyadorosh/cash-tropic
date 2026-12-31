@@ -1,7 +1,9 @@
+import type { NPC, NPCDialogue } from "../game/types";
 import { run, start, type Hands, type Machine, wrap } from "./machines";
 import { type Earth, inside, ROAD } from "./matter";
 import { CAMPUS, MUSEUM } from "./campus";
 import type { Ways } from "./plan";
+import { FUERTH } from "./sights";
 import { CASTLE, MARKET, TOWN } from "./town";
 
 /** Someone who lives here. They speak simple German, as in a first lesson. */
@@ -20,6 +22,16 @@ export interface Person {
   goal?: { ways: Ways; near: number };
   /** Until when they jump for joy. */
   glad?: number;
+  /** What people talk about where they live. */
+  says?: Voices;
+  /** From the map in the database: they stay where you put them. */
+  id?: string;
+  tree?: NPCDialogue[];
+}
+/** What is said anywhere in a land, and what near a certain place. */
+export interface Voices {
+  any: Line[];
+  near: Array<{ x: number; z: number; r: number; lines: Line[] }>;
 }
 export type Line = readonly [german: string, english: string];
 
@@ -79,8 +91,27 @@ const NEAR: Array<{ x: number; z: number; r: number; lines: Line[] }> = [
     lines: [
       ["Das Wasser im Brunnen ist kalt.", "The water in the fountain is cold."],
       ["Drei Äpfel, bitte.", "Three apples, please."],
+      ["Dreh den Ring und wünsch dir etwas!", "Turn the ring and make a wish!"],
+      ["Um zwölf Uhr laufen die Männlein.", "At twelve the little men walk."],
       ["Die Kirche hat zwei Türme.", "The church has two towers."],
       ["Was kostet das?", "How much is that?"],
+    ],
+  },
+  {
+    x: 506,
+    z: 356,
+    r: 60,
+    lines: [
+      ["Fürth ist nicht Nürnberg!", "Fürth is not Nuremberg!"],
+      [
+        "Der Turm kommt aus Florenz. Fast.",
+        "The tower comes from Florence. Almost.",
+      ],
+      ["Im Park blühen die Rosen.", "The roses are in bloom in the park."],
+      [
+        "Der Adler war die erste Lokomotive hier.",
+        "The Adler was the first engine here.",
+      ],
     ],
   },
   {
@@ -135,18 +166,52 @@ const WAYS = [
 const QUIET: Hands = { gas: 0, steer: 0, lift: 0, dig: false, dump: false };
 
 /** Around here so many people start out, on whatever is paved. */
-const HOMES = [
+export interface Home {
+  x: number;
+  z: number;
+  many: number;
+  wide: number;
+  y: number;
+}
+const HOMES: Home[] = [
   { x: MARKET.x - 12, z: MARKET.z, many: 36, wide: 95, y: 0 },
   { x: MUSEUM.x + 14, z: MUSEUM.z + 14, many: 6, wide: 24, y: MUSEUM.y + 3 },
   { x: 232, z: 380, many: 20, wide: 105, y: CAMPUS.y + 2 },
+  { x: 506, z: 366, many: 14, wide: 48, y: FUERTH.y + 2 },
 ];
+/** Those who were placed in the editor, with what they have to say. */
+export function locals(
+  e: Earth,
+  all: Array<{ npc: NPC; x: number; z: number }>,
+  y: number,
+): Person[] {
+  return all.map(({ npc, x, z }) => {
+    const m = start("foot", x, z, e);
+    // Not on top of a roof, if somebody built a house around them.
+    m.y = e.top(x, z, y);
+    const n = parseInt((npc.color ?? "#f6e05e").replace("#", ""), 16) || 0;
+    const light = (v: number) => ((v & 255) / 255) ** 2;
+    return {
+      m,
+      name: npc.name.slice(0, 40),
+      coat: [light(n >> 16), light(n >> 8), light(n)],
+      way: 0,
+      rest: 0,
+      line: 0,
+      until: 0,
+      id: npc.id,
+      tree: npc.dialogues?.length ? npc.dialogues : undefined,
+    };
+  });
+}
 /** Everybody starts on a street, or in a hall with a floor like one. */
-export function settle(e: Earth): Person[] {
+export function settle(e: Earth, homes = HOMES, says?: Voices): Person[] {
   const list: Person[] = [];
-  HOMES.forEach((h) => some(e, h, list));
+  homes.forEach((h) => some(e, h, list));
+  if (says) list.forEach((p) => (p.says = says));
   return list;
 }
-function some(e: Earth, home: (typeof HOMES)[number], list: Person[]) {
+function some(e: Earth, home: Home, list: Person[]) {
   const many = home.many + list.length;
   for (let i = 0; i < home.many * 30 && list.length < many; i++) {
     // Spread like the seeds of a sunflower.
@@ -225,7 +290,8 @@ export function stroll(
     } else if (p.goal || (you.kind === "foot" && far < 2.6)) {
       // They stop and look at you.
       m.yaw += wrap(Math.atan2(-dx, -dz) - m.yaw) * 0.12;
-    } else if (p.rest > 0) p.rest -= dt;
+    } else if (p.id) go = [0, 0];
+    else if (p.rest > 0) p.rest -= dt;
     else {
       if (!clear(e, m, p.way)) {
         const first = (Math.floor(m.x * 7 + m.z * 13 + time) & 1) * 2 + 1;
@@ -250,12 +316,14 @@ export function say(p: Person, line: Line, time: number, long = 4) {
 /** What somebody says next, when you talk to them. */
 export function next(p: Person, time: number, built: boolean) {
   const { x, z } = p.m;
-  const place = NEAR.find((q) => Math.hypot(q.x - x, q.z - z) < q.r);
+  const place = (p.says?.near ?? NEAR).find(
+    (q) => Math.hypot(q.x - x, q.z - z) < q.r,
+  );
   const all = [
     HELLO[p.name.length % HELLO.length],
     ...(built ? BUILT : []),
     ...(place?.lines ?? []),
-    ...ANY,
+    ...(p.says?.any ?? ANY),
   ];
   // The greeting comes once. After that everybody starts somewhere else.
   const i =

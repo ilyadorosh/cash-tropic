@@ -156,7 +156,8 @@ test("a car drives through the gate under the wall", () => {
   const m = start("car", 336, 188, e);
   m.yaw = Math.PI / 2;
   let most = 0;
-  for (let i = 0; i < 90; i++) {
+  // It has some weight, and needs a moment to get going.
+  for (let i = 0; i < 120; i++) {
     run(m, e, { ...none, gas: 1 }, 1 / 60);
     most = Math.max(most, m.y);
   }

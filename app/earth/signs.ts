@@ -22,6 +22,7 @@ const at = (x: number, z: number) => ({
   z: MUSEUM.z + z + 0.5,
 });
 const on = (x: number, z: number) => ({ x, y: CAMPUS.y, z });
+const by = (x: number, y: number, z: number) => ({ x, y, z });
 const wiki = (page: string) => `https://en.wikipedia.org/wiki/${page}`;
 
 export const SIGNS: Sign[] = [
@@ -174,6 +175,148 @@ export const SIGNS: Sign[] = [
     en: "Something is still missing here. What?",
     more: "This lawn belongs to nobody. Ask the people here what they need, and build the institute that isn't there yet.",
   },
+  {
+    ...by(456.5, 51, 169.5),
+    title: "The Beautiful Fountain",
+    de: "Dreh den Ring dreimal und wünsch dir etwas!",
+    en: "Turn the ring three times and make a wish!",
+    more: "Emperor Charles IV wanted it, and it was built in the last years of the 14th century. It is about 19 metres high, as tall as the tip of a church tower, and that is what it looks like. In its railing hangs a golden ring that turns, although nobody can see how it got in there.",
+    links: [
+      [
+        "Schöner Brunnen",
+        "https://www.nuernberg.de/internet/stadtportal/schoener_brunnen.html",
+      ],
+    ],
+  },
+  {
+    ...by(477.5, 51, 161.5),
+    title: "Frauenkirche",
+    de: "Hier stand früher eine Synagoge.",
+    en: "A synagogue used to stand here.",
+    more: "In 1349 Charles IV allowed the city to clear its Jewish quarter for a market. In December, 562 Jewish people were murdered. The synagogue was torn down, and on its place this church was built, by about 1355. Since 1509 the clock has let the seven electors walk around the emperor, every day at noon. Both belong to this square.",
+    links: [
+      [
+        "Frauenkirche",
+        "https://www.nuernberg.de/internet/stadtportal/frauenkirche.html",
+      ],
+      ["Jewish life in Bavaria", "https://hdbg.eu/juedisches_leben/"],
+    ],
+  },
+  {
+    ...by(447.5, 51, 159.5),
+    title: "St. Sebald",
+    de: "Zwei Türme, ein Schutzpatron.",
+    en: "Two towers, one patron saint.",
+    more: "The older of the two great churches. St. Sebald looks after the north of the old town, and St. Lorenz after the south. The river runs in between. In the real city this one stands a little further up towards the castle.",
+    links: [["St. Sebald", wiki("St._Sebaldus_Church,_Nuremberg")]],
+  },
+  {
+    ...by(441.5, 47, 242.5),
+    title: "St. Lorenz",
+    de: "Das runde Fenster ist neun Meter breit.",
+    en: "The round window is nine metres wide.",
+    more: "The towers are 81 metres high. In 1943 and 1945 bombs destroyed the roof, the vault and the organ. The rose window could be saved, also because somebody found a box in the Germanisches Nationalmuseum that helped to rebuild it.",
+    links: [
+      ["St. Lorenz", wiki("St._Lorenz,_Nuremberg")],
+      [
+        "How it was rebuilt",
+        "https://www.sonntagsblatt.de/artikel/bayern/vor-70-jahren-wiederaufbau-der-lorenzkirche-nach-dem-krieg-dauerte-nur-wenige-jahre",
+      ],
+    ],
+  },
+  {
+    ...by(473.5, 43, 204.5),
+    title: "A hospital with wet feet",
+    de: "Das Haus steht im Fluss.",
+    en: "The house stands in the river.",
+    more: "In 1339 the merchant Konrad Groß founded a home for old people and people in need, and it still is one. When there was no more room, it grew out over the Pegnitz. Its church kept the crown jewels of the empire from 1424 to 1796.",
+    links: [
+      [
+        "Heilig-Geist-Spital",
+        "https://www.nuernberg.de/internet/stadtportal/heilig_geist_spital.html",
+      ],
+    ],
+  },
+  {
+    ...by(418.5, 43, 218.5),
+    title: "The Hangman's Bridge",
+    de: "Hier wohnte der Henker. Er hatte keine Nachbarn.",
+    en: "The hangman lived here. He had no neighbours.",
+    more: "The executioners of Nuremberg had their house here on the Pegnitz, away from everybody else. One of them, Franz Schmidt, wrote down all his cases in 45 years of work. He was also a healer, and by his own count he saw 15,000 patients.",
+    links: [["Franz Schmidt", wiki("Franz_Schmidt_(executioner)")]],
+  },
+  {
+    ...by(440.5, 62, 111.5),
+    title: "Dürer lived here",
+    de: "Hier hat Albrecht Dürer gewohnt.",
+    en: "Albrecht Dürer lived here.",
+    more: "From 1509 until he died in 1528. The house was built around 1420, it survived the war with damage, and it is a museum today.",
+    links: [
+      [
+        "Albrecht Dürer's House",
+        "https://museums.nuernberg.de/albrecht-duerer-house",
+      ],
+    ],
+  },
+  {
+    ...by(467.5, 67, 97.5),
+    title: "Sinwell",
+    de: "Der Turm ist rund. Das alte Wort dafür ist sinwell.",
+    en: "The tower is round. The old word for that is sinwell.",
+    more: "It was built on the rock in the second half of the 13th century, as the keep of the imperial castle. From the top you see everybody who is coming.",
+    links: [
+      ["Kaiserburg", "https://www.kaiserburg-nuernberg.de/englisch/castle/"],
+    ],
+  },
+  {
+    ...by(519.5, 46, 361.5),
+    title: "Rathaus Fürth",
+    de: "Dieser Turm war einmal in Florenz.",
+    en: "This tower has been to Florence.",
+    more: "Not quite. But when the town hall was built between 1840 and 1850, its tower took the Palazzo Vecchio as a model. It is about 55 metres high. In 2025 the building turned 175.",
+    links: [["Rathaus Fürth", "https://www.hmdb.org/m.asp?m=295822"]],
+  },
+  {
+    ...by(478.5, 46, 335.5),
+    title: "The first railway",
+    de: "Am 7. Dezember 1835 fuhr hier der erste Zug.",
+    en: "On 7 December 1835 the first train ran here.",
+    more: "From Nuremberg to Fürth, with the Adler in front. In 1836 it already carried 475,219 people. The line closed in 1922. Today the U1 takes the same way, and it stops right below the town hall.",
+    links: [["Bavarian Ludwig Railway", wiki("Bavarian_Ludwig_Railway")]],
+  },
+  {
+    ...by(483.5, 46, 372.5),
+    title: "Jewish Fürth",
+    de: "Hier war eine berühmte jüdische Schule.",
+    en: "There was a famous Jewish school here.",
+    more: "For centuries this was one of the most important Jewish communities in southern Germany, with several synagogues around one courtyard. The Nazis destroyed it, and murdered many of the people who belonged to it. Some still call Fürth the Franconian Jerusalem. The museum in Königstraße asks where that name comes from, and whether life was ever as peaceful as it sounds.",
+    links: [["Jüdisches Museum Franken", "https://www.juedisches-museum.org/"]],
+  },
+  {
+    ...by(513.5, 46, 343.5),
+    title: "Stadtpark",
+    de: "Setz dich. Du musst nichts tun.",
+    en: "Sit down. You don't have to do anything.",
+    more: "The city park of Fürth, with its pond and its roses. This is a small copy, from love. What would you plant here?",
+  },
+  {
+    ...by(312.5, 50, 385.5),
+    title: "Doors that open",
+    de: "Du willst wirklich etwas gründen? Klopf hier an!",
+    en: "Do you want to found something for real? Knock here!",
+    more: "Some places in and around Nuremberg help people who are just starting. For games there is money from FFF Bayern, but talk to them before you apply. The KREATIV Garage in the OM7 goes along with you for a year, free of charge. The XR HUB lends you a room full of headsets. Not an advertisement, just good doors.",
+    links: [
+      ["FFF Bayern: games", "https://www.fff-bayern.de/en/funded-areas/games/"],
+      [
+        "KREATIV Garage",
+        "https://www.om7.de/kreativ-garage-gruendungsprogramm/bewerbung/",
+      ],
+      [
+        "XR HUB",
+        "https://www.bayern-innovativ.de/en/profiles/xr-hub-bavaria-nuernberg/",
+      ],
+    ],
+  },
 ];
 
 /** Where the U-Bahn stops. The driver is a computer, as on Nuremberg's U3. */
@@ -185,14 +328,27 @@ export interface Stop {
   z: number;
   /** Where you look when you come up the stairs. */
   yaw: number;
+  /** Up is less than nothing. */
+  tilt?: number;
   /** Where it is on the map, if that is somewhere else. */
   pin?: [number, number];
 }
 export const STOPS: Stop[] = [
-  { id: "yard", name: "Yard", icon: "🚧", x: 304, z: 189, yaw: 1.5 },
+  { id: "yard", name: "Yard", icon: "🚧", x: 304, z: 189, yaw: 1.95 },
   { id: "museum", name: "Museum", icon: "🏛️", x: 341.5, z: 190, yaw: 0 },
   { id: "market", name: "Market", icon: "⛲", x: 452, z: 178, yaw: 2.7 },
   { id: "castle", name: "Castle", icon: "🏰", x: 474, z: 126, yaw: 3.14 },
+  { id: "lorenz", name: "St. Lorenz", icon: "⛪", x: 440, z: 247, yaw: 1.57 },
+  {
+    id: "fuerth",
+    name: "Fürth",
+    icon: "🗼",
+    x: 494,
+    z: 370,
+    yaw: 2.02,
+    tilt: -0.11,
+    pin: [524, 356],
+  },
   { id: "village", name: "Village", icon: "🏡", x: 218, z: 221, yaw: 0.9 },
   {
     id: "garching",

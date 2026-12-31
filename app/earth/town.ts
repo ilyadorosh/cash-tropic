@@ -151,15 +151,16 @@ export const tower = (r: number, h: number, hat = ROOF): Piece => {
 };
 
 /** A long nave with a steep roof and two towers in front. */
-const church = (): Piece =>
-  piece(17, 40, 40, (x, y, z) => {
+export const church = (long = 40, rose = 2.2, frame = STONE): Piece =>
+  piece(17, 40, long, (x, y, z) => {
     if (z < 7) {
       const t = x < 7 ? x : x > 9 ? x - 10 : -1;
       if (t < 0) {
         // The front between the towers, with a door and a round window.
         if (z !== 3 || y > 15) return AIR;
         if (y < 4) return AIR;
-        return Math.hypot(x - 8, y - 9) < 2.2 ? GLASS : STONE;
+        const far = Math.hypot(x - 8, y - 9);
+        return far < rose ? GLASS : far < rose + 1 ? frame : STONE;
       }
       const edge = t === 0 || t === 6 || z === 0 || z === 6;
       if (y < 26) {
@@ -172,14 +173,14 @@ const church = (): Piece =>
     }
     const left = Math.min(x, 16 - x);
     if (y < 13) {
-      if (x % 16 && z !== 39) return AIR;
-      const slot = z !== 39 ? z % 4 === 1 : x % 4 === 2;
+      if (x % 16 && z !== long - 1) return AIR;
+      const slot = z !== long - 1 ? z % 4 === 1 : x % 4 === 2;
       return slot && y > 2 && y < 11 ? GLASS : STONE;
     }
     const up = Math.max(0, (y - 13) >> 0);
     if (up > 9 || left < up) return AIR;
     if (left <= up + 1) return ROOF;
-    return z === 39 ? STONE : AIR;
+    return z === long - 1 ? STONE : AIR;
   });
 
 /** A round tree, as they stand along streets. */
@@ -205,6 +206,18 @@ interface Block {
   z0: number;
   x1: number;
   z1: number;
+}
+
+/** A building with its own place in the town. */
+export interface Sight {
+  piece: Piece;
+  x: number;
+  z: number;
+  /** Its floor. Without one it stands as high as the street in front of it. */
+  y?: number;
+  street?: [number, number];
+  /** Over water only the lowest layer reaches down. */
+  over?: boolean;
 }
 
 /** Hands to build with, before there is anybody. */
@@ -240,6 +253,8 @@ export function town(
   high: Uint8Array,
   hash: Dice,
   seed: number,
+  /** Without them it is the town as it stood on the first day. */
+  sights: Sight[] | null,
 ) {
   const { ground, set, put } = builder(cells, high);
   const castle = (x: number, z: number) =>
@@ -378,6 +393,7 @@ export function town(
     claim(px, pz, q.w, q.d);
     return w + 1;
   };
+  sights?.forEach((s) => claim(s.x, s.z, s.piece.w, s.piece.d));
   blocks.forEach((b) => {
     for (let x = b.x0; x < b.x1; ) x += one(x, b.z0, b.x1 - x, 0) || 99;
     for (let x = b.x0; x < b.x1; ) x += one(x, b.z1, b.x1 - x, 2) || 99;
@@ -388,15 +404,17 @@ export function town(
   // The church looks across the market, where a fountain stands.
   put(turned(church()), 405, ground(446, 164), 156);
   const f = ground(460, 164);
-  for (let b = -3; b <= 3; b++)
-    for (let a = -3; a <= 3; a++) {
-      const r = Math.hypot(a, b);
-      if (r > 3.3) continue;
-      for (let y = ground(460 + a, 164 + b); y < f; y++)
-        set(460 + a, y, 164 + b, STONE);
-      set(460 + a, f, 164 + b, r > 2.2 || r < 0.5 ? STONE : WATER);
-    }
-  for (let y = 1; y < 4; y++) set(460, f + y, 164, y === 3 ? COPPER : STONE);
+  if (!sights) {
+    for (let b = -3; b <= 3; b++)
+      for (let a = -3; a <= 3; a++) {
+        const r = Math.hypot(a, b);
+        if (r > 3.3) continue;
+        for (let y = ground(460 + a, 164 + b); y < f; y++)
+          set(460 + a, y, 164 + b, STONE);
+        set(460 + a, f, 164 + b, r > 2.2 || r < 0.5 ? STONE : WATER);
+      }
+    for (let y = 1; y < 4; y++) set(460, f + y, 164, y === 3 ? COPPER : STONE);
+  }
 
   // Trees in the yards.
   for (let z = 50; z < 284; z += 4)
@@ -457,9 +475,24 @@ export function town(
   // The way up to it.
   for (let z = cz + 17; z < cz + 27; z++)
     for (let x = cx + 1; x < cx + 6; x++) set(x, ground(x, z) - 1, z, ROAD);
-  put(tower(4, 17), cx - 13, ground(cx - 9, cz), cz - 7);
+  if (!sights) put(tower(4, 17), cx - 13, ground(cx - 9, cz), cz - 7);
   put(house(11, 24, 2, STONE, OCHRE), cx + 3, ground(cx + 3, cz), cz - 13);
   put(house(9, 11, 1, STONE, TIMBER), cx - 12, ground(cx, cz), cz + 4);
+
+  sights?.forEach(({ piece: p, x, z, y, street, over }) => {
+    if (!over) return put(p, x, y ?? ground(...street!), z);
+    for (let k = 0; k < p.d; k++)
+      for (let i = 0; i < p.w; i++) {
+        // Its feet go down to the bed of the river.
+        if (p.cells[i + p.w * p.h * k])
+          for (let j = ground(x + i, z + k); j < y!; j++)
+            set(x + i, j, z + k, STONE);
+        for (let j = 0; j < p.h; j++) {
+          const m = p.cells[i + p.w * (j + p.h * k)];
+          if (m || j > 3) set(x + i, y! + j, z + k, m);
+        }
+      }
+  });
 
   // Somebody began to build outside the wall. It is yours to finish.
   const floor = PIECES[0].piece;

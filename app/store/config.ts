@@ -29,6 +29,20 @@ export enum Theme {
 
 const config = getClientConfig();
 
+/** How many of the last messages the model sees. They were four, in 2023. */
+const HISTORY = 20;
+/**
+ * What was saved while the site was still built around models that are gone, or
+ * could not remember more than four messages.
+ */
+export function freshen(m: ModelConfig) {
+  if (/^gpt-3/.test(m.model)) {
+    m.model = DEFAULT_CONFIG.modelConfig.model;
+    m.providerName = DEFAULT_CONFIG.modelConfig.providerName;
+  }
+  if (m.historyMessageCount === 4) m.historyMessageCount = HISTORY;
+}
+
 export const DEFAULT_CONFIG = {
   lastUpdate: Date.now(), // timestamp, to merge state
 
@@ -60,7 +74,7 @@ export const DEFAULT_CONFIG = {
     presence_penalty: 0,
     frequency_penalty: 0,
     sendMemory: true,
-    historyMessageCount: 4,
+    historyMessageCount: HISTORY,
     compressMessageLengthThreshold: 1000,
     enableInjectSystemPrompts: true,
     template: config?.template ?? DEFAULT_INPUT_TEMPLATE,
@@ -139,7 +153,7 @@ export const useAppConfig = createPersistStore(
   }),
   {
     name: StoreKey.Config,
-    version: 3.9,
+    version: 4,
     migrate(persistedState, version) {
       const state = persistedState as ChatConfig;
 
@@ -174,8 +188,10 @@ export const useAppConfig = createPersistStore(
         state.modelConfig.template =
           state.modelConfig.template !== DEFAULT_INPUT_TEMPLATE
             ? state.modelConfig.template
-            : config?.template ?? DEFAULT_INPUT_TEMPLATE;
+            : (config?.template ?? DEFAULT_INPUT_TEMPLATE);
       }
+
+      if (version < 4) freshen(state.modelConfig);
 
       return state as any;
     },

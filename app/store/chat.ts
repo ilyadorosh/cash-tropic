@@ -3,6 +3,7 @@ import { trimTopic, getMessageTextContent } from "../utils";
 import Locale, { getLang } from "../locales";
 import { showToast } from "../components/ui-lib";
 import { ModelConfig, ModelType, useAppConfig } from "./config";
+import { freshen } from "./config";
 import { createEmptyMask, Mask } from "./mask";
 import {
   DEFAULT_INPUT_TEMPLATE,
@@ -699,7 +700,7 @@ export const useChatStore = createPersistStore(
   },
   {
     name: StoreKey.Chat,
-    version: 3.1,
+    version: 3.2,
     migrate(persistedState, version) {
       const state = persistedState as any;
       const newState = JSON.parse(
@@ -745,6 +746,9 @@ export const useChatStore = createPersistStore(
           }
         });
       }
+
+      if (version < 3.2)
+        newState.sessions.forEach((s) => freshen(s.mask.modelConfig));
 
       return newState as any;
     },

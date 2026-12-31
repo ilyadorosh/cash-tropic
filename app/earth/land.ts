@@ -16,6 +16,7 @@ import {
   WOOD,
 } from "./matter";
 import { campus, level, reserved } from "./campus";
+import { beside, fuerth, plain, SIGHTS } from "./sights";
 import { hills as eastern, LAKE, out, town, yard } from "./town";
 
 /** The collider: a circle deep below the meadow. */
@@ -52,9 +53,12 @@ const step = (from: number, to: number, v: number) =>
 
 /**
  * A meadow, a river from the mountains, a village, behind them the old town on
- * its hills, and a campus in the south. All from one number.
+ * its hills, a campus in the south, and next to it Fürth. All from one number.
+ * The first version is still here, to tell what somebody changed in it.
  */
-export function shape(e: Earth, seed = 7) {
+export const VERSION = 2;
+export function shape(e: Earth, seed = 7, version = VERSION) {
+  const now = version > 1;
   const { cells } = e;
   const high = new Uint8Array(NX * NZ);
   for (let z = 0; z < NZ; z++) {
@@ -76,16 +80,14 @@ export function shape(e: Earth, seed = 7) {
       // The first half stays as it always was, for lands that are saved.
       if (x > OLD) h = eastern(x, z, h, noise);
       if (x > OLD || z >= OLD_Z) h = level(x, z, h);
+      if (now && x > OLD) h = plain(x, z, h);
       h = Math.max(30, Math.min(NY - 6, Math.round(h)));
       high[x + NX * z] = h;
       const deep = h - 7 - Math.round(noise(x / 13, z / 13, seed + 5) * 6);
+      const bare = h > 66 && h > 66 + noise(x / 8, z / 8, seed) * 8;
       for (let y = 0; y < h; y++)
         cells[at(x, y, z)] =
-          y < deep || h > 66 + noise(x / 8, z / 8, seed) * 8
-            ? ROCK
-            : y === h - 1 && h > LAKE
-              ? GRASS
-              : SOIL;
+          y < deep || bare ? ROCK : y === h - 1 && h > LAKE ? GRASS : SOIL;
       for (let y = h; y < LAKE; y++) cells[at(x, y, z)] = WATER;
     }
   }
@@ -109,8 +111,9 @@ export function shape(e: Earth, seed = 7) {
       }
   }
 
-  town(cells, high, hash, seed);
+  town(cells, high, hash, seed, now ? SIGHTS : null);
   campus(cells, high);
+  if (now) fuerth(cells, high);
 
   // Trees where the hills begin.
   for (let z = 6; z < NZ - 6; z += 5)
@@ -126,6 +129,7 @@ export function shape(e: Earth, seed = 7) {
         out(tx, tz) > 1.08 &&
         !yard(tx, tz) &&
         !reserved(tx, tz) &&
+        !(now && beside(tx, tz)) &&
         cells[at(tx, y - 1, tz)] === GRASS &&
         cells[at(tx, y, tz)] === 0;
       if (!lives) continue;

@@ -23,6 +23,8 @@ export type GameMode =
 interface GameModeSwitcherProps {
   mode: GameMode;
   onChange(mode: GameMode): void;
+  /** Inside of a game's own menu, instead of on top of everything. */
+  inline?: boolean;
 }
 
 const modes: Array<{ id: GameMode; label: string; what: string }> = [
@@ -58,6 +60,7 @@ const modes: Array<{ id: GameMode; label: string; what: string }> = [
 export default function GameModeSwitcher({
   mode,
   onChange,
+  inline,
 }: GameModeSwitcherProps) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -83,7 +86,10 @@ export default function GameModeSwitcher({
   }, [open]);
 
   return (
-    <nav aria-label="Games" className={`ui ${styles.bar}`}>
+    <nav
+      aria-label="Games"
+      className={`ui ${styles.bar} ${inline ? styles.inline : ""}`}
+    >
       <div ref={box}>
         <button
           type="button"

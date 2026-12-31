@@ -115,7 +115,9 @@ export function Message(props: {
         )}
 
         <div className={styles["chat-message-action-date"]}>
-          {isContext ? Locale.Chat.IsContext : message.date.toLocaleString()}
+          {isContext
+            ? Locale.Chat.IsContext
+            : message.date.replace(/(\d:\d\d):\d\d/, "$1")}
         </div>
       </div>
     </div>

@@ -30,31 +30,63 @@ const INK = [
   [112, 172, 152],
   [255, 214, 140],
   [62, 104, 190],
+  [122, 122, 126],
+  [150, 150, 154],
+  [150, 150, 154],
+  [94, 82, 78],
+  [226, 194, 108],
+  [160, 122, 88],
+  [172, 84, 66],
+  [172, 84, 66],
+  [200, 208, 214],
+  [255, 150, 60],
 ];
 
-/** The whole land from above, one dot for each column, as it is right now. */
-export function drawMap(e: Earth, canvas: HTMLCanvasElement) {
+/**
+ * The land from above, one dot for each column, as it is right now. It is drawn
+ * once as a whole, and after that two rows at a time: always up to date, and
+ * never noticed.
+ */
+export function createChart(e: Earth) {
+  const canvas = document.createElement("canvas");
   canvas.width = NX;
   canvas.height = NZ;
   const pen = canvas.getContext("2d")!;
-  const all = pen.createImageData(NX, NZ);
+  const row = pen.createImageData(NX, 1);
   const before = new Uint8Array(NX);
-  for (let z = 0; z < NZ; z++) {
-    let west = 0;
-    for (let x = 0; x < NX; x++) {
-      let y = NY - 1;
-      let i = x + NX * (y + NY * z);
-      while (y > 0 && !e.cells[i]) {
-        y--;
-        i -= NX;
+  let next = 0;
+  function some(rows: number) {
+    for (; rows > 0; rows--) {
+      const z = next;
+      if (!z) before.fill(0);
+      let west = 0;
+      for (let x = 0; x < NX; x++) {
+        let y = NY - 1;
+        let i = x + NX * (y + NY * z);
+        while (y > 0 && !e.cells[i]) {
+          y--;
+          i -= NX;
+        }
+        // Light from the north west, as on every hiking map.
+        const lit =
+          1 + Math.max(-4, Math.min(4, y * 2 - west - before[x])) * 0.06;
+        const ink = INK[e.cells[i]] ?? INK[0];
+        for (let k = 0; k < 3; k++) row.data[x * 4 + k] = ink[k] * lit;
+        row.data[x * 4 + 3] = 255;
+        before[x] = west = y;
       }
-      // Light from the north west, as on every hiking map.
-      const lit =
-        1 + Math.max(-4, Math.min(4, y * 2 - west - before[x])) * 0.06;
-      const [r, g, b] = INK[e.cells[i]] ?? INK[0];
-      all.data.set([r * lit, g * lit, b * lit, 255], (x + NX * z) * 4);
-      before[x] = west = y;
+      pen.putImageData(row, 0, z);
+      next = (z + 1) % NZ;
     }
   }
-  pen.putImageData(all, 0, 0);
+  return {
+    canvas,
+    some,
+    /** All of it, now. */
+    whole() {
+      next = 0;
+      some(NZ);
+    },
+  };
 }
+export type Chart = ReturnType<typeof createChart>;

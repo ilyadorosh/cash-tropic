@@ -38,6 +38,10 @@ export default function GameEngine() {
 
   const [loading, setLoading] = useState(true);
   const [loadingProgress, setLoadingProgress] = useState(0);
+  // Which keys there are only matters where there is a keyboard.
+  const [keys] = useState(
+    () => typeof window !== "undefined" && matchMedia("(hover: hover)").matches,
+  );
   const [showMissions, setShowMissions] = useState(false);
   const [playerState, setPlayerState] = useState<PlayerState | null>(null);
   const [missions, setMissions] = useState<Mission[]>([]);
@@ -406,14 +410,15 @@ export default function GameEngine() {
               { preserveDrawingBuffer: true },
             );
             if (!nca) return;
-            const meta = nca.loadModel(weights);
+            // Two pixels for each of its cells are plenty at this size.
+            const meta = nca.loadModel(weights, { canvasScale: 2 });
             if (!meta) return;
             ncaBossRef.current = nca;
             nca.params.speed = 2;
-            nca.setPlaying(true);
+            nca.params.stepEvery = 3;
 
             // Phaser canvas textures need a 2D canvas; the NCA renders in
-            // WebGL2, so mirror it into a 2D canvas every frame
+            // WebGL2, so it is mirrored into one while it is awake
             const mirror = document.createElement("canvas");
             mirror.width = ncaCanvas.width;
             mirror.height = ncaCanvas.height;
@@ -431,10 +436,13 @@ export default function GameEngine() {
             spr.setInteractive({ useHandCursor: true });
             spr.on("pointerdown", () => {
               nca.damageCenter();
+              scene.ncaEnergy = 6000;
               scene.cameras.main.shake(130, 0.004);
             });
             scene.ncaTex = tex;
             scene.ncaSpr = spr;
+            // Enough to grow up. After that it sleeps until you poke it.
+            scene.ncaEnergy = 7000;
             scene.add
               .text(bx, by - 78, "BLØB — the living one", {
                 fontSize: "13px",
@@ -444,7 +452,7 @@ export default function GameEngine() {
               .setOrigin(0.5)
               .setDepth(5);
             scene.add
-              .text(bx, by + 74, "poke it · it heals", {
+              .text(bx, by + 74, "poke it · it wakes up and heals", {
                 fontSize: "10px",
                 fontFamily: "monospace",
                 color: "#9ba798",
@@ -524,14 +532,29 @@ export default function GameEngine() {
       setLoadingProgress(100);
     }
 
-    function update(this: any) {
+    function update(this: any, _time: number, delta: number) {
       const scene = this;
       if (!scene.player) return;
 
-      // BLØB lives: pull the latest NCA frame into the sprite texture
+      // BLØB lives, but only while you see it and only while it has something
+      // to do. A neural net that nobody looks at shouldn't cost a thing.
       if (scene.ncaTex && scene.ncaMirrorCtx && scene.ncaSrc) {
-        scene.ncaMirrorCtx.drawImage(scene.ncaSrc, 0, 0);
-        scene.ncaTex.refresh();
+        const awake =
+          scene.ncaEnergy > 0 &&
+          scene.cameras.main.worldView.contains(scene.ncaSpr.x, scene.ncaSpr.y);
+        if (awake !== scene.ncaAwake) {
+          scene.ncaAwake = awake;
+          ncaBossRef.current?.setPlaying(awake);
+        }
+        if (awake) {
+          scene.ncaEnergy -= delta;
+          scene.ncaWait = (scene.ncaWait ?? 0) - delta;
+          if (scene.ncaWait <= 0) {
+            scene.ncaWait = 90;
+            scene.ncaMirrorCtx.drawImage(scene.ncaSrc, 0, 0);
+            scene.ncaTex.refresh();
+          }
+        }
       }
 
       const speed = 250;
@@ -615,7 +638,7 @@ export default function GameEngine() {
     <div
       style={{
         width: "100vw",
-        height: "100vh",
+        height: "100dvh",
         overflow: "hidden",
         backgroundColor: "#000",
       }}
@@ -692,7 +715,8 @@ export default function GameEngine() {
         <div
           style={{
             position: "absolute",
-            top: "10px",
+            // Under the button that says which game this is.
+            top: "calc(60px + env(safe-area-inset-top))",
             left: "10px",
             backgroundColor: "rgba(0, 0, 0, 0.7)",
             padding: "10px 15px",
@@ -714,7 +738,7 @@ export default function GameEngine() {
       )}
 
       {/* Controls hint */}
-      {!loading && (
+      {!loading && keys && (
         <div
           style={{
             position: "absolute",

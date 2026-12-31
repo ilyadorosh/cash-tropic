@@ -100,6 +100,13 @@
   }
 }
 
+@media only screen and (max-width: 600px) {
+  // There is nothing beside it to make wider.
+  .sidebar-drag {
+    display: none;
+  }
+}
+
 .window-content {
   width: var(--window-content-width);
   height: 100%;

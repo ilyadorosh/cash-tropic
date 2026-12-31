@@ -1,23 +1,50 @@
 "use client";
 
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { bell } from "./bell";
+import { Bench } from "./Bench";
+import { type Grip, NOTHING } from "./build";
+import { visit } from "./city";
+import { buzz, createFingers } from "./fingers";
+import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
+import { Journey } from "./Journey";
+import { LANDS, type Trip, TRIPS } from "./lands";
+import type { Level } from "./levels";
 import type { Kind } from "./machines";
-import { HOLD, NX, NZ, type Piece, STONE } from "./matter";
+import { type Piece, STONE } from "./matter";
+import {
+  Atlas,
+  Board,
+  Card,
+  Menu,
+  type Page,
+  Sheet,
+  Talking,
+  Write,
+} from "./Sheets";
 import {
   CALLS,
+  type Chat,
   createSite,
   cubic,
   type Facts,
+  type Goal,
   HAND,
   MACHINES,
+  steered,
   type Reading,
   type Site,
   type Talk,
 } from "./site";
-import { WISHES } from "./plan";
-import { STOPS } from "./signs";
-import { ALL_PIECES } from "./town";
+import { askTilt, compass, listen } from "./tilt";
+import { Bar, type View } from "./Bar";
 import styles from "./earth.module.scss";
 
 const KEYS: Record<string, string> = {
@@ -36,32 +63,89 @@ const KEYS: Record<string, string> = {
 };
 /** On foot the hands do the digging, and Space is for jumping. */
 const FEET: Record<string, string> = { ...KEYS, " ": "rise", f: "dig" };
+/** What each machine can do, next to your thumb: what, name, key. */
+const LEVERS: Record<Kind, Array<[string, string, string]>> = {
+  foot: [],
+  car: [],
+  drone: [
+    ["rise", "▲", "R"],
+    ["sink", "▼", "F"],
+  ],
+  wheel: [
+    ["dump", "Dump", "X"],
+    ["rise", "▲", "R"],
+    ["dig", "Dig", "Space"],
+    ["sink", "▼", "F"],
+  ],
+  dozer: [
+    ["dump", "Dump", "X"],
+    ["dig", "Dig", "Space"],
+  ],
+  borer: [
+    ["dump", "Dump", "X"],
+    ["rise", "▲", "R"],
+    ["dig", "Dig", "Space"],
+    ["sink", "▼", "F"],
+  ],
+  lifter: [
+    ["dig", "Dig", "Space"],
+    ["rise", "▲", "R"],
+    ["dump", "Place", "X"],
+    ["sink", "▼", "F"],
+  ],
+};
+const SAID: Record<string, string> = { "▲": "Up", "▼": "Down" };
+/** How much of the display you see. Everybody likes that differently. */
+export const SEEN = ["Faint", "Soft", "Clear"];
+const SEEN_AT = "earth-seen";
+const VIEW_AT = "earth-view";
 
-export default function Earthworks() {
+export default function Earthworks({ games }: { games?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
+  const ring = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const site = useRef<Site | null>(null);
-  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const drag = useRef<{ x: number; y: number } | null>(null);
   const [ready, setReady] = useState(false);
   const [broken, setBroken] = useState("");
   const [kind, setKind] = useState<Kind>("foot");
   const [chosen, setChosen] = useState("Floor");
   const [mine, setMine] = useState<Piece | null>(null);
   const [block, setBlock] = useState(STONE);
-  const [locked, setLocked] = useState(false);
   /** The code from a friend's link, until you go there or stay home. */
   const [invited, setInvited] = useState("");
   const [going, setGoing] = useState("");
-  const [meeting, setMeeting] = useState(false);
   const [link, setLink] = useState("");
+  const [page, setPage] = useState<Page | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
+  const [chat, setChat] = useState<Chat | null>(null);
   const [plan, setPlan] = useState<Talk | null>(null);
-  const [map, setMap] = useState(false);
-  const [writing, setWriting] = useState(false);
+  const [goal, setGoal] = useState<Goal>({
+    level: null,
+    done: [],
+    step: 0,
+    trip: "town",
+    night: false,
+  });
+  /** You sit in the train. there: the doors open. */
+  const [journey, setJourney] = useState<{ to: Trip; there: boolean } | null>(
+    null,
+  );
+  const [won, setWon] = useState<Level | null>(null);
   const [said, setSaid] = useState("");
   const [touch, setTouch] = useState(false);
+  /** The name of the place you just came to. */
+  const [here, setHere] = useState("");
+  /** Nothing new for a while: the display steps back. */
+  const [quiet, setQuiet] = useState(false);
+  const [seen, setSeen] = useState(1);
+  /** The buttons are there until you put them away. */
+  const [view, setView] = useState<View>("all");
+  const { can, learn, pass } = useSkills();
   const [facts, setFacts] = useState<Facts>({
     load: 0,
+    razed: 0,
     parts: 0,
     closed: false,
     under: false,
@@ -69,32 +153,75 @@ export default function Earthworks() {
     others: 0,
     role: "alone",
   });
+  /** The table for building, and what you hold there. */
+  const [grip, setGrip] = useState<Grip>(NOTHING);
+  const [kept, setKept] = useState<"" | "there" | "here">("");
+  /** What the phone does when you move it: steer and look, or show the way. */
+  const [tilt, setTilt] = useState<"" | "lean" | "north">("");
+  const building = grip.on;
+  const open = !!(page || reading || chat);
+  /** The same, for handlers that were made long ago. */
+  const opened = useRef(open);
+  opened.current = open;
+
+  function shut() {
+    setPage(null);
+    site.current?.close();
+    site.current?.bye();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }
+  function show(next: Page) {
+    document.exitPointerLock?.();
+    site.current?.close();
+    site.current?.bye();
+    setPage(next);
+  }
 
   useEffect(() => {
     setTouch(matchMedia("(pointer: coarse)").matches);
+    try {
+      setSeen(Number(localStorage.getItem(SEEN_AT) ?? 1));
+      // Full screen needs a finger, so it never starts by itself.
+      if (localStorage.getItem(VIEW_AT) === "less") setView("less");
+    } catch {
+      // Then it stays in the middle.
+    }
     setInvited(new URLSearchParams(location.search).get("with") ?? "");
     let s: Site;
     try {
       s = createSite(canvas.current!, over.current!, {
         facts: (f) =>
           setFacts((old) =>
-            old.load === f.load &&
-            old.parts === f.parts &&
-            old.closed === f.closed &&
-            old.under === f.under &&
-            old.near === f.near &&
-            old.others === f.others &&
-            old.role === f.role
+            (Object.keys(f) as Array<keyof Facts>).every((k) => old[k] === f[k])
               ? old
               : f,
           ),
         say: setSaid,
         plan: setPlan,
+        goal: setGoal,
+        won: (l) => {
+          setWon(l);
+          bell(784, 0.05);
+          buzz([12, 50, 24]);
+        },
         read: (sign) => {
           setReading(sign);
           // There are links to click on.
-          if (sign) document.exitPointerLock?.();
+          if (!sign) return;
+          setPage(null);
+          setChat(null);
+          document.exitPointerLock?.();
         },
+        chat: (c) => {
+          setChat(c);
+          if (!c) return;
+          setPage(null);
+          document.exitPointerLock?.();
+        },
+        place: setHere,
+        build: setGrip,
+        kept: setKept,
+        leave: () => show("trip"),
         kind: (k) => {
           setKind(k);
           if (k !== "foot") document.exitPointerLock?.();
@@ -110,51 +237,114 @@ export default function Earthworks() {
     }
     site.current = s;
     if (process.env.NODE_ENV !== "production") (window as any).__site = s;
-    void s.open().then((k) => {
+    // A link can lead straight to a place, and to what there is to do.
+    const asked = new URLSearchParams(location.search);
+    const own = asked.get("city");
+    const at = own ? "city" : asked.get("at");
+    if (own) visit(own);
+    const trip = TRIPS.find(
+      (t) =>
+        t.id === at ||
+        t.levels.some((l) => l.id === at) ||
+        LANDS[t.land].stops.some((q) => q.id === at),
+    );
+    void s.open(trip?.id).then((k) => {
       if (!k) return;
       setKind(k);
       setReady(true);
-      // A link can lead straight to a place.
-      const at = new URLSearchParams(location.search).get("at");
-      if (at && s.travel(at)) {
-        setKind("foot");
-        history.replaceState(null, "", "/game?mode=earth");
+      try {
+        // Whoever has been here before can't know that there is more now.
+        if (
+          localStorage.getItem("earth-new") !== "ours" &&
+          localStorage["earth-can"]
+        )
+          setSaid(
+            "New: 📷 changes the camera. And 🏗️ builds, in a city for everybody.",
+          );
+        localStorage.setItem("earth-new", "ours");
+      } catch {
+        // Then they find it on their own.
       }
+      if (!at || !trip) return;
+      if (trip.levels.some((l) => l.id === at)) s.start(at);
+      else s.travel(at);
+      setKind(s.mode() ?? "foot");
+      history.replaceState(null, "", "/game?mode=earth");
     });
+    const letGo = createFingers(
+      canvas.current!,
+      ring.current!,
+      () => site.current,
+      {
+        away() {
+          const was = opened.current;
+          if (was) shut();
+          return was;
+        },
+        you: () => show("menu"),
+        can: learn,
+      },
+    );
     const typing = (e: KeyboardEvent) =>
       (e.target as HTMLElement).closest?.("input, textarea, select");
     const down = (e: KeyboardEvent) => {
-      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape") return shut();
+      if (typing(e)) return;
       const key = e.key.toLowerCase();
+      if (s.build.on && !e.altKey) {
+        const far = e.metaKey || e.ctrlKey;
+        const does = {
+          c: far && s.build.copy,
+          v: far && s.build.paste,
+          z: far && s.build.undo,
+          r: !far && (() => s.build.turn()),
+          q: !far && (() => s.look(60, 0)),
+          e: !far && (() => s.look(-60, 0)),
+          b: !far && (() => s.building(false)),
+          "+": !far && (() => s.build.size(1)),
+          "-": !far && (() => s.build.size(-1)),
+          delete: s.build.remove,
+          backspace: s.build.remove,
+        }[key];
+        if (does) {
+          e.preventDefault();
+          return does();
+        }
+        if (!far && KEYS[key]) s.hold(KEYS[key], true);
+        if (KEYS[key]) e.preventDefault();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const what = (s.mode() === "foot" ? FEET : KEYS)[key];
       if (what) {
         // Space would also press the button you clicked last.
         e.preventDefault();
-        if (!e.repeat) s.hold(what, true);
+        if (e.repeat) return;
+        s.hold(what, true);
+        if (s.mode() !== "foot") learn("drive");
+        else learn(what === "dig" || what === "dump" ? "dig" : "walk");
       } else if (/^[1-7]$/.test(key)) choose(MACHINES[Number(key) - 1].id);
-      else if (key === "e") s.act();
-      else if (key === "m") {
-        document.exitPointerLock?.();
-        setMap((on) => !on);
-      } else if (key === "g") s.ask();
-      else if (key === "t") {
-        document.exitPointerLock?.();
+      else if (key === "e") {
+        s.act();
+        learn("tap");
+      } else if (key === "tab" || key === "m") {
         e.preventDefault();
-        setWriting(true);
-      } else if (key === "escape") {
-        s.close();
-        setMap(false);
-        setWriting(false);
+        learn("menu");
+        if (opened.current) shut();
+        else show(key === "m" ? "map" : "menu");
+      } else if (key === "b") {
+        shut();
+        document.exitPointerLock?.();
+        s.building(true);
+      } else if (key === "g") ask();
+      else if (key === "t") {
+        e.preventDefault();
+        show("sign");
       } else if (key === "q") {
-        if (s.mode() !== "foot") return s.turn();
-        // The next thing to build with.
-        setBlock((old) => {
-          const i = HAND.findIndex((h) => h.m === old);
-          const next = HAND[(i + 1) % HAND.length].m;
-          s.block(next);
-          return next;
-        });
+        if (s.mode() !== "foot") s.turn();
+        else another();
       } else if (key === "c") copy();
+      else if (key === "v") s.camera();
     };
     const up = (e: KeyboardEvent) => {
       // It may have been pressed on foot and let go in a machine.
@@ -164,9 +354,8 @@ export default function Earthworks() {
     };
     // With the mouse caught, it looks around by itself, and its buttons work.
     const caught = () => {
-      const on = document.pointerLockElement === canvas.current;
-      setLocked(on);
-      if (!on) ["dig", "dump"].forEach((w) => s.hold(w, false));
+      if (document.pointerLockElement === canvas.current) learn("look");
+      else ["dig", "dump"].forEach((w) => s.hold(w, false));
     };
     const free = (e: MouseEvent) => {
       if (document.pointerLockElement === canvas.current)
@@ -179,6 +368,14 @@ export default function Earthworks() {
     };
     const press = click(true);
     const release = click(false);
+    // The keyboard of a phone lies on top of the page. The sheet goes above it.
+    const eye = window.visualViewport;
+    const keyboard = () => {
+      const covered = eye ? innerHeight - eye.height - eye.offsetTop : 0;
+      root.current?.style.setProperty("--kb", `${Math.max(0, covered)}px`);
+    };
+    eye?.addEventListener("resize", keyboard);
+    eye?.addEventListener("scroll", keyboard);
     document.addEventListener("pointerlockchange", caught);
     document.addEventListener("mousemove", free);
     document.addEventListener("mousedown", press);
@@ -186,6 +383,9 @@ export default function Earthworks() {
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     return () => {
+      letGo();
+      eye?.removeEventListener("resize", keyboard);
+      eye?.removeEventListener("scroll", keyboard);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       document.removeEventListener("pointerlockchange", caught);
@@ -199,21 +399,152 @@ export default function Earthworks() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Somebody came: the panel makes room for them.
+  // Turning the phone: with something in your hand it turns that, otherwise
+  // it turns what you see.
+  useEffect(() => {
+    if (!tilt) return;
+    if (tilt === "north")
+      return compass(
+        (yaw, nod) => site.current?.gaze(yaw, nod),
+        () => {
+          setTilt("");
+          setSaid("🧭 No compass here, or the browser keeps it to itself.");
+        },
+      );
+    /** How you held the phone when you took the wheel. That is straight on. */
+    let straight: number | null = null;
+    const stop = listen(
+      (yaw, nod, roll) => {
+        const s = site.current;
+        if (!s) return;
+        if (s.build.on && s.build.lifting) s.build.twist(-roll);
+        else if (s.build.on || !steered(s.mode())) s.lean(yaw, nod);
+      },
+      (right) => {
+        const s = site.current;
+        if (!s || s.build.on || !steered(s.mode())) {
+          straight = null;
+          return s?.helm(null);
+        }
+        straight ??= right;
+        s.helm(right - straight);
+      },
+      () => {
+        setTilt("");
+        setSaid("📱 This device doesn't tell the browser how it is turned.");
+      },
+    );
+    return () => {
+      stop();
+      site.current?.helm(null);
+    };
+  }, [tilt]);
+  async function lean(how: "lean" | "north" = "lean") {
+    if (tilt === how) return setTilt("");
+    if (!(await askTilt()))
+      return setSaid("Your phone said no. You can allow it in its settings.");
+    setTilt(how);
+    setSaid(
+      how === "north"
+        ? "🧭 Hold it up like a window. North here is north outside."
+        : building
+          ? "📱 Take hold of something and turn the phone."
+          : steered(kind)
+            ? "📱 Lean it like a steering wheel. Your left thumb is the pedal."
+            : "📱 Turn the phone to look around.",
+    );
+  }
+  function table() {
+    shut();
+    site.current?.building(true);
+  }
+
+  // Somebody came: the sheet makes room for them.
   const company = facts.others > 0;
   useEffect(() => {
-    if (company) setMeeting(false);
+    if (company) setPage((p) => (p === "friends" ? null : p));
   }, [company]);
-
   useEffect(() => {
     if (!said) return;
     const t = setTimeout(() => setSaid(""), 4000);
     return () => clearTimeout(t);
   }, [said]);
+  useEffect(() => {
+    if (!here) return;
+    const t = setTimeout(() => setHere(""), 3600);
+    return () => clearTimeout(t);
+  }, [here]);
+  useEffect(() => {
+    if (!won) return;
+    const t = setTimeout(() => setWon(null), 5000);
+    return () => clearTimeout(t);
+  }, [won]);
 
+  /** By S-Bahn. The ride is as long as it takes, and never too short to see. */
+  async function leave(id: Trip["id"]) {
+    const to = TRIPS.find((t) => t.id === id)!;
+    if (facts.role !== "alone") {
+      shut();
+      return setSaid("You are together here. Go home first, then travel.");
+    }
+    if (journey || id === goal.trip) return shut();
+    shut();
+    setHere("");
+    setWon(null);
+    setJourney({ to, there: false });
+    bell(523, 0.04);
+    bell(392, 0.04, 0.22);
+    const least = new Promise((done) => setTimeout(done, 3200));
+    await new Promise((done) => setTimeout(done, 480));
+    await site.current?.go(id);
+    await least;
+    setJourney({ to, there: true });
+    setHere(to.name);
+    setTimeout(() => setJourney(null), 620);
+  }
+  function see(next: View) {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_AT, next);
+    } catch {
+      // Only for now, then.
+    }
+    // An iPhone can't do this. There the buttons are gone all the same.
+    if (next === "none")
+      void root.current?.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement)
+      void document.exitFullscreen().catch(() => {});
+  }
+  useEffect(() => {
+    // Whoever leaves the full screen with Escape wants the buttons back.
+    const left = () => {
+      if (!document.fullscreenElement)
+        setView((old) => (old === "none" ? "all" : old));
+    };
+    document.addEventListener("fullscreenchange", left);
+    return () => document.removeEventListener("fullscreenchange", left);
+  }, []);
   function choose(next: Kind) {
     site.current?.use(next);
     setKind(next);
+    shut();
+  }
+  function lay(m: number) {
+    setBlock(m);
+    site.current?.block(m);
+  }
+  /** The next thing to build with. */
+  function another() {
+    setBlock((old) => {
+      const i = HAND.findIndex((h) => h.m === old);
+      const next = HAND[(i + 1) % HAND.length].m;
+      site.current?.block(next);
+      return next;
+    });
+  }
+  function ask() {
+    shut();
+    site.current?.ask();
   }
   function copy() {
     const s = site.current;
@@ -225,6 +556,21 @@ export default function Earthworks() {
     setChosen("Your copy");
     setSaid(`Copied ${cubic(got.cost)}. Fly on and place it anywhere.`);
   }
+  /** The same city on the phone and on the computer. */
+  const carry = async () => {
+    const url = site.current!.link();
+    shut();
+    try {
+      await navigator.clipboard.writeText(url);
+      setSaid(
+        site.current!.whose() === "ours"
+          ? "Link copied. Whoever opens it builds in the same city."
+          : "Link copied. Whoever has it can change your city, too.",
+      );
+    } catch {
+      setSaid(url);
+    }
+  };
   const share = async () => {
     setGoing("Opening your land…");
     try {
@@ -269,268 +615,516 @@ export default function Earthworks() {
       setGoing(e instanceof Error ? e.message : "That didn't work.");
     }
   };
-  const take = (name: string, p: Piece) => {
-    site.current?.piece(p);
-    setChosen(name);
-  };
 
-  // One finger looks around, two bring it closer.
-  const press = (e: PointerEvent) => {
-    if (document.pointerLockElement) return;
+  // A mouse looks around while it drags. Fingers have their own rules.
+  const mouse = (go: (e: PointerEvent) => void) => (e: PointerEvent) => {
+    if (e.pointerType === "mouse" && !document.pointerLockElement) go(e);
+  };
+  const onTable = (e: PointerEvent) => {
+    const box = canvas.current!.getBoundingClientRect();
+    return [e.pointerId, e.clientX - box.left, e.clientY - box.top] as const;
+  };
+  const press = mouse((e) => {
     e.currentTarget.setPointerCapture(e.pointerId);
-    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  };
-  const slide = (e: PointerEvent) => {
-    const all = fingers.current;
-    const was = all.get(e.pointerId);
-    if (!was) return;
-    const now = { x: e.clientX, y: e.clientY };
-    if (all.size === 1) site.current?.look(now.x - was.x, now.y - was.y);
-    else {
-      const other = Array.from(all).find(([id]) => id !== e.pointerId)![1];
-      const far = (p: { x: number; y: number }) =>
-        Math.hypot(p.x - other.x, p.y - other.y);
-      site.current?.zoom(far(was) / Math.max(1, far(now)));
+    if (building) {
+      if (open) shut();
+      return site.current?.build.down(...onTable(e), e.button === 2);
     }
-    all.set(e.pointerId, now);
+    drag.current = { x: e.clientX, y: e.clientY };
+  });
+  const slide = mouse((e) => {
+    if (building) return site.current?.build.move(...onTable(e));
+    const was = drag.current;
+    if (!was) return;
+    site.current?.look(e.clientX - was.x, e.clientY - was.y);
+    drag.current = { x: e.clientX, y: e.clientY };
+  });
+  const lift = (e: PointerEvent) => {
+    drag.current = null;
+    if (building && e.pointerType === "mouse")
+      site.current?.build.up(...onTable(e), e.type === "pointerup");
   };
-  const lift = (e: PointerEvent) => fingers.current.delete(e.pointerId);
   const grab = () => {
-    if (touch || kind !== "foot" || document.pointerLockElement) return;
+    if (touch || building) return;
+    if (open) return shut();
+    if (kind !== "foot" || document.pointerLockElement) return;
     // Some browsers say no, or answer later. Dragging works either way.
     const asked: unknown = canvas.current?.requestPointerLock?.();
     if (asked instanceof Promise) asked.catch(() => {});
   };
 
-  const lifter = kind === "lifter";
   const foot = kind === "foot";
-  const holdable = (what: string, label: string, key: string) => (
-    <button
-      type="button"
-      className="ui-btn"
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        site.current?.hold(what, true);
-      }}
-      onPointerUp={() => site.current?.hold(what, false)}
-      onPointerCancel={() => site.current?.hold(what, false)}
-      onLostPointerCapture={() => site.current?.hold(what, false)}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {label}
-      {!touch && <kbd>{key}</kbd>}
-    </button>
-  );
-  const goals: Record<Kind, string> = {
-    foot: "Look around in the museum next door, or take the U-Bahn from the map. Everything here is yours to change.",
-    car: "Drive up to the castle, or out to the village.",
-    drone:
-      "It fits through windows and tunnels. Copy takes the house next to it along.",
-    wheel:
-      "Hold Dig and drive into a hill, or a house. Dump puts it down again.",
-    dozer: "Hold Dig and drive. The blade makes everything level.",
-    borer: facts.closed
-      ? "The collider runs. The land is yours."
-      : facts.parts
-        ? `Ring ${Math.floor((facts.parts / RING.parts) * 100)}% dug. Hold Dig and drive along the lights.`
-        : "Under the meadow lies a ring of lights. Hold Dig and Down to dive to it.",
-    lifter: "Place floors on floors, or copy what already stands.",
-  };
-  const act = foot
-    ? reading
-      ? "Close"
-      : facts.near
-    : kind === "drone"
-      ? "Land"
-      : "Get out";
+  const heard = plan?.all.filter((w) => w.heard).length ?? 0;
+  const glad = plan?.all.filter((w) => w.happy).length ?? 0;
+  // One line at the top: what just worked, or what there is to do.
+  const now = won
+    ? { icon: "✓", text: won.after }
+    : plan
+      ? {
+          icon: "📣",
+          text:
+            heard < plan.all.length
+              ? `Listen to everybody: ${heard} of ${plan.all.length}`
+              : `${glad} of ${plan.all.length} have their wish`,
+        }
+      : kind === "borer" && !facts.closed
+        ? {
+            icon: "🌀",
+            text: facts.parts
+              ? `The ring is ${Math.floor((facts.parts / RING.parts) * 100)}% dug`
+              : "Dive to the lights, and follow them",
+          }
+        : goal.level
+          ? {
+              icon: goal.level.icon,
+              text:
+                goal.step && goal.level.points
+                  ? `${goal.level.title} · ${goal.step}/${goal.level.points.length}`
+                  : goal.level.title,
+            }
+          : { icon: "🚆", text: "Everything done here. Where to next?" };
+  useEffect(() => {
+    setQuiet(false);
+    const t = setTimeout(() => setQuiet(true), 5000);
+    return () => clearTimeout(t);
+  }, [now.text, kind, open]);
+  const act = foot ? facts.near : kind === "drone" ? "Land" : "Get out";
 
-  const fresh = (
-    <button
-      type="button"
-      className="ui-link"
-      onClick={() => {
-        if (
-          !window.confirm("Start over with fresh land? This one is gone then.")
-        )
-          return;
-        void site.current?.again();
-        setMine(null);
-      }}
+  const sheet = reading ? (
+    <Sheet title={reading.title} close={shut} key="reading">
+      <Card sign={reading} erase={() => site.current?.erase(reading)} />
+    </Sheet>
+  ) : chat ? (
+    <Sheet title={chat.name} close={shut} size="talk" key={`chat${chat.who}`}>
+      <Talking chat={chat} site={site.current!} />
+    </Sheet>
+  ) : page === "menu" ? (
+    <Sheet
+      title={
+        plan ? "What the neighbours wish" : (goal.level?.title ?? "Your land")
+      }
+      close={shut}
+      key="menu"
     >
-      New land
-    </button>
-  );
-
-  return (
-    <div className={`ui ${styles.root}`}>
-      <canvas
-        ref={canvas}
-        className={styles.world}
-        onClick={grab}
-        onContextMenu={(e) => e.preventDefault()}
-        onPointerDown={press}
-        onPointerMove={slide}
-        onPointerUp={lift}
-        onPointerCancel={lift}
-        onWheel={(e) => site.current?.zoom(Math.exp(e.deltaY * 0.001))}
-        aria-label="A valley with an old town, a museum and a campus you can walk, dig and build in"
+      <Menu
+        goal={goal}
+        start={(id) => {
+          setWon(null);
+          shut();
+          site.current?.start(id);
+          setKind(site.current?.mode() ?? "foot");
+        }}
+        dusk={(on) => {
+          site.current?.dusk(on);
+          shut();
+        }}
+        open={show}
+        ask={ask}
+        copy={copy}
+        kind={kind}
+        choose={choose}
+        block={block}
+        lay={(m) => {
+          lay(m);
+          shut();
+        }}
+        piece={chosen}
+        mine={mine}
+        take={(name, p) => {
+          site.current?.piece(p);
+          setChosen(name);
+          shut();
+        }}
+        turn={() => site.current?.turn()}
+        build={table}
+        link={
+          goal.trip === "city" && facts.role === "alone"
+            ? () => void carry()
+            : undefined
+        }
+        whose={
+          goal.trip === "city" && facts.role === "alone"
+            ? site.current!.whose()
+            : undefined
+        }
+        belong={(to) => {
+          shut();
+          setSaid(
+            to === "ours"
+              ? "🌍 Everybody's city. What you change here stays, for everybody."
+              : "👤 Only yours. Nobody else can change this one.",
+          );
+          setKind("foot");
+          void site.current?.choose(to);
+        }}
+        plan={plan}
+        drop={() => site.current?.drop()}
+        games={games}
+        seen={seen}
+        see={(k) => {
+          setSeen(k);
+          try {
+            localStorage.setItem(SEEN_AT, String(k));
+          } catch {
+            // Only for now, then.
+          }
+        }}
+        fresh={
+          facts.role === "alone" &&
+          !(goal.trip === "city" && site.current?.whose() === "ours")
+            ? () => {
+                if (
+                  !window.confirm(
+                    goal.trip === "city"
+                      ? "Load the map from /editor again? What you built here is gone then."
+                      : "Start over with fresh land? This one is gone then.",
+                  )
+                )
+                  return;
+                shut();
+                void site.current?.again();
+                setMine(null);
+              }
+            : undefined
+        }
       />
-      <canvas ref={over} className={styles.over} />
-      {!ready && <p className={styles.wait}>{broken || "Shaping the land…"}</p>}
-      <div className={styles.top}>
-        <div className={styles.machines} role="group" aria-label="Machines">
-          {MACHINES.map((m, i) => (
+    </Sheet>
+  ) : page === "trip" ? (
+    <Sheet title="Where to?" close={shut} key="trip">
+      <Board goal={goal} go={(id) => void leave(id)} />
+    </Sheet>
+  ) : page === "map" ? (
+    <Sheet title="Where to?" close={shut} size="tall" key="map">
+      <Atlas
+        site={site.current!}
+        trip={goal.trip}
+        go={(id) => {
+          // Whoever goes somewhere wants to do what there is to do there.
+          const l = TRIPS.find((t) => t.id === goal.trip)!.levels.find(
+            (q) => q.start === id && !goal.done.includes(q.id) && !q.side,
+          );
+          if (l && goal.level?.start !== id) site.current?.start(l.id);
+          else site.current?.travel(id);
+          setKind(site.current?.mode() ?? "foot");
+          shut();
+        }}
+        say={setSaid}
+      />
+    </Sheet>
+  ) : page === "sign" ? (
+    <Sheet title="Write a sign" close={shut} key="sign">
+      <Write
+        save={(title, text) => {
+          site.current?.write(title, text);
+          shut();
+          setSaid("Your sign stands. Everybody here can read it.");
+        }}
+      />
+    </Sheet>
+  ) : page === "friends" ? (
+    <Sheet title="Dig together" close={shut} key="friends">
+      {facts.role === "guest" ? (
+        <>
+          <p>This is your friend&apos;s land. Yours is safe at home.</p>
+          <button
+            type="button"
+            className="ui-btn ui-go"
+            onClick={() => {
+              shut();
+              void site.current?.goHome();
+            }}
+          >
+            Go home
+          </button>
+        </>
+      ) : link ? (
+        <>
+          <p>
+            Your land is open as long as this page is. Up to five friends can
+            come.
+          </p>
+          <input
+            className={styles.link}
+            readOnly
+            value={link}
+            aria-label="Link to your land"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <div className={styles.row}>
             <button
-              key={m.id}
+              type="button"
+              className="ui-btn ui-go"
+              onClick={() => void send()}
+            >
+              {touch ? "Send link" : "Copy link"}
+            </button>
+            <button
               type="button"
               className="ui-btn"
-              aria-pressed={kind === m.id}
-              aria-label={m.name}
-              title={`${m.name} (${i + 1})`}
-              onClick={() => choose(m.id)}
+              onClick={() => {
+                site.current?.closeUp();
+                setLink("");
+              }}
             >
-              <span aria-hidden="true">{m.icon}</span>
-              {kind === m.id && <b>{m.name}</b>}
+              Close my land
             </button>
-          ))}
-        </div>
-        <div className={styles.friends}>
-          <button
-            type="button"
-            className="ui-btn"
-            aria-expanded={meeting}
-            onClick={() => setMeeting(!meeting)}
-          >
-            👥{" "}
-            {facts.role === "alone"
-              ? "Dig together"
-              : `${facts.others + 1} here`}
-          </button>
-          <button
-            type="button"
-            className="ui-btn"
-            title="Where is what? (M)"
-            onClick={() => setMap(true)}
-          >
-            🗺️ Map
-          </button>
-          <button
-            type="button"
-            className="ui-btn"
-            title="Ask the neighbours about what you look at (G)"
-            onClick={() => site.current?.ask()}
-          >
-            📣 Ask
-          </button>
-          <button
-            type="button"
-            className="ui-btn"
-            title="Write a sign (T)"
-            onClick={() => setWriting(true)}
-          >
-            ✍️ Sign
-          </button>
-          {facts.others > 0 &&
-            CALLS.map((c, i) => (
-              <button
-                key={c}
-                type="button"
-                className="ui-btn"
-                aria-label={`Call ${c}`}
-                onClick={() => site.current?.call(i)}
-              >
-                {c}
-              </button>
-            ))}
-        </div>
-        {meeting && (
-          <div className={styles.facts}>
-            {facts.role === "guest" ? (
-              <p>
-                This is your friend&apos;s land. Yours is safe at home.{" "}
-                <button
-                  type="button"
-                  className="ui-btn"
-                  onClick={() => {
-                    setMeeting(false);
-                    void site.current?.goHome();
-                  }}
-                >
-                  Go home
-                </button>
-              </p>
-            ) : link ? (
-              <>
-                <p>
-                  Your land is open as long as this page is. Up to five friends
-                  can come.
-                </p>
-                <input
-                  className={styles.link}
-                  readOnly
-                  value={link}
-                  aria-label="Link to your land"
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-                <div className={styles.friends}>
-                  <button
-                    type="button"
-                    className="ui-btn ui-go"
-                    onClick={() => void send()}
-                  >
-                    {touch ? "Send link" : "Copy link"}
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn"
-                    onClick={() => {
-                      site.current?.closeUp();
-                      setLink("");
-                    }}
-                  >
-                    Close my land
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p>
-                  Friends with your link dig on this land with you. Your
-                  browsers talk to each other directly, so you can see each
-                  other&apos;s internet address. Only send it to people you
-                  trust.
-                </p>
-                <button
-                  type="button"
-                  className="ui-btn ui-go"
-                  onClick={() => void share()}
-                >
-                  Open my land
-                </button>
-                {going && <p role="status">{going}</p>}
-              </>
-            )}
           </div>
-        )}
-        {plan && !meeting && (
-          <Agree plan={plan} drop={() => site.current?.drop()} />
-        )}
-        <div className={styles.facts} hidden={meeting || !!plan}>
-          <span
-            className={styles.load}
-            data-full={facts.load >= HOLD || undefined}
-          >
-            <i style={{ width: `${(facts.load / HOLD) * 100}%` }} />
-            <b>{cubic(facts.load)}</b> on board
-          </span>
+        </>
+      ) : (
+        <>
           <p>
-            <b className={styles.name}>
-              {MACHINES.find((m) => m.id === kind)!.name}.{" "}
-            </b>
-            {goals[kind]} {touch && facts.role === "alone" && fresh}
+            Friends with your link dig on this land with you. Your browsers talk
+            to each other directly, so you can see each other&apos;s internet
+            address. Only send it to people you trust.
           </p>
+          <button
+            type="button"
+            className="ui-btn ui-go"
+            onClick={() => void share()}
+          >
+            Open my land
+          </button>
+          {going && <p role="status">{going}</p>}
+        </>
+      )}
+    </Sheet>
+  ) : null;
+
+  return (
+    <div
+      ref={root}
+      className={`ui ${styles.root}`}
+      data-open={sheet ? "" : undefined}
+      data-touch={touch || undefined}
+      data-seen={SEEN[seen]?.toLowerCase()}
+      data-view={view}
+      data-rows={
+        view === "all" && (touch || !/car|wheel|borer/.test(kind)) ? 2 : 1
+      }
+      data-table={building ? (grip.name ? 2 : 1) : undefined}
+    >
+      <div className={styles.scene}>
+        <canvas
+          ref={canvas}
+          className={styles.world}
+          onClick={grab}
+          onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={press}
+          onPointerMove={slide}
+          onPointerUp={lift}
+          onPointerCancel={lift}
+          onWheel={(e) => site.current?.zoom(Math.exp(e.deltaY * 0.001))}
+          aria-label="Old towns, a campus and factories you can walk, drive, dig and build in"
+        />
+        <canvas ref={over} className={styles.over} />
+        <div ref={ring} className={styles.stick} aria-hidden="true">
+          <i />
         </div>
       </div>
+      {!ready && <p className={styles.wait}>{broken || "Shaping the land…"}</p>}
+      {ready && !sheet && !journey && building && (
+        <Bench
+          key={`${grip.name}${grip.own}`}
+          site={site.current!}
+          grip={grip}
+          tilt={!!tilt}
+          lean={() => void lean()}
+          kept={kept}
+          mapped={goal.trip === "city"}
+          ours={goal.trip === "city" && site.current!.whose() === "ours"}
+          touch={touch}
+        />
+      )}
+      {ready && !sheet && !journey && !building && (
+        <Bar
+          view={view}
+          see={see}
+          kind={kind}
+          choose={choose}
+          block={block}
+          lay={lay}
+          piece={chosen}
+          mine={mine}
+          take={(name, p) => {
+            site.current?.piece(p);
+            setChosen(name);
+          }}
+          turn={() => site.current?.turn()}
+          copy={copy}
+          razed={facts.razed}
+          build={table}
+          tilt={tilt}
+          lean={touch ? (how) => void lean(how) : undefined}
+        />
+      )}
+      {ready && !sheet && !journey && view !== "none" && (
+        <>
+          <div className={styles.top} data-quiet={quiet || undefined}>
+            <button
+              type="button"
+              className={styles.radar}
+              data-far={!foot || undefined}
+              aria-label="Open the map"
+              onClick={() => show("map")}
+            >
+              <canvas ref={(c) => site.current?.radar(c)} />
+            </button>
+            <button
+              type="button"
+              className={styles.goal}
+              data-won={!!won || undefined}
+              aria-label={`${now.text}. Open the menu`}
+              onClick={() => {
+                learn("menu");
+                show(goal.level || plan || won ? "menu" : "trip");
+              }}
+            >
+              <span aria-hidden="true">{now.icon}</span>
+              <b key={now.text}>{now.text}</b>
+            </button>
+            {facts.role !== "alone" && (
+              <button
+                type="button"
+                className={styles.dot}
+                aria-label={`${facts.others + 1} here together`}
+                onClick={() => show("friends")}
+              >
+                👥 {facts.others + 1}
+              </button>
+            )}
+            {!building && (
+              <button
+                type="button"
+                className={styles.dot}
+                aria-label="Change the camera"
+                title="Change the camera (V)"
+                onClick={() => site.current?.camera()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                  <circle cx="12" cy="13" r="3.4" />
+                </svg>
+              </button>
+            )}
+            <button
+              type="button"
+              className={styles.dot}
+              aria-label="Menu"
+              onClick={() => {
+                learn("menu");
+                show("menu");
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 9h12M6 15h12" />
+              </svg>
+            </button>
+          </div>
+          {here && (
+            <p className={styles.here} key={here} aria-live="polite">
+              {here}
+            </p>
+          )}
+          {!building && (
+            <Hints can={can} pass={pass} touch={touch} kind={kind} />
+          )}
+          {!building && (
+            <div className={styles.side}>
+              <div className={styles.act}>
+                {act && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      site.current?.act();
+                      learn("tap");
+                    }}
+                  >
+                    {act}
+                    {!touch && <kbd>E</kbd>}
+                  </button>
+                )}
+              </div>
+              <div className={styles.levers} data-many={LEVERS[kind].length}>
+                {facts.others > 0 &&
+                  foot &&
+                  CALLS.map((c, i) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={styles.call}
+                      aria-label={`Call ${c}`}
+                      onClick={() => site.current?.call(i)}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                {foot && facts.load > 0 && (
+                  <button
+                    type="button"
+                    className={styles.hand}
+                    title="Another material (Q)"
+                    onClick={another}
+                  >
+                    {HAND.find((h) => h.m === block)!.name}
+                    <small>{cubic(facts.load)}</small>
+                  </button>
+                )}
+                {kind === "lifter" && (
+                  <button
+                    type="button"
+                    className={styles.hand}
+                    title="Another piece"
+                    onClick={() => show("menu")}
+                  >
+                    {chosen}
+                    <small>{cubic(facts.load)}</small>
+                  </button>
+                )}
+                {foot && touch && (
+                  <button
+                    type="button"
+                    aria-label="Jump"
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      site.current?.hold("rise", true);
+                    }}
+                    onPointerUp={() => site.current?.hold("rise", false)}
+                    onPointerCancel={() => site.current?.hold("rise", false)}
+                    onLostPointerCapture={() =>
+                      site.current?.hold("rise", false)
+                    }
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 14l7-7 7 7" />
+                    </svg>
+                  </button>
+                )}
+                {LEVERS[kind].map(([what, name, key]) => (
+                  <button
+                    key={what}
+                    type="button"
+                    aria-label={SAID[name] ?? name}
+                    title={`${SAID[name] ?? name} (${key})`}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      site.current?.hold(what, true);
+                    }}
+                    onPointerUp={() => site.current?.hold(what, false)}
+                    onPointerCancel={() => site.current?.hold(what, false)}
+                    onLostPointerCapture={() => site.current?.hold(what, false)}
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {sheet}
+      {journey && <Journey {...journey} />}
       {ready && invited && (
         <div className={styles.invited}>
           <div className="ui-win">
@@ -541,7 +1135,7 @@ export default function Earthworks() {
               internet address.
             </p>
             {going && <p role="status">{going}</p>}
-            <div className={styles.friends}>
+            <div className={styles.row}>
               <button
                 type="button"
                 className="ui-btn ui-go"
@@ -557,448 +1151,9 @@ export default function Earthworks() {
           </div>
         </div>
       )}
-      {reading && (
-        <Card
-          sign={reading}
-          close={() => site.current?.close()}
-          erase={() => site.current?.erase(reading)}
-        />
-      )}
-      {map && (
-        <Atlas
-          site={site.current!}
-          close={() => setMap(false)}
-          go={(id) => {
-            site.current?.travel(id);
-            setKind("foot");
-            setMap(false);
-          }}
-          say={setSaid}
-        />
-      )}
-      {writing && (
-        <Write
-          close={() => setWriting(false)}
-          save={(title, text) => {
-            site.current?.write(title, text);
-            setWriting(false);
-            setSaid("Your sign stands. Everybody here can read it.");
-          }}
-        />
-      )}
       <p className={styles.said} role="status" data-on={!!said || undefined}>
         {said}
       </p>
-      {touch && <Stick move={(x, y) => site.current?.stick(x, y)} />}
-      <div className={styles.hands}>
-        {foot && (
-          <div className={styles.pieces} role="group" aria-label="Material">
-            {HAND.map((h) => (
-              <button
-                key={h.name}
-                type="button"
-                className="ui-btn"
-                aria-pressed={block === h.m}
-                onClick={() => {
-                  setBlock(h.m);
-                  site.current?.block(h.m);
-                }}
-              >
-                {h.name}
-              </button>
-            ))}
-          </div>
-        )}
-        {kind === "drone" && (
-          <div className={styles.pieces}>
-            <button type="button" className="ui-btn" onClick={copy}>
-              Copy{!touch && <kbd>C</kbd>}
-            </button>
-          </div>
-        )}
-        {lifter && (
-          <div className={styles.pieces} role="group" aria-label="Pieces">
-            {ALL_PIECES.map((p) => (
-              <button
-                key={p.name}
-                type="button"
-                className="ui-btn"
-                aria-pressed={chosen === p.name}
-                onClick={() => take(p.name, p.piece)}
-              >
-                {p.name}
-              </button>
-            ))}
-            {mine && (
-              <button
-                type="button"
-                className="ui-btn"
-                aria-pressed={chosen === "Your copy"}
-                onClick={() => take("Your copy", mine)}
-              >
-                Your copy
-              </button>
-            )}
-            <button type="button" className="ui-btn" onClick={copy}>
-              Copy{!touch && <kbd>C</kbd>}
-            </button>
-            <button
-              type="button"
-              className="ui-btn"
-              onClick={() => site.current?.turn()}
-            >
-              Turn{!touch && <kbd>Q</kbd>}
-            </button>
-          </div>
-        )}
-        <div className={styles.main}>
-          {act && (
-            <button
-              type="button"
-              className="ui-btn ui-go"
-              onClick={() => site.current?.act()}
-            >
-              {act}
-              {!touch && <kbd>E</kbd>}
-            </button>
-          )}
-          {foot ? (
-            <>
-              {holdable("rise", "Jump", "Space")}
-              {holdable("dig", "Dig", locked ? "Click" : "F")}
-              {holdable("dump", "Build", locked ? "Right click" : "X")}
-            </>
-          ) : (
-            <>
-              {kind !== "dozer" &&
-                kind !== "car" &&
-                holdable("rise", "Up", "R")}
-              {kind !== "car" &&
-                kind !== "drone" &&
-                holdable("dig", "Dig", "Space")}
-              {kind !== "dozer" &&
-                kind !== "car" &&
-                holdable("sink", "Down", "F")}
-              {kind !== "car" &&
-                kind !== "drone" &&
-                holdable("dump", lifter ? "Place" : "Dump", "X")}
-            </>
-          )}
-        </div>
-      </div>
-      {!touch && (
-        <p className={styles.help}>
-          {foot
-            ? locked
-              ? "WASD to walk, Q for another material, Esc lets the mouse go."
-              : "WASD to walk. Click the picture to look with the mouse."
-            : "WASD to steer, drag to look, wheel to zoom."}{" "}
-          {facts.role === "alone" && fresh}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** Who wants what, and how much of it is there. */
-function Agree({ plan, drop }: { plan: Talk; drop(): void }) {
-  const heard = plan.all.filter((w) => w.heard).length;
-  const glad = plan.all.filter((w) => w.happy).length;
-  return (
-    <div className={styles.facts}>
-      <b>📣 {plan.what === "house" ? "This house" : "This place"}</b>{" "}
-      {heard < plan.all.length
-        ? `Listen to everybody: ${heard} of ${plan.all.length}`
-        : `${glad} of ${plan.all.length} have their wish`}
-      <ul className={styles.wishes}>
-        {plan.all.map((w, k) => (
-          <li key={k} data-done={w.happy || undefined} title={w.en}>
-            {w.heard ? (
-              <>
-                {w.happy ? "✓" : w.icon} {w.word}{" "}
-                {w.need > 1 && !w.happy && (
-                  <small>
-                    {w.have}/{w.need}
-                  </small>
-                )}
-              </>
-            ) : (
-              <>❔ {w.name}</>
-            )}
-          </li>
-        ))}
-      </ul>
-      <button type="button" className="ui-link" onClick={drop}>
-        Drop the plan
-      </button>
-    </div>
-  );
-}
-
-function aloud(text: string) {
-  speechSynthesis.cancel();
-  const words = new SpeechSynthesisUtterance(text);
-  words.lang = "de-DE";
-  words.rate = 0.85;
-  speechSynthesis.speak(words);
-}
-function Card({
-  sign,
-  close,
-  erase,
-}: {
-  sign: Reading;
-  close(): void;
-  erase(): void;
-}) {
-  return (
-    <article className={`ui-win ${styles.card}`}>
-      <button
-        type="button"
-        className="ui-btn"
-        aria-label="Close"
-        onClick={close}
-      >
-        ✕
-      </button>
-      <h2>{sign.title}</h2>
-      <p className={sign.own ? undefined : styles.german} lang="de">
-        {sign.de}{" "}
-        {!sign.own && "speechSynthesis" in window && (
-          <button
-            type="button"
-            className="ui-link"
-            aria-label="Listen"
-            onClick={() => aloud(sign.de)}
-          >
-            🔊
-          </button>
-        )}
-      </p>
-      {sign.en && <p>{sign.en}</p>}
-      {sign.more && <p className={styles.more}>{sign.more}</p>}
-      {sign.pages &&
-        (sign.pages.length ? (
-          <ul className={styles.pages}>
-            {sign.pages.map((p, i) => (
-              <li key={i}>
-                <b>{p.when}</b> {p.what === "house" ? "🏚️ → 🏡" : "🌱 → 🏡"}{" "}
-                {p.wishes.map((w) => WISHES[w].icon).join(" ")}
-                <small>
-                  {" "}
-                  {cubic(p.from)} → {cubic(p.to)}
-                </small>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={styles.more}>
-            It is still empty. Look at a house, press 📣 Ask, listen to
-            everybody, and build it so that they all get their wish. Then it is
-            written down here.
-          </p>
-        ))}
-      {!sign.own && sign.links && (
-        <p className={styles.friends}>
-          {sign.links.map(([name, url]) => (
-            <a
-              key={url}
-              className="ui-link"
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {name} ↗
-            </a>
-          ))}
-        </p>
-      )}
-      {sign.own && (
-        <button type="button" className="ui-link" onClick={erase}>
-          Take it down
-        </button>
-      )}
-    </article>
-  );
-}
-
-function Atlas({
-  site,
-  go,
-  close,
-  say,
-}: {
-  site: Site;
-  go(id: string): void;
-  close(): void;
-  say(text: string): void;
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const [who, setWho] = useState<ReturnType<Site["map"]>>([]);
-  useEffect(() => setWho(site.map(canvas.current!)), [site]);
-  const at = (x: number, z: number) => ({
-    left: `${(x / NX) * 100}%`,
-    top: `${(z / NZ) * 100}%`,
-  });
-  const here = async () => {
-    const me = who.find((w) => w.you)!;
-    const far = (s: { x: number; z: number }) =>
-      Math.hypot(s.x - me.x, s.z - me.z);
-    const stop = [...STOPS].sort((a, b) => far(a) - far(b))[0];
-    const url = `${location.origin}/game?mode=earth&at=${stop.id}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      say(`Copied: a link straight to ${stop.name}.`);
-    } catch {
-      say(url);
-    }
-  };
-  return (
-    <div className={styles.invited} onClick={close}>
-      <div
-        className={`ui-win ${styles.map}`}
-        role="dialog"
-        aria-label="Map"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className={styles.paper}>
-          <canvas ref={canvas} />
-          {STOPS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              style={at(...(s.pin ?? ([s.x, s.z] as const)))}
-              title={s.name}
-              aria-label={`Go to ${s.name}`}
-              onClick={() => go(s.id)}
-            >
-              {s.icon}
-            </button>
-          ))}
-          {who.map((w, i) => (
-            <i
-              key={i}
-              data-you={w.you || undefined}
-              style={{
-                ...at(w.x, w.z),
-                transform: `translate(-50%, -50%) rotate(${Math.PI - w.yaw}rad)`,
-              }}
-            />
-          ))}
-        </div>
-        <div className={styles.friends} role="group" aria-label="U-Bahn stops">
-          {STOPS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className="ui-btn"
-              onClick={() => go(s.id)}
-            >
-              {s.icon} {s.name}
-            </button>
-          ))}
-        </div>
-        <p>
-          The U-Bahn takes you there at once.{" "}
-          <button type="button" className="ui-link" onClick={() => void here()}>
-            Copy a link to this place
-          </button>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function Write({
-  save,
-  close,
-}: {
-  save(title: string, text: string): void;
-  close(): void;
-}) {
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
-  return (
-    <div className={styles.invited}>
-      <form
-        className="ui-win"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (title.trim()) save(title.trim(), text.trim());
-        }}
-      >
-        <h2>Write a sign</h2>
-        <input
-          className={styles.link}
-          value={title}
-          maxLength={60}
-          autoFocus
-          placeholder="What is this?"
-          aria-label="Title"
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <textarea
-          className={styles.link}
-          value={text}
-          maxLength={600}
-          rows={4}
-          placeholder="Tell its story."
-          aria-label="Text"
-          onChange={(e) => setText(e.target.value)}
-        />
-        <p>
-          It stands right in front of you. Friends who dig here can read it.
-        </p>
-        <div className={styles.friends}>
-          <button
-            type="submit"
-            className="ui-btn ui-go"
-            disabled={!title.trim()}
-          >
-            Put it up
-          </button>
-          <button type="button" className="ui-btn" onClick={close}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
-function Stick({ move }: { move(x: number, y: number): void }) {
-  const [at, setAt] = useState({ x: 0, y: 0 });
-  const go = (e: PointerEvent) => {
-    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    let x = (e.clientX - box.left) / (box.width / 2) - 1;
-    let y = (e.clientY - box.top) / (box.height / 2) - 1;
-    const far = Math.hypot(x, y);
-    if (far > 1) {
-      x /= far;
-      y /= far;
-    }
-    setAt({ x, y });
-    // The middle is quiet, so a resting thumb stands still.
-    const calm = (v: number) => (Math.abs(v) < 0.16 ? 0 : v);
-    move(calm(x), calm(y));
-  };
-  const rest = () => {
-    setAt({ x: 0, y: 0 });
-    move(0, 0);
-  };
-  return (
-    <div
-      className={styles.stick}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        go(e);
-      }}
-      onPointerMove={go}
-      onPointerUp={rest}
-      onPointerCancel={rest}
-    >
-      <i style={{ transform: `translate(${at.x * 38}px, ${at.y * 38}px)` }} />
     </div>
   );
 }

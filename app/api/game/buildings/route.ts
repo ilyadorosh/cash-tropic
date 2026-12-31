@@ -1,5 +1,6 @@
 import { Redis } from "@upstash/redis";
 import { NextRequest, NextResponse } from "next/server";
+import { keepMorning } from "@/app/lib/morning";
 import type { Building } from "@/app/game/types";
 
 const REDIS_KEY = "game:buildings";
@@ -151,6 +152,7 @@ export async function POST(req: NextRequest) {
       buildings = [...existing, body.building];
     }
 
+    await keepMorning(kv, REDIS_KEY);
     await kv.set(REDIS_KEY, JSON.stringify(buildings));
 
     return NextResponse.json({ success: true, data: buildings });

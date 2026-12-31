@@ -14,6 +14,8 @@ import Locale from "../locales";
 import SidebarPlaza from "./sidebar-plaza";
 import { KNOWN } from "./chat-start";
 
+const DAY = 24 * 3600 * 1000;
+
 type ChatId = string;
 interface ChatMeta {
   id: ChatId;
@@ -42,7 +44,10 @@ export default function ChatMapSidebar(): JSX.Element {
 
   // The store changes its sessions in place, so watch what is shown of them.
   const pulse = (sessions ?? [])
-    .map((s) => `${s.id} ${s.topic} ${s.lastUpdate} ${s.messages?.length}`)
+    .map(
+      (s) =>
+        `${s.id} ${s.topic} ${s.lastUpdate} ${s.messages?.length} ${s.mask?.modelConfig?.model}`,
+    )
     .join();
   const [dress, setDress] = useState("");
   useEffect(() => {
@@ -95,6 +100,12 @@ export default function ChatMapSidebar(): JSX.Element {
     () => String(sessions?.[currentSessionIndex]?.id ?? currentSessionIndex),
     [sessions, currentSessionIndex],
   );
+
+  // A line of time says something once there is some time on it.
+  const isLine = useMemo(() => {
+    const times = chats.map((c) => c.lastUpdate);
+    return times.length > 2 && Math.max(...times) - Math.min(...times) > DAY;
+  }, [chats]);
 
   const [query, setQuery] = useState("");
   const [hoverId, setHoverId] = useState<ChatId | null>(null);
@@ -201,7 +212,7 @@ export default function ChatMapSidebar(): JSX.Element {
       width - pad,
       y + 22,
     );
-  }, [chats, hoverId, activeId, dress]);
+  }, [chats, hoverId, activeId, dress, isLine]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -237,7 +248,7 @@ export default function ChatMapSidebar(): JSX.Element {
       canvas.removeEventListener("click", onClick);
       window.removeEventListener("resize", onResize);
     };
-  }, [hoverId, idToIndex, selectSession, navigate]);
+  }, [hoverId, idToIndex, selectSession, navigate, isLine]);
 
   const formatDate = (ts: number) =>
     new Date(ts).toLocaleDateString(undefined, {
@@ -287,19 +298,21 @@ export default function ChatMapSidebar(): JSX.Element {
 
   return (
     <aside aria-label="Chat map" style={containerStyle}>
-      <canvas
-        ref={canvasRef}
-        role="img"
-        aria-label="Timeline of chats"
-        style={{
-          width: "100%",
-          height: 64,
-          borderRadius: 8,
-          background: "transparent",
-          cursor: "pointer",
-          flexShrink: 0,
-        }}
-      />
+      {isLine && (
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label="Timeline of chats"
+          style={{
+            width: "100%",
+            height: 64,
+            borderRadius: 8,
+            background: "transparent",
+            cursor: "pointer",
+            flexShrink: 0,
+          }}
+        />
+      )}
       <input
         aria-label="Search chats by title or snippet"
         placeholder="Search your chats"
@@ -391,9 +404,13 @@ export default function ChatMapSidebar(): JSX.Element {
                         color: "inherit",
                         opacity: 0.55,
                         cursor: "pointer",
-                        fontSize: 13,
+                        fontSize: 15,
                         lineHeight: 1,
-                        padding: "2px 4px",
+                        // Room for a thumb, without making the row higher.
+                        width: 44,
+                        height: 40,
+                        margin: "-10px -10px -10px 0",
+                        padding: 0,
                         flexShrink: 0,
                       }}
                     >
@@ -434,7 +451,9 @@ export default function ChatMapSidebar(): JSX.Element {
                       {KNOWN[c.model]?.name ?? c.model.split("/").pop()}
                     </span>
                   )}
-                  <span>{c.count} msgs</span>
+                  <span>
+                    {c.count === 1 ? "1 message" : `${c.count} messages`}
+                  </span>
                   <span>{formatDate(c.lastUpdate)}</span>
                 </div>
               </div>

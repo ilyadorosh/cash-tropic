@@ -61,6 +61,30 @@
   }
 }
 
+.inline {
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: 3;
+
+  // On a phone it sits at the end of a sheet, so the list opens in place.
+  @media (pointer: coarse) {
+    flex-wrap: wrap;
+
+    ul {
+      position: static;
+      width: 100%;
+      max-height: none;
+      margin-top: 8px;
+      box-shadow: none;
+    }
+
+    > div:first-child {
+      max-width: 100%;
+    }
+  }
+}
+
 // The kit opens the wardrobe to the left; here there is only room to the right.
 .bar :global(.ui-looks) {
   margin: 0;

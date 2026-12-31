@@ -1,4 +1,17 @@
-import { B, BX, BY, BZ, type Earth, NX, NY, NZ } from "./matter";
+import {
+  B,
+  BX,
+  BY,
+  type Earth,
+  HOT,
+  LAMP,
+  NX,
+  NY,
+  NZ,
+  PANES,
+  STONE,
+  WINDOW,
+} from "./matter";
 import type { Box } from "./machines";
 
 /**
@@ -9,7 +22,7 @@ import type { Box } from "./machines";
 /** Machines, cars and people in one picture, and all their parts together. */
 export const CROWD = 22;
 const PARTS = 230;
-const CLOUDS = 4;
+const CLOUDS = 7;
 
 const VERT = `#version 300 es
 void main(){
@@ -26,11 +39,30 @@ uniform sampler3D uCells, uFour, uSixteen;
 uniform vec2 uSize;
 uniform vec3 uEye, uRight, uUp, uAhead;
 uniform float uTime, uCut;
+/** What stands between you and the eye is glass. How far away you are, how wide
+ * you see around yourself, where your feet are, and 1 with the eye in a wall. */
+uniform vec4 uSee, uAim;
 uniform vec3 uLamp;
 uniform highp sampler2D uThings;
 uniform int uCrowd;
 uniform vec4 uDust[${CLOUDS}];
 uniform float uThick[${CLOUDS}];
+/** Dust is brown, steam is white. */
+uniform float uSteam[${CLOUDS}];
+/** 0 in the evening sun, 1 in the middle of the night. */
+uniform float uNight;
+/** How much of the lamps is on. */
+uniform float uLit;
+/** How much light the lamps around here give. */
+uniform sampler3D uGlow;
+/** Where the land goes on beyond its edge, or 0. */
+uniform float uPlain;
+uniform vec4 uRing;
+uniform float uBow;
+uniform vec4 uRail;
+uniform float uBend;
+/** The headlights: where they point, and how bright. */
+uniform vec4 uBeam;
 
 const vec3 N = vec3(${NX}., ${NY}., ${NZ}.);
 const vec3 SUN = normalize(vec3(.68, .40, .42));
@@ -45,7 +77,23 @@ float noise(vec2 p){
              mix(hash(vec3(i + vec2(0, 1), 0.)), hash(vec3(i + vec2(1, 1), 0.)), f.x), f.y);
 }
 
-vec3 sky(vec3 d){
+/** The night: a moon, stars, and a last bit of blue where the sun went down. */
+vec3 dark(vec3 d){
+  float up = max(d.y, 0.);
+  vec3 c = mix(vec3(.050, .062, .115), vec3(.008, .014, .042), smoothstep(-.02, .55, up));
+  c += vec3(.16, .09, .07) * smoothstep(.30, .0, up) * smoothstep(-.2, 1., dot(normalize(d.xz + 1e-4), normalize(SUN.xz))) * .8;
+  float s = max(dot(d, SUN), 0.);
+  c += vec3(.55, .66, .9) * (smoothstep(.99955, .99975, s) * 2.6 + pow(s, 240.) * .22 + pow(s, 14.) * .04);
+  if (d.y > .02) {
+    vec3 q = d * 190.;
+    vec3 i = floor(q);
+    float h = hash(i);
+    float on = smoothstep(.42, .1, length(fract(q) - .5));
+    c += vec3(.8, .88, 1.) * on * step(.986, h) * fract(h * 991.) * (.7 + .3 * sin(uTime * 2. + h * 900.)) * smoothstep(.02, .25, d.y);
+  }
+  return c * smoothstep(-.9, .05, d.y);
+}
+vec3 dusk(vec3 d){
   float up = max(d.y, 0.);
   vec3 c = mix(vec3(1., .5, .24), vec3(.34, .42, .56), smoothstep(-.03, .26, up));
   c = mix(c, vec3(.05, .15, .38), smoothstep(.12, .8, up));
@@ -60,6 +108,72 @@ vec3 sky(vec3 d){
   }
   // Below the block there is only haze.
   return mix(c, vec3(.10, .08, .15), smoothstep(.02, -.55, d.y));
+}
+
+vec3 sky(vec3 d){
+  if (uNight <= 0.) return dusk(d);
+  if (uNight >= 1.) return dark(d);
+  return mix(dusk(d), dark(d), uNight);
+}
+
+int cell(ivec3 c){
+  if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(N)))) return 0;
+  return int(texelFetch(uCells, c, 0).r * 255. + .5);
+}
+/**
+ * How far a point on the ground is from the line that runs through its cell.
+ * Lines and rails join up with whatever is next to them, around corners too.
+ */
+vec2 along(int m, vec3 at, vec2 f){
+  ivec3 c = ivec3(at);
+  const ivec2 W[4] = ivec2[4](ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0), ivec2(0, -1));
+  bool on[4]; int n = 0;
+  for (int i = 0; i < 4; i++) {
+    on[i] = cell(c + ivec3(W[i].x, 0, W[i].y)) == m || cell(c + ivec3(W[i].x, 1, W[i].y)) == m || cell(c + ivec3(W[i].x, -1, W[i].y)) == m;
+    if (on[i]) n++;
+  }
+  vec2 q = f - .5, best = vec2(9.);
+  for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) {
+    if (n > 1 && !(on[i] && on[j])) continue;
+    if (n < 2 && !(j == i + 2 && (n == 0 ? i == 0 : on[i] || on[j]))) continue;
+    vec2 a = vec2(W[i]) * .5, d = normalize(vec2(W[j]) * .5 - a);
+    vec2 r = vec2(dot(q - a, vec2(-d.y, d.x)), dot(q - a, d));
+    if (abs(r.x) < abs(best.x)) best = r;
+  }
+  return best;
+}
+/** Patches of fields, as far as you can see. */
+vec3 fields(vec2 p, float t){
+  vec2 q = p / vec2(74., 46.);
+  q.x += floor(q.y) * .37;
+  vec2 i = floor(q), f = fract(q);
+  float h = hash(vec3(i, 4.));
+  vec3 c = h < .34 ? vec3(.13, .30, .06) : h < .58 ? vec3(.58, .42, .13) : h < .76 ? vec3(.24, .34, .08) : h < .9 ? vec3(.27, .17, .10) : vec3(.07, .17, .06);
+  float line = h > .5 ? p.x : p.y;
+  c *= 1. - .16 * step(.5, fract(line / 3.)) * smoothstep(420., 60., t);
+  c *= .9 + .2 * noise(p * .11);
+  vec2 e = min(f, 1. - f) * vec2(74., 46.);
+  return mix(vec3(.08, .15, .05), c, smoothstep(.6, 1.6, min(e.x, e.y)));
+}
+
+/**
+ * How far outside of the great ring road a point is, and how far along. In its
+ * long curves the lines are drawn by this, not cell by cell.
+ */
+vec3 ring(vec2 p, vec4 r, float bow){
+  vec2 q = p - r.xy, a = abs(q) - r.zw + bow;
+  float d = length(max(a, 0.)) + min(max(a.x, a.y), 0.) - bow;
+  bool bend = a.x > 0. && a.y > 0.;
+  return vec3(d, bend ? atan(a.y, a.x) * bow : a.x > a.y ? q.y : q.x, bend);
+}
+
+bool railed(ivec3 c){
+  return cell(c + ivec3(1, 0, 0)) == 31 || cell(c - ivec3(1, 0, 0)) == 31 || cell(c + ivec3(0, 0, 1)) == 31 || cell(c - ivec3(0, 0, 1)) == 31;
+}
+/** Two rails on their sleepers, on top of the gravel c. */
+vec3 track(vec3 c, vec2 d, float close, float t){
+  c = mix(c, vec3(.15, .095, .065), step(abs(d.x), .46) * step(.52, fract(d.y * 2.8)) * close);
+  return mix(c, vec3(.62, .60, .60), smoothstep(.075, .04, abs(abs(d.x) - .31)) * smoothstep(300., 60., t));
 }
 
 /** Lines between stones: 0 on the line, 1 on the stone. */
@@ -92,6 +206,12 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
     if (n.y < .5) {
       vec3 e = vec3(.14, .23, .05) * (.8 + .3 * h);
       return mix(e, vec3(.33, .20, .11), close * step(f.y, .72 + .2 * hash(vec3(floor(u.x * 8.), cell.yz)))) * (1. + .35 * g);
+    }
+    // Where rails go round a corner, they lie on some of the grass next to it.
+    if (uBend > 0.) {
+      vec3 w = ring(p.xz, uRail, uBend);
+      if (w.z > 0. && abs(w.x) < .56 && railed(ivec3(cell)))
+        return track(vec3(.27, .235, .21) * (.82 + .3 * hash(floor(p * 7.)) * close), w.xy, close, t);
     }
     // Mown in stripes, like the middle of a stadium.
     float s = step(.5, fract((cell.x * .8 + cell.z * .6) / 22.));
@@ -127,8 +247,54 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
     float k = hash(vec3(floor(u / vec2(.62, .34)), 1.));
     return c * mix(1., (.88 + .2 * k) * mix(.72, 1., bricks(u, vec2(.62, .34), .03)), close);
   }
-  if (m == 26) return vec3(1., .72, .36);
+  if (m == 26) return mix(vec3(.34, .32, .30), vec3(1., .72, .36), uLit);
   if (m == 27) return vec3(.09, .22, .52) * (.9 + .16 * h) * mix(1., .72 + .28 * bricks(u, vec2(1., .5), .05), close);
+  if (m >= 28 && m <= 30) {
+    vec3 c = vec3(.115, .115, .125) * (.9 + .12 * h + .35 * g);
+    if (n.y < .5) return c;
+    if (uBow > 0.) {
+      vec3 w = ring(p.xz, uRing, uBow); float d = abs(w.x);
+      if (d < 7. && (m != 29 || abs(d - 3.) < 1.6)) {
+        float line = min(abs(d - 5.8), min(abs(d - 1.8), abs(d - 3.8) + step(2., mod(w.y, 7.))));
+        // Far away they are wider and paler, or they would flicker.
+        float wide = .09 + t * .0011;
+        return mix(c, vec3(.80, .79, .75), smoothstep(wide + .03, wide - .02, line) * min(1., .15 / wide) * smoothstep(420., 90., t));
+      }
+    }
+    if (m == 28) return c;
+    float d = abs(along(m, cell, f).x);
+    bool gap = m == 29 && mod(cell.x + cell.z, 6.) > 2.;
+    return gap ? c : mix(c, vec3(.80, .79, .75), smoothstep(.11, .07, d) * smoothstep(420., 90., t));
+  }
+  if (m == 31) {
+    vec3 c = vec3(.27, .235, .21) * (.72 + .3 * hash(floor(p * 7.)) * close + .2 * h);
+    if (n.y < .5) return c;
+    vec2 d;
+    vec3 w = ring(p.xz, uRail, uBend);
+    if (uBend > 0. && w.z > 0. && abs(w.x) < 1.6) d = w.xy;
+    else d = along(m, cell, f);
+    return track(c, d, close, t);
+  }
+  if (m == 32) {
+    float k = hash(vec3(floor(p.xz * 9.), 1.));
+    return vec3(.62, .44, .13) * (.80 + .16 * h + .34 * (k - .4) * close) * (n.y > .5 ? 1. - .22 * step(.86, fract(p.x / 6.)) : .75 + .3 * f.y);
+  }
+  if (m == 33) return vec3(.29, .18, .105) * (.72 + .5 * smoothstep(0., .5, abs(fract(p.z * 1.5) - .5)) * (.4 + .6 * close) + .15 * h + .3 * g);
+  if (m == 34 || m == 35) {
+    vec2 z = vec2(.5, .25);
+    float k = hash(vec3(floor(u / z), 2.));
+    vec3 c = mix(vec3(.36, .105, .065), vec3(.47, .17, .10), h * .5 + k * .5 * close) * mix(.92, .72 + .28 * bricks(u, z, .035), close);
+    if (m == 34 || abs(n.y) > .5) return c;
+    // Tall windows with many small panes, as in every old factory.
+    float mid = smoothstep(210., 80., t);
+    float pane = step(abs(f.x - .5), .36);
+    vec2 w = abs(fract(vec2(f.x * 4.2 - .1, f.y * 3.)) - .5);
+    bool lit = uNight > .5 ? hash(floor(cell / vec3(3., 6., 3.)) + 3.) > .3 : hash(floor(cell / vec3(3., 6., 3.)) + 3.) > .72;
+    vec3 glass = lit ? mix(vec3(.2, .22, .24), vec3(1.5, .92, .42), uLit) : vec3(.10, .15, .19);
+    return mix(c, mix(vec3(.07, .08, .09), glass, step(max(w.x, w.y), .43)), pane * mid);
+  }
+  if (m == 36) return vec3(.60, .64, .68) * (.93 + .06 * h) * mix(1., .80 + .30 * abs(fract((abs(n.y) > .5 ? u.x : u.x) * 4.) * 2. - 1.), close);
+  if (m == 37) return mix(vec3(1., .30, .04), vec3(1.5, .72, .16), noise(p.xz * 2.4 + uTime * .5 + p.y));
   bool window = m >= 20;
   int kind = window ? m - 20 : m - 15;
   vec3 wall = kind == 0 ? vec3(.80, .73, .58) : kind == 1 ? vec3(.80, .55, .25) : kind == 2 ? vec3(.72, .40, .33) : kind == 3 ? vec3(.50, .58, .42) : vec3(.84, .80, .70);
@@ -150,7 +316,8 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
   bool lit = hash(cell + 11.) > .62;
   vec3 c = mix(wall, kind == 2 ? vec3(.80, .74, .62) : vec3(.20, .30, .22), shut * step(.06, fract(f.y * 7.)));
   c = mix(c, vec3(.88, .84, .76), step(w.x, .27) * step(w.y, .38));
-  c = mix(c, lit ? vec3(1.5, .82, .32) : vec3(.07, .10, .14), pane * (1. - bars));
+  if (uNight > .5) lit = hash(cell + 11.) > .45;
+  c = mix(c, lit ? mix(vec3(.07, .10, .14), vec3(1.5, .82, .32), uLit) : vec3(.07, .10, .14), pane * (1. - bars));
   return mix(wall * .68, c, mid);
 }
 
@@ -228,6 +395,36 @@ float room(vec3 p, vec3 n){
   return clamp(1.15 - a * .5 - b * .4 - c * .45, .12, 1.);
 }
 
+/** The sun, or later the moon. */
+vec3 sunlight(){ return mix(vec3(1.6, 1.02, .58) * 1.75, vec3(.20, .27, .46), uNight); }
+vec3 skylight(float up){
+  vec3 day = mix(vec3(.30, .21, .20), vec3(.33, .46, .76), up);
+  return mix(day, mix(vec3(.018, .019, .034), vec3(.038, .053, .11), up), uNight);
+}
+/** All the lamps around, and your own headlights. o: how much sky there is. */
+vec3 lamps(vec3 p, vec3 n, float o){
+  float g = texture(uGlow, (p + n * 1.5) / N).r;
+  // Right next to it the eye gets used to it.
+  g *= g; g = g * 4.6 / (1. + 1.9 * g);
+  vec3 c = vec3(1., .62, .27) * g * uLit * max(uNight, clamp(1.15 - o, 0., .5));
+  if (uBeam.w > 0.) {
+    vec3 l = p - uLamp; float r = length(l); l /= r + .001;
+    float cone = smoothstep(.80, .97, dot(l, uBeam.xyz));
+    c += vec3(1., .88, .66) * cone * uBeam.w * max(dot(n, -l) + .25, 0.) * 900. / (r * r + 260.) * smoothstep(110., 30., r);
+  }
+  return c;
+}
+
+/** The sun, the sky, the lamps around, and the one on your machine. */
+vec3 lighted(vec3 base, vec3 q, vec3 n){
+  float s = max(dot(n, SUN), 0.);
+  if (s > 0.) s *= shade(q, n);
+  float o = room(q, n);
+  vec3 l = uLamp - q; float r = dot(l, l);
+  return base * (sunlight() * s + skylight(n.y * .5 + .5) * o + lamps(q, n, o))
+    + base * vec3(1., .74, .44) * max(dot(n, normalize(l)), 0.) * 150. / (r + 40.) * (1.1 - o) * mix(.9, .3, uNight);
+}
+
 void main(){
   vec2 uv = (gl_FragCoord.xy * 2. - uSize) / uSize.y;
   vec3 rd = normalize(uAhead * 1.55 + uRight * uv.x + uUp * uv.y);
@@ -245,12 +442,35 @@ void main(){
   float dist = far;
   float t, tw = -1.; vec3 n, face = vec3(0); ivec3 c; int m; bool got = false;
   bool cut = false;
+  float veil = 0.; vec3 glass = vec3(0);
   if (end > near) {
     face = near == lo.x ? vec3(-sign(rd.x), 0, 0) : near == lo.y ? vec3(0, -sign(rd.y), 0) : vec3(0, 0, -sign(rd.z));
     float from = near + .002;
     if (uCut > from) { from = uCut; face = -rd; cut = true; }
     got = walk(ro, rd, from, min(end, far), 330, true, t, n, c, m);
     if (got && t < from + .001) n = face; else cut = false;
+    if (uSee.x > 0. && got && m != 5) {
+      float along = dot(rd, uAim.xyz);
+      // Up to the plane you stand in, but never through the floor before you.
+      float to = along > .05 ? uSee.x / along : 0.;
+      bool floored = rd.y < 0. && ro.y > uSee.z && (uSee.z - ro.y) / rd.y < to;
+      if (floored) to = (uSee.z - ro.y) / rd.y;
+      if (t < to - .01) {
+        float aside = length(rd / along - uAim.xyz) * uAim.w;
+        float open = max(uSee.w, 1. - smoothstep(uSee.y * .5, uSee.y, aside));
+        if (open > 0.) {
+          // Just inside a wall there is nothing to see of it.
+          bool within = t < from + .02;
+          if (!within) {
+            glass = lighted(stuff(m, vec3(c), n, ro + rd * t, t), ro + rd * t + n * .03, n);
+          }
+          veil = within ? 1. - open : 1. - open * .84;
+          got = walk(ro, rd, to, min(end, far), 330, true, t, n, c, m);
+          cut = got && t < to + .001;
+          if (cut) n = floored ? vec3(0, 1, 0) : -rd;
+        }
+      }
+    }
     if (got && m == 5) {
       tw = t;
       vec3 wn = n;
@@ -264,11 +484,12 @@ void main(){
     vec4 paint = thing(box, 3); vec3 k = paint.rgb;
     float s = max(dot(bn, SUN), 0.);
     if (s > 0.) s *= shade(p, bn);
-    col = k * (vec3(1.6, 1.02, .58) * s * 1.7 + mix(vec3(.28, .2, .2), vec3(.34, .46, .74), bn.y * .5 + .5) * room(p, bn));
+    float o = room(p, bn);
+    col = k * (sunlight() * s + skylight(bn.y * .5 + .5) * o + lamps(p, bn, o) + uNight * .03);
     vec3 h = normalize(SUN - rd);
-    col += vec3(1., .85, .65) * pow(max(dot(bn, h), 0.), 40.) * s * .7;
+    col += vec3(1., .85, .65) * pow(max(dot(bn, h), 0.), 40.) * s * mix(.7, .12, uNight);
     // Cut open, it lies under the lamp of whoever looks at it.
-    if (uCut > 0.) col += k * (.3 + .8 * max(dot(bn, -rd), 0.));
+    if (uCut > 0. || uSee.w > 0.) col += k * (.3 + .8 * max(dot(bn, -rd), 0.));
     col += k * paint.w;
     dist = far;
   } else if (got) {
@@ -284,34 +505,40 @@ void main(){
       // The cut face glows a little, like a slide under a microscope.
       col = base * (.75 + .3 * room(p + rd * 2., rd));
     } else {
-      float s = max(dot(n, SUN), 0.);
-      if (s > 0.) s *= shade(q, n);
-      float o = room(q, n);
       // A hair of light on every edge near you, so size can be read.
       vec3 f = abs(fract(p) - .5) * (1. - abs(n));
       float edge = smoothstep(.40, .5, max(f.x, max(f.y, f.z))) * smoothstep(70., 20., t);
       if (m < 12) base *= 1. - edge * .13;
-      vec3 amb = mix(vec3(.30, .21, .20), vec3(.33, .46, .76), n.y * .5 + .5) * o;
-      col = base * (vec3(1.6, 1.02, .58) * s * 1.75 + amb);
-      // The machine carries lamps. Below ground they are all there is.
-      vec3 l = uLamp - q; float r = dot(l, l);
-      col += base * vec3(1., .74, .44) * max(dot(n, normalize(l)), 0.) * 150. / (r + 40.) * (1.1 - o) * .9;
-      if (m == 26) col += base * 1.4;
+      col = lighted(base, q, n);
+      if (m == 26) col += base * 1.4 * uLit;
+      if (m == 37) col += base * 1.7;
+      if (m == 35 && base.r > .9) col += base * mix(.4, .9, uNight);
       // Lamps are on already behind some of the windows.
-      if (m >= 20 && m < 25 && base.r > 1.) col += base * .5;
+      if (m >= 20 && m < 25 && base.r > .9) col += base * mix(.5, .8, uNight);
       if (m == 8) {
         vec3 r2 = reflect(rd, n);
         float fr = .25 + .75 * pow(1. - max(dot(-rd, n), 0.), 4.);
-        col = mix(col, sky(vec3(r2.x, abs(r2.y), r2.z)) * (.35 + .65 * o), fr);
-        if (hash(vec3(c / 3)) > .8) col += vec3(.8, .42, .14) * .4;
+        col = mix(col, sky(vec3(r2.x, abs(r2.y), r2.z)) * (.35 + .65 * room(q, n)), fr);
+        if (hash(vec3(c / 3)) > .8 - .3 * uNight) col += vec3(.8, .42, .14) * .4 * uLit;
       }
     }
     dist = t;
+  } else if (uPlain > 0. && rd.y < -.001 && ro.y > uPlain) {
+    // Nothing in the way: the country goes on, field after field.
+    float k = (uPlain - ro.y) / rd.y;
+    vec3 p = ro + rd * k;
+    if (any(lessThan(p.xz, vec2(0.))) || any(greaterThan(p.xz, N.xz))) {
+      col = fields(p.xz, k) * (sunlight() * SUN.y + skylight(1.));
+      dist = k;
+      float haze = 1. - exp(-pow(max(k - 120., 0.) * .00125, 1.2));
+      col = mix(col, sky(normalize(vec3(rd.x, .045, rd.z))), haze);
+      dist = 1950.;
+    }
   }
   if (tw >= 0. && tw < dist + .01) {
     float deep = 1. - exp(-(dist - tw) * .22);
     vec3 p = ro + rd * tw;
-    col = mix(col * vec3(.62, .86, .9), vec3(.03, .19, .24), deep);
+    col = mix(col * vec3(.62, .86, .9), mix(vec3(.03, .19, .24), vec3(.004, .017, .032), uNight), deep);
     vec3 wn = face;
     if (face.y > .5) {
       vec2 w = p.xz * .35;
@@ -320,15 +547,19 @@ void main(){
       vec3 r = reflect(rd, wn);
       float fr = .06 + .94 * pow(1. - max(dot(-rd, wn), 0.), 5.);
       col = mix(col, sky(vec3(r.x, abs(r.y), r.z)), fr * .85);
-      col += vec3(1., .8, .55) * pow(max(dot(r, SUN), 0.), 220.) * s * 3.;
+      col += vec3(1., .8, .55) * pow(max(dot(r, SUN), 0.), 220.) * s * mix(3., .5, uNight);
+      // The lamps on the bank swim in the water.
+      float g = texture(uGlow, (p + vec3(r.x * 9., 5., r.z * 9.)) / N).r;
+      col += vec3(1., .6, .25) * g * g * 1.4 * uLit * uNight;
     }
     dist = tw;
   }
   if (dist < 1900.) {
     float fog = 1. - exp(-pow(max(dist - near - 60., 0.) * .0024, 1.5));
     vec3 h = normalize(vec3(rd.x, .06, rd.z));
-    col = mix(col, sky(h), fog * .8);
+    col = mix(col, sky(h), fog * mix(.8, .55, uNight));
   }
+  if (veil > 0.) col = mix(col, glass, veil);
   // Dust, where something came down.
   for (int i = 0; i < ${CLOUDS}; i++) {
     if (uThick[i] <= 0.) continue;
@@ -341,7 +572,8 @@ void main(){
     vec3 p = ro + rd * (in0 + in1) * .5;
     float puff = .55 + .9 * noise(p.xz * .35 + p.y * .2 + float(i) * 7.);
     float a = 1. - exp(-uThick[i] * puff * (in1 - in0) / uDust[i].w * pow(q / uDust[i].w, 2.5));
-    col = mix(col, vec3(.80, .62, .46), a);
+    vec3 puffs = mix(vec3(.80, .62, .46), mix(vec3(.86, .74, .68), vec3(1.05, .97, .9), max(dot(normalize(p - uDust[i].xyz), SUN), 0.)), uSteam[i]);
+    col = mix(col, puffs * mix(1., .07, uNight), a * mix(1., .8, uSteam[i]));
   }
   col *= .84;
   col = (col * (2.51 * col + .03)) / (col * (2.43 * col + .59) + .14);
@@ -350,6 +582,7 @@ void main(){
   color = vec4(col, 1.);
 }`;
 
+export type Bend = [x: number, z: number, hx: number, hz: number, r: number];
 export interface View {
   eye: [number, number, number];
   right: [number, number, number];
@@ -357,10 +590,31 @@ export interface View {
   ahead: [number, number, number];
   /** Nothing nearer than this is drawn: the world is cut open there. */
   cut: number;
+  /** The way to you, and what is on it turns to glass: see the shader. */
+  see: [number, number, number, number];
+  aim: [number, number, number, number];
   time: number;
   /** Where you are: you carry the light that shines below ground. */
   lamp: [number, number, number];
-  dust: Array<{ x: number; y: number; z: number; r: number; thick: number }>;
+  dust: Array<{
+    x: number;
+    y: number;
+    z: number;
+    r: number;
+    thick: number;
+    steam?: number;
+  }>;
+  /** 0 in the evening, 1 at night, and how many lamps are on. */
+  night: number;
+  lit: number;
+  /** Where your headlights point, and how bright they are. */
+  beam: [number, number, number, number];
+  /** How high the country beyond the edge lies, or 0 if there is none. */
+  plain: number;
+  /** A ring road: middle, half its size, and how round its corners are. */
+  ring?: Bend;
+  /** The same for the railway. */
+  rail?: Bend;
 }
 /** How far the picture plane stands away. The overlay uses the same lens. */
 export const LENS = 1.55;
@@ -438,14 +692,60 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
   const sixteen = new Uint8Array(sx * sy * sz);
   texture(1, fx, fy, fz, true);
   texture(2, sx, sy, sz, true);
+  // How bright it is around the lamps: every block of 4 adds to its neighbours.
+  texture(4, fx, fy, fz, true);
+  const shines = new Uint8Array(fx * fy * fz);
+  const sum4 = new Float32Array(fx * fy * fz);
+  const glow = new Uint8Array(fx * fy * fz);
+  let shone = false;
+  /** Lights that are not made of cells. */
+  const more = new Map<number, number>();
+  const FAR = 5;
+  const FALL: Array<[number, number, number, number]> = [];
+  for (let c = -FAR; c <= FAR; c++)
+    for (let b = -FAR; b <= FAR; b++)
+      for (let a = -FAR; a <= FAR; a++) {
+        const d = Math.hypot(a, b, c);
+        if (d < FAR + 0.5)
+          FALL.push([a, b, c, (1 - d / (FAR + 0.5)) ** 2 / (1 + d * d * 0.35)]);
+      }
+  /** What one cell gives. A window is much less than a lamp. */
+  const SHINE = new Uint8Array(256);
+  SHINE[LAMP] = 40;
+  SHINE[HOT] = 14;
+  SHINE[PANES] = 2;
+  for (let m = STONE + 1 + WINDOW; m <= STONE + WINDOW * 2; m++) SHINE[m] = 1;
+
+  function shine(x: number, y: number, z: number, now: number) {
+    const i = x + fx * (y + fy * z);
+    const more = now - shines[i];
+    if (!more) return;
+    shines[i] = now;
+    shone = true;
+    for (const [a, b, c, k] of FALL) {
+      const [p, q, r] = [x + a, y + b, z + c];
+      if (p < 0 || q < 0 || r < 0 || p >= fx || q >= fy || r >= fz) continue;
+      const j = p + fx * (q + fy * r);
+      sum4[j] += more * k;
+      glow[j] = 255 * (1 - Math.exp(-Math.max(0, sum4[j]) / 62));
+    }
+  }
 
   function count(x: number, y: number, z: number) {
     let n = 0;
+    let hot = 0;
     for (let c = 0; c < 4; c++)
       for (let b = 0; b < 4; b++) {
         const i = x * 4 + NX * (y * 4 + b + NY * (z * 4 + c));
-        for (let a = 0; a < 4; a++) if (earth.cells[i + a]) n++;
+        for (let a = 0; a < 4; a++) {
+          const m = earth.cells[i + a];
+          if (!m) continue;
+          n++;
+          hot += SHINE[m];
+        }
       }
+    hot += more.get(x + fx * (y + fy * z)) ?? 0;
+    shine(x, y, z, Math.min(255, hot));
     four[x + fx * (y + fy * z)] = n && Math.max(1, (n * 255) >> 6);
   }
   function sum(x: number, y: number, z: number) {
@@ -512,7 +812,12 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
   /** Sends what changed. A landslide may take a few pictures to arrive. */
   function refresh() {
     const { dirty } = earth;
-    if (!dirty.size) return;
+    if (!dirty.size) {
+      // A lantern went on, and no stone has moved.
+      if (shone) whole(4, glow, fx, fy, fz);
+      shone = false;
+      return;
+    }
     if (dirty.size > 2500) {
       dirty.clear();
       for (let z = 0; z < fz; z++)
@@ -523,6 +828,8 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       whole(0, earth.cells, NX, NY, NZ);
       whole(1, four, fx, fy, fz);
       whole(2, sixteen, sx, sy, sz);
+      whole(4, glow, fx, fy, fz);
+      shone = false;
       return;
     }
     const big = new Set<number>();
@@ -543,6 +850,8 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       sum(id % sx, Math.floor(id / sx) % sy, Math.floor(id / (sx * sy))),
     );
     whole(2, sixteen, sx, sy, sz);
+    if (shone) whole(4, glow, fx, fy, fz);
+    shone = false;
   }
 
   /** Packs the crowd. What doesn't fit any more stays at home. */
@@ -592,8 +901,18 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
   }
   const dust = new Float32Array(CLOUDS * 4);
   const thick = new Float32Array(CLOUDS);
+  const steam = new Float32Array(CLOUDS);
 
   return {
+    /** Something that shines, without being part of the land. */
+    lamp(x: number, y: number, z: number, n: number) {
+      const [a, b, c] = [x, y, z].map((v) => Math.floor(v / 4));
+      more.set(a + fx * (b + fy * c), n);
+      count(a, b, c);
+    },
+    dark() {
+      more.clear();
+    },
     /** Has the graphics card finished translating the shader? */
     ready() {
       const how = gl.getExtension("KHR_parallel_shader_compile");
@@ -623,15 +942,30 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       gl.uniform3fv(u("uAhead"), v.ahead);
       gl.uniform1f(u("uTime"), v.time);
       gl.uniform1f(u("uCut"), v.cut);
+      gl.uniform4fv(u("uSee"), v.see);
+      gl.uniform4fv(u("uAim"), v.aim);
       gl.uniform3fv(u("uLamp"), v.lamp);
       gl.uniform1i(u("uCrowd"), pack(crowd));
       thick.fill(0);
       v.dust.slice(-CLOUDS).forEach((d, i) => {
         dust.set([d.x, d.y, d.z, d.r], i * 4);
         thick[i] = d.thick;
+        steam[i] = d.steam ?? 0;
       });
       gl.uniform4fv(u("uDust[0]"), dust);
       gl.uniform1fv(u("uThick[0]"), thick);
+      gl.uniform1fv(u("uSteam[0]"), steam);
+      gl.uniform1i(u("uGlow"), 4);
+      gl.uniform1f(u("uNight"), v.night);
+      gl.uniform1f(u("uLit"), v.lit);
+      gl.uniform1f(u("uPlain"), v.plain);
+      const none: Bend = [0, 0, 0, 0, 0];
+      const [ring, rail] = [v.ring ?? none, v.rail ?? none];
+      gl.uniform4f(u("uRing"), ring[0], ring[1], ring[2], ring[3]);
+      gl.uniform1f(u("uBow"), ring[4]);
+      gl.uniform4f(u("uRail"), rail[0], rail[1], rail[2], rail[3]);
+      gl.uniform1f(u("uBend"), rail[4]);
+      gl.uniform4fv(u("uBeam"), v.beam);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     free() {

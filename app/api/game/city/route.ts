@@ -48,7 +48,9 @@ export async function POST(req: Request) {
       { ex: YEAR },
     );
 
-    // Also update global stats
+    // Also update global stats. The block city saves by itself, all the time.
+    if (userId.startsWith("earth-"))
+      return NextResponse.json({ success: true });
     await redis.hincrby(
       "game:stats",
       "totalBuildings",

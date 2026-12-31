@@ -1,48 +1,13 @@
-import { normalizeWeights } from "../nca/player/engine";
-import { type Bloom, createBloom } from "./bloom";
+import { createBrain } from "./brain";
 import { BED, bedAt } from "./campus";
-import {
-  BLUE,
-  COPPER,
-  CREAM,
-  type Earth,
-  LEAF,
-  OCHRE,
-  ROOF,
-  ROSE,
-  TIMBER,
-} from "./matter";
+import type { Earth } from "./matter";
 
-/** The colours of the network, and what the ground has instead. */
-const PAINTS: Array<[matter: number, r: number, g: number, b: number]> = [
-  [CREAM, 1, 1, 1],
-  [LEAF, 0.12, 0.7, 0.35],
-  [COPPER, 0.42, 0.62, 0.55],
-  [OCHRE, 0.76, 0.5, 0.22],
-  [OCHRE, 0.72, 0.76, 0.3],
-  [ROOF, 0.95, 0.3, 0.2],
-  [ROSE, 1, 0.55, 0.47],
-  [TIMBER, 0.12, 0.25, 0.18],
-  [BLUE, 0.2, 0.45, 0.8],
-];
 export const CREATURES = ["🦎", "🦋", "❤️"];
 const CELLS = BED.n * BED.n;
-/** So many cells think in one moment, and so many steps until all is calm. */
+/** Without another core, so many cells think in one moment. */
 const THINK = 70;
-const CALM = 170;
-
-function closest(r: number, g: number, b: number) {
-  let best = CREAM;
-  let near = Infinity;
-  for (const [m, x, y, z] of PAINTS) {
-    const d = (r - x) ** 2 + (g - y) ** 2 + (b - z) ** 2;
-    if (d < near) {
-      near = d;
-      best = m;
-    }
-  }
-  return best;
-}
+/** So many cells change their colour in one moment at most. */
+const PAINT = 50;
 
 /**
  * The creature on the hill. The network only ever says what colour a cell has:
@@ -50,94 +15,127 @@ function closest(r: number, g: number, b: number) {
  * and the creature grows back over it.
  */
 export function createHill(e: Earth) {
-  let life: Bloom | null = null;
+  /** What the network would like to see, as far as we have heard. */
+  let want: Uint8Array | null = null;
+  let tell:
+    | ((say: { seed?: number; hurt?: number[]; awake?: boolean }) => void)
+    | null = null;
+  let think: (() => void) | null = null;
+  let worker: Worker | null = null;
   let asked = false;
+  let awake = false;
   let kind = 0;
-  let calmAt = CALM;
-  let idle = 0;
-  /** What the network left in every column, and how high. */
+  let ticks = 0;
+  let from = 0;
+  /** What was in every column when we last looked, and how high. */
   const paint = new Uint8Array(CELLS);
   const high = new Uint8Array(CELLS);
 
   /** The picture faces whoever stands on the street in front of it. */
-  const column = (px: number, py: number) => ({
-    x: BED.x + BED.n - 1 - px,
-    z: BED.z + BED.n - 1 - py,
-    row: BED.n - 1 - py,
-  });
+  const column = (k: number) => {
+    const px = k % BED.n;
+    const row = BED.n - 1 - Math.floor(k / BED.n);
+    return { x: BED.x + BED.n - 1 - px, z: BED.z + row, row };
+  };
+  const top = (k: number) => {
+    const { x, z, row } = column(k);
+    return e.top(x, z, bedAt(row) + 16);
+  };
+
+  /** Did somebody dig here? */
   function look(first: boolean) {
-    for (let py = 0; py < BED.n; py++)
-      for (let px = 0; px < BED.n; px++) {
-        const k = px + BED.n * py;
-        const { x, z, row } = column(px, py);
-        const top = e.top(x, z);
-        const m = e.get(x, top - 1, z);
-        if (!first && (top !== high[k] || m !== paint[k])) {
-          life!.hurt(px, py);
-          calmAt = life!.steps() + CALM;
-        }
-        high[k] = top;
-        // Whatever somebody builds high above the bed is not part of it.
-        if (Math.abs(top - bedAt(row)) > 14) {
-          paint[k] = m;
-          continue;
-        }
-        const [r, g, b, a] = life!.look(px, py);
-        const c = Math.max(0, Math.min(1, a));
-        const want =
-          c < 0.4
-            ? CREAM
-            : closest(
-                Math.min(1, 1 - c + r),
-                Math.min(1, 1 - c + g),
-                Math.min(1, 1 - c + b),
-              );
-        paint[k] = want === m || e.turn(x, top - 1, z, want) ? want : m;
-      }
+    const holes: number[] = [];
+    for (let k = 0; k < CELLS; k++) {
+      const { x, z } = column(k);
+      const y = top(k);
+      const m = e.get(x, y - 1, z);
+      if (!first && (y !== high[k] || m !== paint[k])) holes.push(k);
+      high[k] = y;
+      paint[k] = m;
+    }
+    if (holes.length) tell?.({ hurt: holes });
+  }
+  /** A few cells at a time turn into what the network wants. */
+  function colour() {
+    if (!want) return;
+    let left = PAINT;
+    for (let n = 0; n < CELLS && left > 0; n++) {
+      const k = (from + n) % CELLS;
+      if (paint[k] === want[k]) continue;
+      const { x, z, row } = column(k);
+      const y = high[k];
+      // Whatever somebody builds high above the bed is not part of it.
+      if (Math.abs(y - bedAt(row)) > 14) continue;
+      // A hole that nobody has looked at yet stays a hole.
+      if (e.top(x, z, bedAt(row) + 16) !== y || e.get(x, y - 1, z) !== paint[k])
+        continue;
+      if (e.turn(x, y - 1, z, want[k])) paint[k] = want[k];
+      left--;
+      if (!left) from = k;
+    }
+  }
+
+  async function wake() {
+    const w = await (await fetch("/nca_weights.q16.json")).json();
+    if (typeof Worker === "undefined") {
+      const brain = createBrain(w);
+      tell = ({ seed, hurt }) => {
+        if (seed !== undefined) brain.seed(seed);
+        if (hurt) brain.hurt(hurt);
+      };
+      think = () => {
+        if (!brain.calm() && brain.grow(THINK)) want = brain.want;
+      };
+    } else {
+      worker = new Worker(new URL("./brain.worker.ts", import.meta.url));
+      worker.onmessage = ({ data }) => (want = data);
+      tell = (say) => worker?.postMessage(say);
+      worker.postMessage({ w, awake: true });
+    }
+    tell({ seed: kind });
+    look(true);
   }
 
   return {
     /** Is somebody near enough to watch it? */
     near: (x: number, z: number) =>
-      Math.hypot(x - BED.x - BED.n / 2, z - BED.z - BED.n / 2) < 120,
+      Math.hypot(x - BED.x - BED.n / 2, z - BED.z - BED.n / 2) < 62,
     /** One moment of growing. */
     tick() {
-      if (!life) {
-        if (asked) return;
+      if (!asked) {
         asked = true;
-        fetch("/nca_weights.q16.json")
-          .then((r) => r.json())
-          .then((w) => {
-            life = createBloom(normalizeWeights(w));
-            life.seed(kind);
-            look(true);
-          })
-          .catch(() => {
-            // Without the network the hill stays white.
-          });
-        return;
+        awake = true;
+        // Without the network the hill stays white.
+        wake().catch(() => {});
       }
-      if (life.steps() >= calmAt) {
-        // All is calm. Now and then it looks whether somebody dug.
-        if (++idle % 20 === 0) look(false);
-        return;
-      }
-      if (life.grow(THINK)) look(false);
+      if (!tell) return;
+      if (!awake) tell({ awake: (awake = true) });
+      if (++ticks % 20 === 0) look(false);
+      think?.();
+      colour();
+    },
+    /** Nobody is there any more. It sleeps, and costs nothing. */
+    rest() {
+      if (awake && tell) tell({ awake: (awake = false) });
     },
     /** The next creature, from one single cell. */
     next(which = kind + 1) {
       kind = which % CREATURES.length;
-      life?.seed(kind);
-      calmAt = CALM;
-      if (life) look(true);
+      want = null;
+      tell?.({ seed: kind });
       return CREATURES[kind];
     },
     /** After another land was loaded. */
     again() {
-      if (!life) return;
-      life.seed(kind);
-      calmAt = CALM;
+      want = null;
+      if (!tell) return;
+      tell({ seed: kind });
       look(true);
+    },
+    free() {
+      worker?.terminate();
+      worker = null;
+      tell = null;
     },
   };
 }
