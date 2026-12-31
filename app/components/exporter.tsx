@@ -12,6 +12,7 @@ import {
   showToast,
 } from "./ui-lib";
 import { IconButton } from "./button";
+import { ShareLink } from "./share-link";
 import {
   copyToClipboard,
   downloadAs,
@@ -149,11 +150,11 @@ export function MessageExporter() {
   ];
   const { currentStep, setCurrentStepIndex, currentStepIndex } =
     useSteps(steps);
-  const formats = ["text", "image", "json"] as const;
+  const formats = ["link", "text", "image", "json"] as const;
   type ExportFormat = (typeof formats)[number];
 
   const [exportConfig, setExportConfig] = useState({
-    format: "image" as ExportFormat,
+    format: "link" as ExportFormat,
     includeContext: true,
   });
 
@@ -179,8 +180,16 @@ export function MessageExporter() {
     session.mask.context,
     selection,
   ]);
+  // A link carries what was said, not the character's instructions.
+  const isLink = exportConfig.format === "link";
   function preview() {
-    if (exportConfig.format === "text") {
+    if (isLink) {
+      return (
+        <ShareLink
+          messages={session.messages.filter((m) => selection.has(m.id))}
+        />
+      );
+    } else if (exportConfig.format === "text") {
       return (
         <MarkdownPreviewer messages={selectedMessages} topic={session.topic} />
       );
@@ -205,6 +214,16 @@ export function MessageExporter() {
         className={styles["message-exporter-body"]}
         style={currentStep.value !== "select" ? { display: "none" } : {}}
       >
+        {isLink && (
+          <div className={styles["share-first"]}>
+            <IconButton
+              type="primary"
+              icon={<ShareIcon />}
+              text="Share link"
+              onClick={() => setCurrentStepIndex(1)}
+            />
+          </div>
+        )}
         <List>
           <ListItem
             title={Locale.Export.Format.Title}
@@ -226,20 +245,23 @@ export function MessageExporter() {
               ))}
             </Select>
           </ListItem>
-          <ListItem
-            title={Locale.Export.IncludeContext.Title}
-            subTitle={Locale.Export.IncludeContext.SubTitle}
-          >
-            <input
-              type="checkbox"
-              checked={exportConfig.includeContext}
-              onChange={(e) => {
-                updateExportConfig(
-                  (config) => (config.includeContext = e.currentTarget.checked),
-                );
-              }}
-            ></input>
-          </ListItem>
+          {!isLink && (
+            <ListItem
+              title={Locale.Export.IncludeContext.Title}
+              subTitle={Locale.Export.IncludeContext.SubTitle}
+            >
+              <input
+                type="checkbox"
+                checked={exportConfig.includeContext}
+                onChange={(e) => {
+                  updateExportConfig(
+                    (config) =>
+                      (config.includeContext = e.currentTarget.checked),
+                  );
+                }}
+              ></input>
+            </ListItem>
+          )}{" "}
         </List>
         <MessageSelector
           selection={selection}
@@ -276,7 +298,7 @@ export function RenderExport(props: {
       return {
         id: i.toString(),
         role: role as any,
-        content: role === "user" ? v.textContent ?? "" : v.innerHTML,
+        content: role === "user" ? (v.textContent ?? "") : v.innerHTML,
         date: "",
       };
     });

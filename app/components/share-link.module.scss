@@ -1,0 +1,54 @@
+.share {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  font-size: 14px;
+
+  p,
+  h3,
+  ol {
+    margin: 0;
+  }
+  ol {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    min-width: 0;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  li[data-role="user"] {
+    justify-self: end;
+    max-width: 85%;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--second);
+  }
+}
+
+.link {
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  border: var(--border-in-light);
+  border-radius: 10px;
+
+  a {
+    color: var(--primary);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

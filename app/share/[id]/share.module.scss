@@ -1,0 +1,101 @@
+.root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--ui-wall) fixed;
+}
+
+.chat {
+  width: min(760px, calc(100% - 28px));
+  margin: clamp(8px, 4vh, 40px) auto 40px;
+  padding: clamp(18px, 4vw, 36px);
+  user-select: text;
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: clamp(1.5rem, 5vw, 2.2rem);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  ol {
+    display: grid;
+    gap: 14px;
+    margin: 24px 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    min-width: 0;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+
+    > :first-child {
+      margin-top: 0;
+    }
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  li[data-role="user"] {
+    justify-self: end;
+    max-width: 85%;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--ui-belt);
+  }
+
+  // Wide things scroll by themselves, the page doesn't.
+  pre,
+  table,
+  :global(.katex-display) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  pre {
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--ui-belt);
+    font-size: 0.9em;
+  }
+  td,
+  th {
+    padding: 4px 10px 4px 0;
+    text-align: left;
+  }
+}
+
+.soft {
+  color: var(--ui-soft);
+}
+
+.carry {
+  display: grid;
+  gap: 10px;
+
+  label {
+    font-weight: 600;
+  }
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-line);
+    border-radius: min(var(--ui-r-btn), 10px);
+    background: var(--ui-field);
+    color: var(--ui-ink);
+    font: inherit;
+    // under 16px, phones zoom in when you tap the box
+    font-size: 16px;
+    resize: vertical;
+  }
+  button {
+    justify-self: start;
+  }
+  p {
+    margin: 0;
+  }
+}
