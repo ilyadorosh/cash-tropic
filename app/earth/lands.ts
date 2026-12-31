@@ -169,7 +169,7 @@ const works: Land = {
       title: "A forbidden pencil",
       de: "Friedrich darf keine Bleistifte machen. Er macht sie trotzdem.",
       en: "Friedrich is not allowed to make pencils. He makes them anyway.",
-      more: "In 1662 the council of Nuremberg told Friedrich Staedtler to stop: making pencils was somebody else's trade. He went on. Later the pencil makers got a guild of their own, and around 1900 about 10,000 people here lived from pencils.",
+      more: "In 1662 the council of Nuremberg told Friedrich Staedtler to stop. The joiners wanted the trade for themselves. He went on, and so did others. In 1731 the pencil makers of Nuremberg got their own rules, and pencils from here still go all over the world.",
       links: [["Staedtler", wiki("Staedtler")]],
     },
     {
@@ -199,7 +199,7 @@ const works: Land = {
       title: "Those who had no choice",
       de: "Tausende Menschen mussten hier arbeiten.",
       en: "Thousands of people were forced to work here.",
-      more: "During the Second World War, factories in Nuremberg ran on forced labour. Prisoners of war and people taken from their homes, most of them from Eastern Europe, had to work here. Thousands of them died. At Plärrer in Nuremberg the memorial Transit remembers them.",
+      more: "During the Second World War, factories in Nuremberg ran on forced labour. Prisoners of war and people taken from their homes had to work here, many of them from the Soviet Union and Poland. Thousands died in this city. At Plärrer in Nuremberg the memorial Transit remembers them.",
       links: [
         [
           "Transit, bpb.de",
