@@ -17,6 +17,7 @@ import {
   type Earth,
   GRASS,
   inside,
+  isBuilt,
   LAMP,
   LANE,
   LEAF,
@@ -208,6 +209,8 @@ export function createBuild(
   }
   /** All that hangs together here, but not further than this. */
   function part([x0, y0, z0]: Point, reach: number) {
+    // A branch that touches a roof doesn't belong to the house.
+    const wall = isBuilt(e.get(x0, y0, z0));
     const list: Point[] = [[x0, y0, z0]];
     const seen = new Set([at(x0, y0, z0)]);
     for (let i = 0; i < list.length && list.length < 60_000; i++) {
@@ -224,7 +227,8 @@ export function createBuild(
         const far = Math.max(Math.abs(u - x0), Math.abs(w - z0));
         if (far > reach || (reach < 12 && Math.abs(v - y0) > reach)) continue;
         if (!inside(u, v, w) || seen.has(at(u, v, w))) continue;
-        if (!loose(e.get(u, v, w))) continue;
+        const m = e.get(u, v, w);
+        if (!loose(m) || isBuilt(m) !== wall) continue;
         seen.add(at(u, v, w));
         list.push([u, v, w]);
       }

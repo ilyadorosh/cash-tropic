@@ -16,6 +16,7 @@ import {
   at,
   Earth,
   LANE,
+  LEAF,
   NX,
   NY,
   NZ,
@@ -295,6 +296,8 @@ test("in the old town you take a wall, a room or a brick", () => {
     for (let x = 0; x < NX; x++) e.cells[at(x, G - 1, z)] = 1;
   for (let i = 0; i < 20; i++)
     for (let y = G; y < G + 6; y++) e.cells[at(300 + i, y, 260)] = STONE;
+  // A tree leans on it, and stays where it is.
+  for (let y = G; y < G + 6; y++) e.cells[at(312, y, 261)] = LEAF;
   const { b, tap, pull, grip } = hands(e, false);
   tap(310.5, 260.5);
   assert.equal(grip().cells, 120);
