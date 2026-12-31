@@ -3,15 +3,15 @@ import { recordTopic } from "../game/NpcMemory";
 import type { NPCDialogue } from "../game/types";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LANDS, type Trip, TRIPS } from "./lands";
-import { type Kind } from "./machines";
-import { NX, NZ, type Piece } from "./matter";
+import { type Kind } from "../engine/machines";
+import { NX, NZ, type Piece } from "../engine/matter";
 import { WISHES } from "./plan";
 import {
   type Chat,
   cubic,
   type Goal,
   HAND,
-  MACHINES,
+  machinesOf,
   type Reading,
   type Site,
   type Talk,
@@ -62,7 +62,8 @@ export type Page =
   | "friends"
   | "trip"
   | "garage"
-  | "speed";
+  | "speed"
+  | "repo";
 
 /** The board on the platform: where the S-Bahn goes, and what is left there. */
 export function Board({ goal, go }: { goal: Goal; go(id: Trip["id"]): void }) {
@@ -83,9 +84,11 @@ export function Board({ goal, go }: { goal: Goal; go(id: Trip["id"]): void }) {
               <span aria-hidden="true">{t.icon}</span>
               <b>{t.name}</b>
               <small>{here ? "You are here" : t.line}</small>
-              <em aria-label={`${done} of ${main.length} done`}>
-                {done === main.length ? "✓" : `${done}/${main.length}`}
-              </em>
+              {!!main.length && (
+                <em aria-label={`${done} of ${main.length} done`}>
+                  {done === main.length ? "✓" : `${done}/${main.length}`}
+                </em>
+              )}
             </button>
           </li>
         );
@@ -152,6 +155,15 @@ export function Menu({
   const now = goal.level;
   const trip = TRIPS.find((t) => t.id === goal.trip)!;
   const tools: Array<[string, string, () => void]> = [
+    ...(goal.trip === "repo"
+      ? [
+          ["🐙", "Town hall", () => open("repo")] as [
+            string,
+            string,
+            () => void,
+          ],
+        ]
+      : []),
     ["🏗️", "Build", build],
     ["🚆", "S-Bahn", () => open("trip")],
     ["🗺️", "Map", () => open("map")],
@@ -241,7 +253,7 @@ export function Menu({
       )}
       <h3>Drive</h3>
       <div className={styles.row} role="group" aria-label="Machines">
-        {MACHINES.map((m) => (
+        {machinesOf(goal.trip).map((m) => (
           <button
             key={m.id}
             type="button"
@@ -465,6 +477,7 @@ const THEN: Record<string, [string, string]> = {
   town: ["Wie komme ich nach Fürth?", "How do I get to Fürth?"],
   works: ["Was arbeitest du?", "What is your work?"],
   city: ["Was fehlt hier noch?", "What is still missing here?"],
+  room: ["Wie fährt der Rover?", "How does the rover drive?"],
 };
 interface Said {
   you?: boolean;

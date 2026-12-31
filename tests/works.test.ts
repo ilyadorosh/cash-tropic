@@ -3,8 +3,8 @@ import test from "node:test";
 import { ALL_LEVELS, LANDS, TRIPS } from "../app/earth/lands";
 import { shape as valley } from "../app/earth/land";
 import { createLife } from "../app/earth/life";
-import { type Hands, run, start } from "../app/earth/machines";
-import { at, Earth, HOT, NX, RAIL, RUBBLE } from "../app/earth/matter";
+import { type Hands, run, start } from "../app/engine/machines";
+import { at, Earth, HOT, NX, RAIL, RUBBLE } from "../app/engine/matter";
 import { waysTo } from "../app/earth/plan";
 import {
   decks,
@@ -14,8 +14,8 @@ import {
   ride,
   under,
   wagons,
-} from "../app/earth/rails";
-import { createRoute } from "../app/earth/trail";
+} from "../app/engine/rails";
+import { createRoute } from "../app/engine/trail";
 import {
   belt,
   CARS,
@@ -226,9 +226,12 @@ test("every trip has a start, and every level can be reached on foot", () => {
   assert.equal(new Set(TRIPS.map((t) => t.id)).size, TRIPS.length);
   const town = new Earth();
   valley(town);
+  const room = new Earth();
+  LANDS.room.shape(room);
+  const all: Partial<Record<string, Earth>> = { town, room };
   for (const trip of TRIPS.filter((t) => t.id !== "town")) {
     const land = LANDS[trip.land];
-    const e = trip.land === "town" ? town : first;
+    const e = all[trip.land] ?? first;
     for (const l of trip.levels) {
       assert.ok(l.near || l.when || l.points, `${l.id} can be finished`);
       assert.ok(l.de && l.how && l.after);
@@ -321,7 +324,7 @@ test("rail by rail the works wake up, and the furnace can be tapped", () => {
     },
     new Set(),
   );
-  const you = { x: FURNACE.x, y: G, z: FURNACE.z + 14 };
+  const you = start("foot", FURNACE.x, FURNACE.z + 14, e);
   let time = 0;
   const wait = (s: number) => {
     for (let i = 0; i < s * 60; i++) life.tick(DT, (time += DT), you, false);

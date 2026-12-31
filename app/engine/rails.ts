@@ -1,4 +1,4 @@
-import type { Box } from "./machines";
+import { type Box, wrap } from "./machines";
 import { type Earth, NX, NZ, RAIL } from "./matter";
 
 /**
@@ -337,4 +337,39 @@ export function under(
     return { deck: d, x, z, top };
   }
   return null;
+}
+
+/** On which wagon somebody stands, where on it, and how it lay just now. */
+export interface Stand {
+  i: number;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+/**
+ * That wagon takes them along. Returns how far it turned them, or null if it
+ * is gone.
+ */
+export function carry(
+  all: Deck[],
+  on: Stand,
+  p: { x: number; y: number; z: number },
+): number | null {
+  let d = all[on.i];
+  if (!d) return null;
+  let { x, z, yaw } = on;
+  // At the end of the line the driver walks to the other end, and the last
+  // wagon is the first. Whoever sits on it stays where they are.
+  if (Math.cos(d.yaw - yaw) < 0) {
+    const now = under(all, p);
+    if (!now) return null;
+    ({ x, z, deck: d } = now);
+    yaw = d.yaw;
+  }
+  const [s, c] = [Math.sin(d.yaw), Math.cos(d.yaw)];
+  p.x = d.x + c * x + s * z;
+  p.z = d.z - s * x + c * z;
+  p.y = d.y + z * Math.tan(d.pitch) + d.top;
+  return wrap(d.yaw - yaw);
 }

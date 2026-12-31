@@ -24,8 +24,8 @@ import {
   SOIL,
   STEEL,
   STONE,
-} from "../app/earth/matter";
-import { between, pose } from "../app/earth/tilt";
+} from "../app/engine/matter";
+import { between, pose } from "../app/engine/tilt";
 import { G } from "../app/earth/works";
 
 const kind = (id: string) => KINDS.find((k) => k.id === id)!;

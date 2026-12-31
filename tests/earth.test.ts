@@ -1,7 +1,15 @@
+import { PIECES } from "../app/earth/pieces";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RING, ringAt, shape } from "../app/earth/land";
-import { BORE, run, spot, start, tip, type Hands } from "../app/earth/machines";
+import {
+  BORE,
+  run,
+  spot,
+  start,
+  tip,
+  type Hands,
+} from "../app/engine/machines";
 import {
   AIR,
   at,
@@ -10,10 +18,9 @@ import {
   Earth,
   NX,
   NZ,
-  PIECES,
   turned,
   WATER,
-} from "../app/earth/matter";
+} from "../app/engine/matter";
 
 const none: Hands = { gas: 0, steer: 0, lift: 0, dig: false, dump: false };
 const wet = (e: Earth) =>
@@ -113,6 +120,7 @@ test("the dozer leaves a flat way behind it", () => {
 test("the borer closes the whole ring by itself, once it is on it", () => {
   const e = world();
   const all = e.matter();
+  e.guide = RING;
   const m = start("borer", RING.x + RING.r, RING.z, e);
   m.y = RING.y - BORE;
   m.yaw = 0;

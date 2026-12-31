@@ -115,7 +115,7 @@ export interface Host {
 export function createHost(
   e: Earth,
   closed: () => boolean,
-  where = () => "town",
+  where = () => "",
 ): Host {
   const guests = new Map<number, Guest>();
   let count = 0;

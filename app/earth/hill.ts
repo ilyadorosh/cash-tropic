@@ -1,6 +1,6 @@
 import { createBrain } from "./brain";
 import { BED, bedAt } from "./campus";
-import type { Earth } from "./matter";
+import type { Earth } from "../engine/matter";
 
 export const CREATURES = ["🦎", "🦋", "❤️"];
 const CELLS = BED.n * BED.n;

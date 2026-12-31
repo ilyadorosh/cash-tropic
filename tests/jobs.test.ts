@@ -17,11 +17,11 @@ import {
   soaked,
   start,
   wrap,
-} from "../app/earth/machines";
-import { Earth } from "../app/earth/matter";
+} from "../app/engine/machines";
+import { Earth } from "../app/engine/matter";
 import * as purse from "../app/earth/purse";
 import { STOPS } from "../app/earth/signs";
-import { createRoute } from "../app/earth/trail";
+import { createRoute } from "../app/engine/trail";
 
 const e = new Earth();
 shape(e);

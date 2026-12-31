@@ -31,7 +31,7 @@ import {
   ROCK,
   SOIL,
   WOOD,
-} from "./matter";
+} from "../engine/matter";
 import { field, G } from "./works";
 
 /**

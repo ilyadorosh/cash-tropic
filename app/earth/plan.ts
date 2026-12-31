@@ -14,7 +14,7 @@ import {
   TIMBER,
   WATER,
   WOOD,
-} from "./matter";
+} from "../engine/matter";
 import type { Line } from "./people";
 
 /**

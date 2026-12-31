@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type Meter, report, verdict } from "../app/earth/profile";
+import { type Meter, report, verdict } from "../app/engine/profile";
 
 const m = (own: number): Meter => ({
   ms: [30, own, 1, 1, 1],

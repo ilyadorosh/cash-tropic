@@ -1,3 +1,4 @@
+import { PIECES } from "./pieces";
 import {
   at,
   type Earth,
@@ -6,18 +7,15 @@ import {
   NX,
   NY,
   NZ,
-  OLD,
-  OLD_Z,
-  PIECES,
   ROCK,
   SOIL,
   turned,
   WATER,
   WOOD,
-} from "./matter";
+} from "../engine/matter";
 import { campus, level, reserved } from "./campus";
 import { beside, fuerth, plain, SIGHTS } from "./sights";
-import { hills as eastern, LAKE, out, town, yard } from "./town";
+import { hills as eastern, LAKE, OLD, OLD_Z, out, town, yard } from "./town";
 
 /** The collider: a circle deep below the meadow. */
 export const RING = { x: 176, z: 172, y: 20, r: 88, parts: 120 };

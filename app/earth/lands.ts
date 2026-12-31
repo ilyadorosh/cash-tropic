@@ -1,11 +1,20 @@
 import { type Ride, RIDES } from "./campus";
-import { places, shape as drawn, STATION as PLATFORM } from "./city";
+import {
+  labels,
+  open,
+  places,
+  shape as drawn,
+  slot,
+  STATION as PLATFORM,
+} from "./city";
 import { DAYS } from "./jobs";
+import { land as repo } from "./repo";
+import * as den from "./room";
 import { shape as valley } from "./land";
 import { type Level, LEVELS, NIGHTS, SHIFTS, SITES } from "./levels";
-import type { Bend } from "./light";
-import type { Kind } from "./machines";
-import type { Earth } from "./matter";
+import type { Bend } from "../engine/light";
+import type { Kind } from "../engine/machines";
+import type { Earth } from "../engine/matter";
 import type { Home, Voices } from "./people";
 import { CLIMBS } from "./sights";
 import { type Sign, SIGNS, type Stop, STOPS } from "./signs";
@@ -31,12 +40,44 @@ export interface Area {
   x: number;
   z: number;
   r: number;
+  /** Then it is not round: this far north and south, and r to the sides. */
+  d?: number;
+}
+/** A name that floats over something, and from how far away you can read it. */
+export interface Tag {
+  text: string;
+  x: number;
+  y: number;
+  z: number;
+  far?: number;
+}
+/** Somewhere to knock. */
+export interface Door {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  z: number;
 }
 export type Way = Ride & { done?: string };
 /** Ground to walk on, and whatever stands and lives there. */
 export interface Land {
-  id: "town" | "works" | "city";
+  id: "town" | "works" | "city" | "repo" | "room";
   shape(e: Earth): void;
+  /** Some have to be fetched. Says if what is kept here still belongs to it. */
+  open?(): Promise<{ same: boolean }>;
+  /** The name it is kept under, if that is not its own. */
+  slot?(): string;
+  tags?(): Tag[];
+  /** How long one cell is. In most lands it is 2 m. */
+  cell?: [long: number, unit: string];
+  /** What opens when you knock at a door, or tap on a wall. */
+  doors?(): Door[];
+  wall?(x: number, y: number, z: number): string | null;
+  /** Where to stand for this door. */
+  way?(id: string): Omit<Stop, "name" | "icon"> | null;
+  /** What there is to do, if that depends on what was fetched. */
+  levels?(): Level[];
   stops: Stop[];
   signs: Sign[];
   areas: Area[];
@@ -314,6 +355,13 @@ const works: Land = {
 const city: Land = {
   id: "city",
   shape: drawn,
+  async open() {
+    const found = await open();
+    Object.assign(city, places());
+    return found;
+  },
+  slot,
+  tags: labels,
   ...places(),
   signs: [],
   ways: [],
@@ -344,11 +392,35 @@ const city: Land = {
   far: G,
 };
 
-export const LANDS = { town, works, city };
+/** A room, a hundred times as large as it is. */
+const room: Land = {
+  id: "room",
+  shape: den.shape,
+  tags: () => den.TAGS_HERE,
+  cell: [1, "cm"],
+  stops: den.STOPS_HERE,
+  signs: den.SIGNS_HERE,
+  areas: den.AREAS_HERE,
+  ways: den.WAYS_HERE,
+  homes: [
+    { x: 262, z: 98, many: 5, wide: 46, y: den.F },
+    { x: 352, z: 150, many: 4, wide: 60, y: den.F },
+    { x: 470, z: 190, many: 3, wide: 40, y: den.F },
+  ],
+  voices: den.VOICES_HERE,
+  fleet: den.FLEET,
+  begin: { x: 251, z: 104, yaw: 0.3 },
+  station: den.PLATFORM,
+  arrive: { x: 251, z: 104, yaw: 0.3 },
+  far: 0,
+  rail: bend(den.CURVE),
+};
+
+export const LANDS = { town, works, city, repo, room };
 
 /** Where the S-Bahn goes. Some places are worth going to twice. */
 export interface Trip {
-  id: "town" | "night" | "works" | "city" | "days";
+  id: "town" | "night" | "works" | "city" | "days" | "repo" | "room";
   land: Land["id"];
   icon: string;
   name: string;
@@ -407,6 +479,26 @@ export const TRIPS: Trip[] = [
     line: "What you build or break here stays, for everybody",
     night: false,
     levels: SITES,
+  },
+  {
+    id: "room",
+    land: "room",
+    icon: "🛏️",
+    name: "A room in Nuremberg",
+    de: "Ein Zimmer in Nürnberg",
+    line: "The carpet is a meadow, and the S-Bahn ends in a slipper",
+    night: false,
+    levels: den.ROOM_LEVELS,
+  },
+  {
+    id: "repo",
+    land: "repo",
+    icon: "🐙",
+    name: "Code as a city",
+    de: "Stadt aus Dateien",
+    line: "Any public repository: folders are districts, files are houses",
+    night: false,
+    levels: [],
   },
 ];
 export const ALL_LEVELS = TRIPS.flatMap((t) => t.levels);

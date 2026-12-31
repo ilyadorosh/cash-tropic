@@ -1,6 +1,6 @@
 import { BED, MUSEUM } from "./campus";
 import type { Job } from "./jobs";
-import type { Kind } from "./machines";
+import type { Kind } from "../engine/machines";
 import { CLIMBS, NOON, WISH } from "./sights";
 import { RING } from "./land";
 import { CARS, CLIMB, FURNACE, GAP, IRON, LOOP, TRACK } from "./works";
@@ -27,6 +27,8 @@ export interface Level {
   when?: string;
   /** Several places, one after the other. The light goes ahead of you. */
   points?: Array<[x: number, z: number]>;
+  /** How close you have to get to each of them, if 15 cells are too far. */
+  within?: number;
   /** What the button says at each of them. Without it, being there will do. */
   verb?: string;
   /** What you sit in when it starts. */

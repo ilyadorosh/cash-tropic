@@ -1,9 +1,9 @@
-import { bell } from "./bell";
+import { bell } from "../engine/bell";
 import type { Land } from "./lands";
 import { NIGHTS } from "./levels";
-import type { View } from "./light";
-import { type Box, boxes, start } from "./machines";
-import { at, DIRT, type Earth, GRASS, HOT, RAIL } from "./matter";
+import type { View } from "../engine/light";
+import { type Box, boxes, type Machine, start } from "../engine/machines";
+import { at, DIRT, type Earth, GRASS, HOT, RAIL } from "../engine/matter";
 import {
   type Deck,
   decks,
@@ -12,7 +12,8 @@ import {
   type Train,
   under,
   wagons,
-} from "./rails";
+} from "../engine/rails";
+import { alive } from "./roomlife";
 import {
   belt,
   CARS,
@@ -39,7 +40,7 @@ type Seen = Array<[far: number, make: () => Box[]]>;
 type Cloud = View["dust"][number];
 export interface Life {
   /** One moment. You may stand in the way. */
-  tick(dt: number, time: number, you: Spot, driving: boolean): void;
+  tick(dt: number, time: number, you: Machine, driving: boolean): void;
   seen(eye: number[], time: number, night: number): Seen;
   decks(): Deck[];
   smoke(eye: number[], time: number): Cloud[];
@@ -51,7 +52,7 @@ export interface Life {
   /** How many of the lamps are on, from 0 to 1. */
   lit(night: boolean): number;
 }
-interface Hooks {
+export interface Hooks {
   happened(what: string): void;
   say(text: string): void;
   /** You want to go somewhere else. */
@@ -306,9 +307,7 @@ function works(land: Land, e: Earth, hooks: Hooks): Life {
           add(d.x, d.y, d.z, 210, () => b, 0.7);
       for (const c of cars) {
         const { x, z, yaw } = spot(c.lane, c.at);
-        add(x, G, z, 230, () =>
-          vehicle(x, z, yaw, c.big, c.coat, time * c.pace),
-        );
+        add(x, G, z, 230, () => vehicle(x, z, yaw, c.big, c.coat, c.at / 2));
       }
       MILLS.forEach((m, i) =>
         add(m.x, m.y, m.z, 420, () => mill(m, time * 0.8 + i), 0.45),
@@ -448,7 +447,7 @@ function vehicle(
   yaw: number,
   big: boolean,
   coat: Paint,
-  _spin: number,
+  way: number,
 ) {
   if (!big) {
     const m = { ...CAR, x, z, y: G, yaw };
@@ -459,7 +458,8 @@ function vehicle(
   add(0, 1.2, 3.34, 0.55, 0.3, 0.03, PANE, 0.1);
   add(0, 1.12, -1.1, 0.64, 0.82, 2.75, [0.78, 0.79, 0.78]);
   add(0, 1.12, -1.1, 0.65, 0.16, 2.76, coat);
-  for (const d of [2.5, -2.4, -3.2]) add(0, 0.22, d, 0.6, 0.22, 0.25, DARK);
+  for (const d of [2.5, -2.4, -3.2])
+    add(0, 0.24, d, 0.62, 0.24, -10, DARK, 0, way / -0.24);
   for (const a of [-0.45, 0.45]) {
     add(a, 0.5, 3.36, 0.1, 0.07, 0.03, [1, 0.9, 0.7], 1.6);
     add(a, 0.45, -3.86, 0.1, 0.06, 0.03, [0.9, 0.05, 0.03], 0.8);
@@ -550,4 +550,8 @@ export const createLife = (
   hooks: Hooks,
   done: Set<string>,
 ): Life =>
-  land.id === "works" ? works(land, e, hooks) : town(land, e, hooks, done);
+  land.id === "works"
+    ? works(land, e, hooks)
+    : land.id === "room"
+      ? alive(e, hooks)
+      : town(land, e, hooks, done);
