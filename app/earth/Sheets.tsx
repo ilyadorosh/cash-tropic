@@ -1,3 +1,4 @@
+import { remember, Words } from "../components/words";
 import { recordTopic } from "../game/NpcMemory";
 import type { NPCDialogue } from "../game/types";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -54,7 +55,14 @@ export function Sheet({
   );
 }
 
-export type Page = "menu" | "map" | "sign" | "friends" | "trip";
+export type Page =
+  | "menu"
+  | "map"
+  | "sign"
+  | "friends"
+  | "trip"
+  | "garage"
+  | "speed";
 
 /** The board on the platform: where the S-Bahn goes, and what is left there. */
 export function Board({ goal, go }: { goal: Goal; go(id: Trip["id"]): void }) {
@@ -152,10 +160,12 @@ export function Menu({
       goal.night ? "Day" : "Night",
       () => dusk(!goal.night),
     ],
+    ["🔧", "Garage", () => open("garage")],
     ["📣", "Ask", ask],
     ["✍️", "Sign", () => open("sign")],
     ["👥", "Together", () => open("friends")],
     ["📋", "Copy", copy],
+    ["📊", "Speed", () => open("speed")],
     ...(link
       ? [
           ["🔗", whose === "ours" ? "Link" : "Other device", link] as [
@@ -182,7 +192,7 @@ export function Menu({
               className="ui-btn ui-go"
               onClick={() => start(now.id)}
             >
-              Take me there
+              {now.job ? `Start · ${now.job.pay} €` : "Take me there"}
             </button>
           </div>
         )) || (
@@ -380,7 +390,7 @@ function aloud(text: string) {
   words.rate = 0.85;
   speechSynthesis.speak(words);
 }
-function Listen({ text }: { text: string }) {
+export function Listen({ text }: { text: string }) {
   if (!("speechSynthesis" in window)) return null;
   return (
     <button
@@ -535,6 +545,7 @@ function Asking({ chat, site }: { chat: Chat; site: Site }) {
   const ask = async (what: string) => {
     const said = what.trim();
     if (!said || busy) return;
+    remember(said);
     setText("");
     setBusy(true);
     const before = all.map((s) => ({ you: !!s.you, text: s.de }));
@@ -578,7 +589,7 @@ function Asking({ chat, site }: { chat: Chat; site: Site }) {
         {busy && <p>…</p>}
       </div>
       {all.length === 1 && (
-        <div className={styles.row}>
+        <div className={`${styles.row} ${styles.line}`}>
           {[...FIRST, THEN[site.where().land]].map(([de, en]) => (
             <button
               key={de}
@@ -617,6 +628,7 @@ function Asking({ chat, site }: { chat: Chat; site: Site }) {
           Say
         </button>
       </form>
+      <Words text={text} write={setText} lang="de" />
       <p className={styles.small}>
         {plain
           ? "Nobody could answer that right now, so this is one of their usual lines."

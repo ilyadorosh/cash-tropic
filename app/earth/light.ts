@@ -903,7 +903,13 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
   const thick = new Float32Array(CLOUDS);
   const steam = new Float32Array(CLOUDS);
 
+  const about = gl.getExtension("WEBGL_debug_renderer_info");
   return {
+    /** What the graphics chip calls itself. */
+    name: String(
+      gl.getParameter(about ? about.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ??
+        "",
+    ),
     /** Something that shines, without being part of the land. */
     lamp(x: number, y: number, z: number, n: number) {
       const [a, b, c] = [x, y, z].map((v) => Math.floor(v / 4));

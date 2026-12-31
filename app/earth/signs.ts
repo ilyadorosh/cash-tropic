@@ -338,6 +338,7 @@ export const STOPS: Stop[] = [
   { id: "museum", name: "Museum", icon: "🏛️", x: 341.5, z: 190, yaw: 0 },
   { id: "market", name: "Market", icon: "⛲", x: 452, z: 178, yaw: 2.7 },
   { id: "castle", name: "Castle", icon: "🏰", x: 474, z: 126, yaw: 3.14 },
+  { id: "hotel", name: "Hotel", icon: "🏨", x: 470, z: 236, yaw: 0.9 },
   { id: "lorenz", name: "St. Lorenz", icon: "⛪", x: 440, z: 247, yaw: 1.57 },
   {
     id: "fuerth",

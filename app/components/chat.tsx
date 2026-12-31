@@ -91,6 +91,7 @@ const GameChatNav = dynamic(
 );
 import SwapDemo from "@/app/components/SwapDemo";
 import { ChatStart, KNOWN } from "./chat-start";
+import { remember, Words } from "./words";
 import { barStyles as tool, More, type Tool, Verbs, Who } from "./chat-tools";
 import { Looks } from "../looks/Looks";
 import { BLANK } from "./chat-templates";
@@ -836,6 +837,7 @@ function ChatInner() {
       matchCommand.invoke();
       return;
     }
+    remember(userInput);
     setIsLoading(true);
     chatStore
       .onUserInput(userInput, attachImages)
@@ -1602,6 +1604,7 @@ function ChatInner() {
             ↓ {Locale.Chat.InputActions.ToBottom}
           </button>
         )}
+        <Words text={userInput} write={setUserInput} lang="en" small />
         <div className={tool.box}>
           <textarea
             id="chat-input"

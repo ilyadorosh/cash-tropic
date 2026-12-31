@@ -826,6 +826,10 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
+.root[data-busy] .said {
+  top: calc(158px + env(safe-area-inset-top));
+}
+
 .said {
   position: absolute;
   top: calc(92px + env(safe-area-inset-top));
@@ -849,6 +853,11 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   &[data-on] {
     opacity: 1;
     transform: translate(-50%, 0);
+  }
+
+  // No empty box while it goes.
+  &:empty {
+    visibility: hidden;
   }
 }
 
@@ -1021,6 +1030,10 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 
     &[data-trip="night"] {
       background: linear-gradient(105deg, #0d1226, #22305a 70%, #6b5a5c);
+    }
+
+    &[data-trip="days"] {
+      background: linear-gradient(105deg, #1f3a4d, #3f6c78 64%, #d59a6b);
     }
 
     &[data-trip="works"] {
@@ -1329,5 +1342,16 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   .act button {
     animation: none;
     transition: none;
+  }
+}
+
+// Side by side, and the rest is a swipe away.
+.line {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  button {
+    flex: none;
   }
 }

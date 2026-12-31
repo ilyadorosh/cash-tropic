@@ -1,5 +1,6 @@
 import { type Ride, RIDES } from "./campus";
 import { places, shape as drawn, STATION as PLATFORM } from "./city";
+import { DAYS } from "./jobs";
 import { shape as valley } from "./land";
 import { type Level, LEVELS, NIGHTS, SHIFTS, SITES } from "./levels";
 import type { Bend } from "./light";
@@ -347,7 +348,7 @@ export const LANDS = { town, works, city };
 
 /** Where the S-Bahn goes. Some places are worth going to twice. */
 export interface Trip {
-  id: "town" | "night" | "works" | "city";
+  id: "town" | "night" | "works" | "city" | "days";
   land: Land["id"];
   icon: string;
   name: string;
@@ -376,6 +377,16 @@ export const TRIPS: Trip[] = [
     line: "The same streets, and only the lanterns",
     night: true,
     levels: NIGHTS,
+  },
+  {
+    id: "days",
+    land: "town",
+    icon: "🏨",
+    name: "Day one",
+    de: "Der erste Tag",
+    line: "A job in a hotel, a clock, and neighbours",
+    night: false,
+    levels: DAYS,
   },
   {
     id: "works",

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   type PointerEvent,
   type ReactNode,
   useEffect,
@@ -17,6 +18,9 @@ import { RING } from "./land";
 import { Journey } from "./Journey";
 import { LANDS, type Trip, TRIPS } from "./lands";
 import type { Level } from "./levels";
+import { ahead, EMPTY, PARTS } from "./purse";
+import { Speed } from "./Speed";
+import { Clock, Garage, Offer, Result } from "./Work";
 import type { Kind } from "./machines";
 import { type Piece, STONE } from "./matter";
 import {
@@ -36,6 +40,7 @@ import {
   cubic,
   type Facts,
   type Goal,
+  type Payday,
   HAND,
   MACHINES,
   steered,
@@ -127,7 +132,13 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     step: 0,
     trip: "town",
     night: false,
+    busy: false,
+    purse: EMPTY,
   });
+  /** How the last job went, until you have read it. */
+  const [payday, setPayday] = useState<Payday | null>(null);
+  /** The job you don't want right now. */
+  const [later, setLater] = useState("");
   /** You sit in the train. there: the doors open. */
   const [journey, setJourney] = useState<{ to: Trip; there: boolean } | null>(
     null,
@@ -152,6 +163,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     near: "",
     others: 0,
     role: "alone",
+    left: -1,
+    cargo: 0,
   });
   /** The table for building, and what you hold there. */
   const [grip, setGrip] = useState<Grip>(NOTHING);
@@ -203,6 +216,13 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           setWon(l);
           bell(784, 0.05);
           buzz([12, 50, 24]);
+        },
+        payday: (p) => {
+          setPayday(p);
+          setLater("");
+          if (p.why) return;
+          bell(784, 0.05);
+          bell(1047, 0.05, 0.12);
         },
         read: (sign) => {
           setReading(sign);
@@ -464,6 +484,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   useEffect(() => {
     if (company) setPage((p) => (p === "friends" ? null : p));
   }, [company]);
+  useEffect(() => site.current?.wait(!!page), [page]);
   useEffect(() => {
     if (!said) return;
     const t = setTimeout(() => setSaid(""), 4000);
@@ -480,6 +501,14 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     return () => clearTimeout(t);
   }, [won]);
 
+  const meter = useCallback(() => site.current?.meter(), []);
+  const race = useCallback(() => site.current?.race(), []);
+  function work(id: string) {
+    setPayday(null);
+    setLater("");
+    site.current?.start(id);
+    setKind(site.current?.mode() ?? "foot");
+  }
   /** By S-Bahn. The ride is as long as it takes, and never too short to see. */
   async function leave(id: Trip["id"]) {
     const to = TRIPS.find((t) => t.id === id)!;
@@ -491,6 +520,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     shut();
     setHere("");
     setWon(null);
+    setPayday(null);
+    setLater("");
     setJourney({ to, there: false });
     bell(523, 0.04);
     bell(392, 0.04, 0.22);
@@ -711,8 +742,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         start={(id) => {
           setWon(null);
           shut();
-          site.current?.start(id);
-          setKind(site.current?.mode() ?? "foot");
+          work(id);
         }}
         dusk={(on) => {
           site.current?.dusk(on);
@@ -792,6 +822,14 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   ) : page === "trip" ? (
     <Sheet title="Where to?" close={shut} key="trip">
       <Board goal={goal} go={(id) => void leave(id)} />
+    </Sheet>
+  ) : page === "speed" ? (
+    <Sheet title="Speed" close={shut} key="speed">
+      <Speed read={meter} race={race} />
+    </Sheet>
+  ) : page === "garage" ? (
+    <Sheet title="Garage" close={shut} key="garage">
+      <Garage purse={goal.purse} buy={(id) => void site.current?.buy(id)} />
     </Sheet>
   ) : page === "map" ? (
     <Sheet title="Where to?" close={shut} size="tall" key="map">
@@ -894,6 +932,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     <div
       ref={root}
       className={`ui ${styles.root}`}
+      data-busy={goal.busy || undefined}
       data-open={sheet ? "" : undefined}
       data-touch={touch || undefined}
       data-seen={SEEN[seen]?.toLowerCase()}
@@ -1120,6 +1159,49 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
                 ))}
               </div>
             </div>
+          )}
+        </>
+      )}
+      {ready && !sheet && !journey && !building && goal.level?.job && (
+        <>
+          {goal.busy && facts.left >= 0 && (
+            <Clock
+              facts={facts}
+              job={goal.level.job}
+              quit={() => site.current?.quit()}
+            />
+          )}
+          {payday ? (
+            <Result
+              day={payday}
+              next={() => {
+                if (payday.why) setLater(goal.level!.id);
+                setPayday(null);
+              }}
+              again={() => work(goal.level!.id)}
+              garage={
+                PARTS.some((p) => {
+                  const step = ahead(goal.purse, p);
+                  return step && step.price <= goal.purse.money;
+                })
+                  ? () => {
+                      setPayday(null);
+                      show("garage");
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            !goal.busy &&
+            later !== goal.level.id && (
+              <Offer
+                key={goal.level.id}
+                level={goal.level}
+                money={goal.purse.money}
+                start={() => work(goal.level!.id)}
+                later={() => setLater(goal.level!.id)}
+              />
+            )
           )}
         </>
       )}

@@ -64,6 +64,14 @@ export interface Machine {
   to?: number;
   way?: number;
   look?: number;
+  /** What you had built in: so many times as quick, and as good in a corner. */
+  tune?: { pace: number; grip: number };
+  /** You are in a hurry. Nobody brakes for you now, and the river is open. */
+  wild?: boolean;
+  /** How hard it hit something just now. Whoever reads it puts it back to 0. */
+  hit?: number;
+  /** You are climbing, and not higher than this. */
+  climb?: number;
 }
 
 /** Cells per second, at full speed. */
@@ -231,6 +239,9 @@ function kerb(e: Earth, x: number, z: number, from: number) {
 }
 const wet = (e: Earth, x: number, z: number, y: number) =>
   e.get(Math.floor(x), y, Math.floor(z)) === WATER;
+/** It stands in the river, and not only with one wheel. */
+export const soaked = (e: Earth, m: Machine) =>
+  wet(e, m.x, m.z, Math.round(m.y));
 /** How far it could go like this from here, and how high that is. */
 function road(e: Earth, from: number[], yaw: number, most: number) {
   let y = from[1];
@@ -336,7 +347,9 @@ function drive(m: Machine, e: Earth, hands: Hands, dt: number) {
   const fast = Math.abs(m.speed);
   // Nobody takes a sharp corner at full speed.
   const under = e.get(Math.floor(m.x), Math.round(m.y) - 1, Math.floor(m.z));
-  const pace = under >= ASPHALT && under <= EDGE ? PACE.fast : PACE.car;
+  const pace =
+    (under >= ASPHALT && under <= EDGE ? PACE.fast : PACE.car) *
+    (m.tune?.pace ?? 1);
   const want = Math.min(
     gas * pace * (gas < 0 ? 0.4 : 1 - Math.abs(steer) * 0.35),
     pace / (1 + bend * 4),
@@ -360,18 +373,21 @@ function drive(m: Machine, e: Earth, hands: Hands, dt: number) {
       steer = clamp(steer - help * near * 1.4, -1, 1);
     }
     // Slower before the wall is there, but never standing still.
-    if (near > 0.4 && fast > 9) m.speed *= 1 - near * dt * 3;
+    // In a hurry that is up to you.
+    if (near > 0.4 && fast > 9) m.speed *= 1 - near * dt * (m.wild ? 0.6 : 3);
   }
   const quick =
     (3 * clamp((want > 0 ? Math.max(2.5, m.speed) : m.speed) / 7, -1, 1)) /
-    (1 + Math.max(0, fast - 12) / 18);
+    (1 + Math.max(0, fast - 12) / (18 * (m.tune?.grip ?? 1)));
   m.turn += (-steer * quick - m.turn) * ease(dt, 0.09);
   m.yaw += m.turn * dt;
 
   const way = m.speed * dt;
   const [dx, dz] = [Math.sin(m.yaw) * way, Math.cos(m.yaw) * way];
   // The bank of a river is as good as a wall, as long as you are not in it.
-  const dry = !wet(e, m.x, m.z, e.top(m.x, m.z, m.y + 1));
+  // Unless you are in a hurry, and much too fast.
+  const dry =
+    !(m.wild && fast > 22) && !wet(e, m.x, m.z, e.top(m.x, m.z, m.y + 1));
   const at = (x: number, z: number) => {
     const [a, b] = [clamp(x, 3, NX - 3), clamp(z, 3, NZ - 3)];
     if (wheels(e, m, a, b, dry) === null) return false;
@@ -388,6 +404,15 @@ function drive(m: Machine, e: Earth, hands: Hands, dt: number) {
     const slide = Math.abs(dx) > Math.abs(dz) ? [dx, 0] : [0, dz];
     const other = slide[0] ? [0, dz] : [dx, 0];
     const free = [slide, other].find(([a, b]) => at(m.x + a, m.z + b));
+    // What is left of the speed, seen from the wall, went into the wall.
+    const into = free ? Math.abs((free[0] ? dz : dx) / dt) : Math.abs(m.speed);
+    if (into > (m.hit ?? 0)) m.hit = into;
+    // Head on, it bounces off.
+    if (m.wild && !free && fast > 16) {
+      m.speed *= -0.35;
+      m.busy = -0.45;
+      m.way = undefined;
+    }
     if (free) {
       const along = Math.atan2(free[0] * way, free[1] * way);
       m.yaw += wrap(along - m.yaw) * ease(dt, 0.12);
@@ -428,6 +453,10 @@ function room(e: Earth, x: number, y: number, z: number, r: number, h: number) {
 }
 const TALL = 0.9;
 
+/** How high a bank can be, for somebody who climbs out of the river. */
+const BANK = 13;
+/** How high an edge can be that you pull yourself up on. */
+const REACH = 5;
 function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
   const [gx, gz] = hands.go ?? [
     Math.sin(m.yaw) * hands.gas,
@@ -436,7 +465,9 @@ function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
   const wet = e.get(Math.floor(m.x), Math.floor(m.y + 0.5), Math.floor(m.z));
   const swim = wet === WATER;
   const far = Math.min(1, Math.hypot(gx, gz));
-  m.speed += (far * PACE.foot * (swim ? 0.6 : 1) - m.speed) * ease(dt, 0.05);
+  m.speed +=
+    (far * PACE.foot * (m.tune?.pace ?? 1) * (swim ? 0.6 : 1) - m.speed) *
+    ease(dt, 0.05);
   if (far > 0.05) {
     m.yaw += wrap(Math.atan2(gx, gz) - m.yaw) * ease(dt, 0.05);
     m.turn = Math.atan2(gx, gz);
@@ -451,6 +482,10 @@ function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
   const { deck = -9 } = hands;
   const stands = !room(e, m.x, m.y - 0.08, m.z, r, 0.1) || m.y <= deck + 0.03;
   let hop = !!hands.jump;
+  // Up a bank or a ledge, as long as you push against it: always out of the
+  // water, and elsewhere if you jump and can reach the edge.
+  let top = swim ? m.y + BANK : m.climb;
+  let climbs = false;
   for (const [dx, dz] of [
     [Math.sin(m.turn) * m.speed * dt, 0],
     [0, Math.cos(m.turn) * m.speed * dt],
@@ -471,8 +506,18 @@ function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
       m.fall = 0;
     } else if (hands.hop && far > 0.5 && room(e, x, up + 1, z, r, TALL))
       hop = true;
+    if (far <= 0.5) continue;
+    if (hands.jump && stands)
+      for (let k = 2; k <= REACH; k++)
+        if (room(e, x, up - 1 + k, z, r, TALL)) {
+          top = up + k;
+          break;
+        }
+    if (top !== undefined && m.y < top) climbs = true;
   }
-  if (swim) m.fall += ((hop ? 5 : 2.4) - m.fall) * ease(dt, 0.15);
+  m.climb = climbs ? top : undefined;
+  if (climbs) m.fall = 6;
+  else if (swim) m.fall += ((hop ? 5 : 2.4) - m.fall) * ease(dt, 0.15);
   else if (stands && m.fall <= 0) m.fall = hop ? 13.5 : 0;
   else m.fall -= 38 * dt;
   let way = clamp(m.fall * dt, -0.9, 0.9);

@@ -18,7 +18,9 @@ import {
 } from "./keep";
 import { RING, ringAt } from "./land";
 import { LANDS, type Trip, TRIPS, type Way } from "./lands";
+import { type Mishap, paid, shift, THERE, TOW } from "./jobs";
 import type { Level } from "./levels";
+import * as purse from "./purse";
 import { createLife, type Life } from "./life";
 import { createRoute } from "./trail";
 import { under } from "./rails";
@@ -34,6 +36,7 @@ import {
   type Machine,
   run,
   spot,
+  soaked,
   start,
   wrap,
 } from "./machines";
@@ -196,6 +199,9 @@ export interface Facts {
   /** Digging together: how many others are here, and whose land it is. */
   others: number;
   role: "alone" | "host" | "guest";
+  /** Seconds left at work, or -1. And what is still in one piece. */
+  left: number;
+  cargo: number;
 }
 /** What the panel shows of a plan. */
 export interface Talk {
@@ -219,6 +225,19 @@ export interface Goal {
   step: number;
   trip: Trip["id"];
   night: boolean;
+  /** You are at work, and the clock is running. */
+  busy: boolean;
+  purse: purse.Purse;
+}
+/** How a job ended. */
+export interface Payday {
+  level: Level;
+  /** Nothing, if it went well. */
+  why?: Mishap;
+  pay: number;
+  tip: number;
+  /** What is in your purse now. */
+  money: number;
 }
 /** Somebody you talk to, and what they just said. */
 export interface Chat {
@@ -253,6 +272,8 @@ export function createSite(
     goal(g: Goal): void;
     /** You finished a level. */
     won(l: Level): void;
+    /** A job is over, one way or the other. */
+    payday(p: Payday): void;
     chat(c: Chat | null): void;
     /** What you hold while you build. */
     build(g: Grip): void;
@@ -316,6 +337,19 @@ export function createSite(
   /** One thing to do at a time, and what is done already. */
   let level: Level | null = null;
   let done = new Set<string>();
+  /** The job you are at. The clock starts with your first step. */
+  let job: {
+    left: number;
+    hits: number;
+    off: boolean;
+    from: [number, number];
+    at: number;
+    /** Where the car last had ground under it. */
+    dry?: [number, number, number];
+  } | null = null;
+  /** The clock stands still while you read something. */
+  let waits = false;
+  let money = purse.open();
   let blocks = 0;
   let chatting = -1;
   /** Where your finger is, or nothing: then it is the middle that counts. */
@@ -478,6 +512,8 @@ export function createSite(
       step,
       trip: trip.id,
       night: dark,
+      busy: !!job,
+      purse: money,
     });
   }
   /** Where the light stands right now. */
@@ -487,6 +523,7 @@ export function createSite(
   function pick(l: Level | null) {
     level = l;
     step = 0;
+    knockOff();
     while (l?.points && step < l.points.length && life.did(l.id, step)) step++;
     dark = l?.night ?? trip.night;
   }
@@ -496,9 +533,77 @@ export function createSite(
     return (
       [...trip.levels.slice(i + 1), ...trip.levels].find(
         (q) => !done.has(q.id) && !q.side,
-      ) ?? null
+      ) ?? (trip.id === "days" ? shift(money.jobs) : null)
     );
   };
+
+  // ── Work ──────────────────────────────────────────────────────────────────
+
+  const wallet = (next: purse.Purse) => {
+    money = next;
+    purse.keep(next);
+    tuneUp();
+  };
+  /** Builds what you bought into whatever you steer. */
+  function tuneUp() {
+    [walker, ...fleet].forEach(
+      (m) => m && (m.tune = purse.tuned(money, m.kind)),
+    );
+  }
+  const knockOff = () => {
+    job = null;
+    fleet.forEach((m) => (m.wild = false));
+  };
+  const bumps = (l: Level) => l.job!.load!.n + purse.spare(money);
+  /** It went wrong. It costs a little, and you can try again at once. */
+  function lose(l: Level, why: Mishap) {
+    const dry = job?.dry ?? [me.x, me.y, me.z];
+    const cost = why === "late" || !l.job!.pay ? 0 : Math.min(TOW, money.money);
+    wallet({ ...money, money: money.money - cost, row: 0 });
+    pick(l);
+    if (why === "wet") {
+      sit(walker);
+      // You got out in time, and stand on the bank.
+      [me.x, me.y, me.z] = dry;
+      me.speed = me.fall = 0;
+    }
+    shake = Math.max(shake, 0.5);
+    bell(why === "late" ? 196 : 110, 0.06);
+    navigator.vibrate?.([30, 40, 60]);
+    tell.payday({ level: l, why, pay: -cost, tip: 0, money: money.money });
+    goal();
+  }
+  /** The clock, the bumps and the river, in every small step of the game. */
+  function toil() {
+    if (!job || !level?.job || waits || build.on) return;
+    const l = level;
+    if (!job.off) {
+      const [x, z] = job.from;
+      if (Math.hypot(me.x - x, me.z - z) < 0.8) return;
+      job.off = true;
+    }
+    job.left -= STEP;
+    const hit = me.hit ?? 0;
+    me.hit = 0;
+    if (hit > 13 && clock - job.at > 0.7) {
+      job.at = clock;
+      shake = Math.max(shake, clamp(hit / 60, 0.2, 0.7));
+      navigator.vibrate?.(hit > 24 ? 50 : 22);
+      bell(74, 0.05);
+      const { load } = l.job!;
+      if (load && (step > 0 || l.points!.length === 1)) {
+        job.hits += hit > 34 ? 2 : 1;
+        if (job.hits >= bumps(l)) return lose(l, "gone");
+        if (load.bump) tell.say(load.bump);
+      }
+    }
+    if (me.kind === "car") {
+      if (soaked(e, me)) return lose(l, "wet");
+      if (Math.abs(me.y - e.top(me.x, me.z, me.y + 1)) < 0.5)
+        job.dry = [me.x, me.y, me.z];
+    }
+    if (job.left <= 0) lose(l, "late");
+  }
   /** One of several steps is done. */
   function onward(l: Level) {
     step++;
@@ -526,6 +631,26 @@ export function createSite(
     );
   }
   function win(l: Level) {
+    if (l.job) {
+      if (level !== l || !job) return;
+      const { pay, tip } = paid(l.job, job.left, job.hits);
+      const row = money.row + 1;
+      wallet({
+        ...money,
+        money: money.money + pay + tip,
+        jobs: money.jobs + 1,
+        row,
+        best: Math.max(row, money.best),
+      });
+      if (trip.levels.includes(l)) {
+        done.add(l.id);
+        keepDone(Array.from(done)).catch(() => {});
+      }
+      me.speed *= 0.2;
+      tell.payday({ level: l, pay, tip, money: money.money });
+      pick(upcoming(l));
+      return goal();
+    }
     if (done.has(l.id)) {
       // Done once more, just for the joy of it.
       if (level === l) {
@@ -762,7 +887,7 @@ export function createSite(
       if (far(s) < 3.4)
         all.push({ far: far(s), label: `Read: ${s.title}`, go: () => read(s) });
     all.push(...life.near(me));
-    if (level?.verb && step < level.points!.length) {
+    if (level?.verb && !level.job && step < level.points!.length) {
       const [x, z] = goalAt(level);
       const l = level;
       if (Math.hypot(x + 0.5 - me.x, z + 0.5 - me.z) < 3.2)
@@ -1053,6 +1178,7 @@ export function createSite(
       host?.tell({ t: "fall", ...f });
     }
     if (role !== "alone") share();
+    toil();
     clock += STEP;
     if (e.load >= HOLD && (h.dig || me.kind === "borer") && count % 60 === 0)
       tell.say("Your load is full. It has to go somewhere.");
@@ -2398,6 +2524,8 @@ export function createSite(
     }
   }
 
+  /** Where the time of a picture goes: all of it, and four parts of ours. */
+  const meter = { ms: [16, 0, 0, 0, 0], slow: 0, all: 0 };
   function beat(now: number) {
     frame = requestAnimationFrame(beat);
     try {
@@ -2409,9 +2537,11 @@ export function createSite(
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (between) return;
+    const t0 = performance.now();
     night += clamp(Number(dark) - night, -dt / 2.6, dt / 2.6);
     owed = Math.min(owed + dt, STEP * 4);
     for (; owed >= STEP; owed -= STEP) moment();
+    const t1 = performance.now();
     // The screen says how many pixels it can take.
     slow += (dt - slow) * 0.08;
     if (++count % 20 === 0 && !fixed) {
@@ -2429,14 +2559,21 @@ export function createSite(
       d.thick = 4 * Math.min(1, age * 5) * Math.exp(-age / 2.3);
     });
     guide();
+    const t2 = performance.now();
     const v = eyes(dt);
     last3 = v;
     target(v);
     light.draw(v, crowd(v));
+    const t3 = performance.now();
     sketch(v);
     chart.some(2);
     if (radar && count % 2) scan(radar);
     if (count % 12 === 0) survey();
+    const t4 = performance.now();
+    if (dt > 0.034) meter.slow++;
+    meter.all++;
+    const last4 = [dt * 1000, t1 - t0, t2 - t1, t3 - t2, t4 - t3];
+    last4.forEach((ms, k) => (meter.ms[k] += (ms - meter.ms[k]) * 0.06));
     if (clock - savedAt > 8) void save();
     if (land.id === "city" && map.shared() && clock > askAt && !saving) {
       askAt = clock + 20;
@@ -2481,9 +2618,13 @@ export function createSite(
       const p = ringAt(i);
       if (!e.solid(p.x, p.y, p.z)) parts++;
     }
-    if (level?.points && !level.verb) {
+    if (level?.points && !level.verb && (!level.job || job)) {
       const [x, z] = goalAt(level);
-      if (Math.hypot(x - me.x, z - me.z) < 15) onward(level);
+      const near = !level.job ? 15 : me.kind === "foot" ? 3 : THERE;
+      if (Math.hypot(x - me.x, z - me.z) < near) {
+        if (level.job && step < level.points.length - 1) bell(660, 0.05);
+        onward(level);
+      }
     }
     for (const l of trip.levels)
       if (l.near && !done.has(l.id))
@@ -2521,6 +2662,8 @@ export function createSite(
       near,
       others: others.size,
       role,
+      left: job ? Math.ceil(job.left) : -1,
+      cargo: job && level?.job?.load ? bumps(level) - job.hits : 0,
     });
   }
 
@@ -2625,6 +2768,7 @@ export function createSite(
       m.y = e.top(x, z, land.far ? land.far + 5 : undefined);
       return m;
     });
+    tuneUp();
     people = settle(e, land.homes, land.voices);
     if (land.id === "city" && role !== "guest")
       people.push(
@@ -2883,11 +3027,24 @@ export function createSite(
     tap,
     /** Does this first. If it is far away, you go there. */
     start(id: string, there = true) {
-      const l = trip.levels.find((q) => q.id === id);
+      const l = level?.id === id ? level : trip.levels.find((q) => q.id === id);
       if (!l) return;
-      pick(l);
       if (there) this.travel(l.start);
+      pick(l);
       if (l.ride) this.use(l.ride);
+      if (l.job) {
+        look.zoom = Math.max(look.zoom, 1);
+        me.speed = 0;
+        me.hit = 0;
+        me.wild = me.kind === "car";
+        job = {
+          left: l.job.limit,
+          hits: 0,
+          off: false,
+          from: [me.x, me.z],
+          at: -9,
+        };
+      }
       goal();
     },
     /**
@@ -2917,6 +3074,24 @@ export function createSite(
       walker.yaw = look.yaw = yaw;
       seen = { x: me.x, y: me.y + 1, z: me.z };
       tell.kind("foot");
+      goal();
+    },
+    /** Builds something better into one of your machines. */
+    buy(id: purse.Part["id"]) {
+      const next = purse.buy(money, id);
+      if (!next) return false;
+      wallet(next);
+      bell(988, 0.05);
+      goal();
+      return true;
+    },
+    wait(on: boolean) {
+      waits = on;
+    },
+    /** Not today. The clock stops, and nobody pays. */
+    quit() {
+      if (!job || !level) return;
+      pick(level);
       goal();
     },
     /** Lets the sun set, or brings the morning back. */
@@ -3052,6 +3227,8 @@ export function createSite(
       build.close();
       const stop = land.stops.find((s) => s.id === id);
       if (!stop) return false;
+      // Whoever takes the U-Bahn isn't at work.
+      this.quit();
       if (me !== walker) sit(walker);
       ride = null;
       errand = null;
@@ -3163,6 +3340,48 @@ export function createSite(
       area = n;
       fit();
     },
+    /** What this device makes of it, right now. */
+    meter: () => ({
+      ms: [...meter.ms],
+      slow: meter.slow,
+      all: meter.all,
+      size: [canvas.width, canvas.height] as const,
+      screen: [
+        Math.round(canvas.clientWidth * (devicePixelRatio || 1)),
+        Math.round(canvas.clientHeight * (devicePixelRatio || 1)),
+      ] as const,
+      land: e.cells.length,
+      gpu: light.name,
+    }),
+    /** Draws the same picture in several sizes, and says how long each takes. */
+    async race() {
+      const was = area;
+      const out: Array<{ pixels: number; ms: number }> = [];
+      fixed = true;
+      const wait = (n: number) =>
+        new Promise<number>((done) => {
+          const from = performance.now();
+          let k = 0;
+          const one = () =>
+            ++k > n
+              ? done((performance.now() - from) / n)
+              : requestAnimationFrame(one);
+          requestAnimationFrame(one);
+        });
+      for (const pixels of [80_000, 160_000, 320_000, 640_000]) {
+        area = pixels;
+        fit();
+        await wait(12);
+        const ms = await wait(45);
+        out.push({ pixels: canvas.width * canvas.height, ms });
+        // It only gets worse from here.
+        if (ms > 60 && out.length > 1) break;
+      }
+      area = was;
+      fixed = false;
+      fit();
+      return out;
+    },
     /** For tests. */
     peek: () => ({
       role,
@@ -3182,6 +3401,8 @@ export function createSite(
       signs,
       book,
       level,
+      job,
+      money,
       done,
       view: last3,
       lead,

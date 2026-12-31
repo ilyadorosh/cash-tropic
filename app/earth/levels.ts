@@ -1,4 +1,5 @@
 import { BED, MUSEUM } from "./campus";
+import type { Job } from "./jobs";
 import type { Kind } from "./machines";
 import { CLIMBS, NOON, WISH } from "./sights";
 import { RING } from "./land";
@@ -33,6 +34,8 @@ export interface Level {
   night?: boolean;
   /** Only if you choose it. It never comes by itself. */
   side?: boolean;
+  /** Somebody pays for it, there is a clock, and it can go wrong. */
+  job?: Job;
   after: string;
 }
 export const LEVELS: Level[] = [
