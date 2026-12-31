@@ -1,0 +1,22 @@
+@each $weight in 500, 600, 700 {
+  @font-face {
+    font-family: "Fredoka";
+    font-weight: $weight;
+    font-display: swap;
+    src: url("/fonts/fredoka-latin-#{$weight}-normal.woff2") format("woff2");
+  }
+}
+
+.root {
+  position: fixed;
+  inset: 0;
+
+  // Nothing sits above it here.
+  :global(.cz-hud) {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  :global(.cz .cz-slip) {
+    top: calc(106px + env(safe-area-inset-top, 0px));
+  }
+}

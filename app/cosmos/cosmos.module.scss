@@ -1,22 +1,14 @@
-@each $weight in 500, 600, 700 {
-  @font-face {
-    font-family: "Fredoka";
-    font-weight: $weight;
-    font-display: swap;
-    src: url("/fonts/fredoka-latin-#{$weight}-normal.woff2") format("woff2");
-  }
+// B612 was drawn for the cockpits of Airbus.
+@font-face {
+  font-family: "B612";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/b612-latin-400-normal.woff2") format("woff2");
 }
 
-.root {
+.root,
+.sky {
   position: absolute;
   inset: 0;
-
-  // The game menu sits in the top corner, so the sky starts below it.
-  :global(.cz-hud) {
-    padding-top: calc(52px + env(safe-area-inset-top, 0px));
-  }
-
-  :global(.cz .cz-slip) {
-    top: calc(158px + env(safe-area-inset-top, 0px));
-  }
+  background: #040b14;
 }

@@ -66,7 +66,7 @@ export const CATALOG: CatalogSection[] = [
       },
       {
         title: "Slingshot Cosmos",
-        note: "Be a small planet, throw black holes, become a star.",
+        note: "Press on space, it bends, and you fall along the curve.",
         href: "/game?mode=cosmos",
       },
       {

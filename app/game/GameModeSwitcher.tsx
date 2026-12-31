@@ -25,6 +25,8 @@ interface GameModeSwitcherProps {
   onChange(mode: GameMode): void;
   /** Inside of a game's own menu, instead of on top of everything. */
   inline?: boolean;
+  /** Only a small icon, for a world that has its own controls. */
+  quiet?: boolean;
 }
 
 const modes: Array<{ id: GameMode; label: string; what: string }> = [
@@ -43,7 +45,7 @@ const modes: Array<{ id: GameMode; label: string; what: string }> = [
   {
     id: "cosmos",
     label: "Slingshot Cosmos",
-    what: "Be a planet, throw black holes",
+    what: "Bend space, become a star",
   },
   { id: "sort", label: "Sand Sort", what: "Race six ways to make order" },
   { id: "vice", label: "Vice Mitte", what: "Neon night in Nürnberg" },
@@ -61,6 +63,7 @@ export default function GameModeSwitcher({
   mode,
   onChange,
   inline,
+  quiet,
 }: GameModeSwitcherProps) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -88,17 +91,36 @@ export default function GameModeSwitcher({
   return (
     <nav
       aria-label="Games"
-      className={`ui ${styles.bar} ${inline ? styles.inline : ""}`}
+      className={`ui ${styles.bar} ${inline ? styles.inline : ""} ${
+        quiet ? styles.quiet : ""
+      }`}
     >
       <div ref={box}>
         <button
           type="button"
-          className="ui-btn"
+          className={quiet ? styles.orbit : "ui-btn"}
+          aria-label={quiet ? "Other worlds" : undefined}
+          title={quiet ? "Other worlds" : undefined}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {modes.find((m) => m.id === mode)?.label ?? "Games"}
-          <span aria-hidden="true">▾</span>
+          {quiet ? (
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <ellipse
+                cx="12"
+                cy="12"
+                rx="10"
+                ry="4"
+                transform="rotate(-28 12 12)"
+              />
+            </svg>
+          ) : (
+            <>
+              {modes.find((m) => m.id === mode)?.label ?? "Games"}
+              <span aria-hidden="true">▾</span>
+            </>
+          )}
         </button>
         {open && (
           <ul>
@@ -120,7 +142,7 @@ export default function GameModeSwitcher({
           </ul>
         )}
       </div>
-      <Looks />
+      {quiet ? null : <Looks />}
     </nav>
   );
 }

@@ -122,10 +122,15 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
     return () => window.removeEventListener(TRAVEL, go);
   }, []);
 
-  // This one has its own menu, and nothing lies on top of it.
-  const own = mode === "earth";
+  // These have their own controls, and nothing lies on top of them.
+  const own = mode === "earth" || mode === "cosmos";
   const games = (
-    <GameModeSwitcher mode={mode} onChange={changeMode} inline={own} />
+    <GameModeSwitcher
+      mode={mode}
+      onChange={changeMode}
+      inline={mode === "earth"}
+      quiet={mode === "cosmos"}
+    />
   );
   const renderMode = () => {
     switch (mode) {
@@ -136,7 +141,7 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
       case "ukraine":
         return <Ukraine onLeave={() => changeMode("3d")} />;
       case "cosmos":
-        return <Cosmos />;
+        return <Cosmos games={games} />;
       case "earth":
         return <Earthworks games={games} />;
       case "sort":

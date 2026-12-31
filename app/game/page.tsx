@@ -82,7 +82,7 @@ export function generateMetadata({ searchParams }: GamePageProps): Metadata {
       "Drive through a small Nuremberg and Fürth made of blocks. Talk to people, climb the towers, dig, and build.",
     sort: "Sort sand by hand, race six algorithms, and feel what twice as much costs.",
     cosmos:
-      "You are a small round planet. Fly by throwing mass away, lend it to black holes, and grow into a star.",
+      "You are a small planet. Press anywhere and space bends, so you fall along the curve, merge with other worlds, and grow into a star and a black hole.",
     kaivos: kaivosDescription,
     logistics: logisticsDescription,
     simcity: simCityDescription,
