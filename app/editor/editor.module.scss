@@ -1,0 +1,325 @@
+// The map on one side and the tools on the other, or below on a phone.
+.editor {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  height: 100dvh;
+  background: #101217;
+  color: #f2f3f5;
+  font:
+    400 15px/1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  -webkit-tap-highlight-color: transparent;
+
+  button,
+  input,
+  textarea {
+    font: inherit;
+  }
+
+  button {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.09);
+    color: inherit;
+    cursor: pointer;
+
+    &:active {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #6db3ff;
+      outline-offset: 2px;
+    }
+  }
+}
+
+.map {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    // The fingers belong to the map, not to the page.
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+
+    &[data-adds] {
+      cursor: crosshair;
+    }
+  }
+}
+
+.zoom {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    background: rgba(24, 27, 34, 0.72);
+    font-size: 18px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+}
+
+.stats {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(24, 27, 34, 0.72);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.tools {
+  width: 320px;
+  padding: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #181b22;
+
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 12px;
+
+    a {
+      color: #7fbcff;
+      text-decoration: none;
+    }
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 650;
+  }
+
+  ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+  }
+
+  details {
+    margin-top: 12px;
+    color: #a9afba;
+    font-size: 14px;
+  }
+
+  summary {
+    min-height: 32px;
+    cursor: pointer;
+  }
+}
+
+.pick {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+
+  button {
+    flex: 1 1 auto;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: none;
+    white-space: nowrap;
+    font-size: 14px;
+
+    &[aria-pressed="true"] {
+      background: #f2f3f5;
+      color: #15181d;
+      font-weight: 600;
+    }
+  }
+}
+
+.keep {
+  display: flex;
+  gap: 8px;
+
+  .save {
+    flex: 1;
+    background: #2f7df6;
+    font-weight: 600;
+
+    &:disabled {
+      background: rgba(255, 255, 255, 0.09);
+    }
+  }
+}
+
+.status {
+  min-height: 1.45em;
+  margin: 8px 2px 12px;
+  color: #a9afba;
+  font-size: 13px;
+}
+
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+
+  button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 58px;
+    padding: 4px;
+    font-size: 12px;
+    line-height: 1.2;
+
+    span {
+      font-size: 20px;
+    }
+
+    &[aria-pressed="true"] {
+      background: #f2f3f5;
+      color: #15181d;
+    }
+  }
+}
+
+.thing {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    color: #a9afba;
+    font-size: 12px;
+  }
+
+  [data-wide],
+  small {
+    grid-column: 1 / -1;
+  }
+
+  small {
+    color: #a9afba;
+  }
+
+  input,
+  textarea {
+    width: 100%;
+    min-height: 40px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.09);
+    color: #f2f3f5;
+    // Smaller, and an iPhone zooms the whole page in.
+    font-size: 16px;
+  }
+
+  input[type="color"] {
+    padding: 4px;
+  }
+
+  textarea {
+    min-height: 60px;
+    padding: 8px 10px;
+    resize: vertical;
+  }
+
+  .remove {
+    grid-column: 1 / -1;
+    color: #ff8f84;
+  }
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  button {
+    min-height: 36px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .editor {
+    flex-direction: column;
+  }
+
+  .tools {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    width: auto;
+    height: 44dvh;
+    padding: 12px 12px calc(14px + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+
+    // What you need most is the first thing under your thumb.
+    > * {
+      flex: none;
+    }
+  }
+
+  .kinds {
+    display: flex;
+    margin: 0 -12px 10px;
+    padding: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    button {
+      flex: none;
+      min-width: 74px;
+    }
+  }
+}
+
+@media (max-height: 500px) {
+  .tools {
+    width: 300px;
+    padding: 12px;
+  }
+}

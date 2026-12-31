@@ -75,6 +75,9 @@ export const inside = (x: number, y: number, z: number) =>
 export const isBuilt = (m: number) =>
   (m >= CONCRETE && m <= ROOF) || (m >= STONE && m <= BLUE) || m >= BRICK;
 const open = (m: number) => m === AIR || m === WATER;
+/** What was there before anybody built, or was dug out of it. */
+export const isGround = (m: number) =>
+  m === ROCK || m === SOIL || m === GRASS || m === DIRT;
 
 const SIDES = [
   [1, 0],
@@ -89,7 +92,7 @@ const REACH = 28;
 const BEAR = 1000;
 /** The further out a cell hangs, the heavier it weighs on its foot. */
 const LEVER = 0.5;
-/** Larger than this, a building is taken to stand. */
+/** Larger than this, a building is taken to stand, if it touches the ground. */
 const VAST = 24_000;
 
 export interface Piece {
@@ -118,6 +121,8 @@ export class Earth {
   private checkAt = 0;
   /** While somebody builds: what was there before, so it can be taken back. */
   log: Map<number, number> | null = null;
+  /** Walls that somebody put there by hand, where no map knows about them. */
+  laid: Set<number> | null = null;
   /** Hears of every change made here, for those who dig along. */
   onPut?: (i: number, was: number, m: number) => void;
   private awake = new Uint8Array(BX * BY * BZ);
@@ -148,6 +153,7 @@ export class Earth {
     this.cells[i0] = m;
     this.changes++;
     this.onPut?.(i0, was, m);
+    if (this.laid && isBuilt(m) && !isBuilt(was)) this.laid.add(i0);
     if (open(m) && !open(was)) this.miss(x, y, z, isBuilt(was));
     this.dirty.add((x >> 3) + BX * ((y >> 3) + BY * (z >> 3)));
     // Whoever leaned on this cell has to look again.
@@ -307,9 +313,105 @@ export class Earth {
     if (this.falls.length > 20) this.falls.shift();
   }
 
+  /**
+   * Walks through the whole land, a little in every moment, up from the ground
+   * through every wall. What it can't reach that way hangs in the air: it came
+   * out of a save, or what it lay on has slid away. Then it is looked at.
+   */
+  private *patrol(): Generator<void> {
+    const { cells } = this;
+    const been = new Uint32Array((NX * NY * NZ + 31) >> 5);
+    const isNew = (i: number) => {
+      const bit = 1 << (i & 31);
+      if (been[i >> 5] & bit) return false;
+      been[i >> 5] |= bit;
+      return true;
+    };
+    const way: number[] = [];
+    let busy = 0;
+    /** Everything that hangs together with what is in the list. */
+    const spread = function* (found?: number[]) {
+      while (way.length) {
+        const i = way.pop()!;
+        found?.push(i);
+        const x = i % NX;
+        const y = Math.floor(i / NX) % NY;
+        const z = Math.floor(i / (NX * NY));
+        const go = (j: number) => {
+          if (isBuilt(cells[j]) && isNew(j)) way.push(j);
+        };
+        if (y + 1 < NY) go(i + NX);
+        if (y > 0) go(i - NX);
+        if (x > 0) go(i - 1);
+        if (x + 1 < NX) go(i + 1);
+        if (z > 0) go(i - NX * NY);
+        if (z + 1 < NZ) go(i + NX * NY);
+        if (++busy % 4000 === 0) yield;
+      }
+    };
+    const ground = (m: number) => m === ROCK || m === SOIL;
+    const slice = NX * NY;
+    for (let z = 0; z < NZ; z++) {
+      for (let i = z * slice; i < (z + 1) * slice; i++) {
+        if (!isBuilt(cells[i])) continue;
+        const under = cells[i - NX];
+        if (
+          i % slice >= NX &&
+          // A ship lies on the water, and that is fine.
+          (under === AIR || isBuilt(under)) &&
+          !ground(cells[i - 1]) &&
+          !ground(cells[i + 1]) &&
+          !ground(cells[i - slice]) &&
+          !ground(cells[i + slice])
+        )
+          continue;
+        if (isNew(i)) way.push(i);
+      }
+      if (z % 3 === 2) yield;
+      yield* spread();
+    }
+    for (let z = 0; z < NZ; z++) {
+      for (let i = z * slice; i < (z + 1) * slice; i++) {
+        if (!isBuilt(cells[i]) || !isNew(i)) continue;
+        way.push(i);
+        const all: number[] = [];
+        yield* spread(all);
+        // A sign or a hook may hang on a rope that is too thin to be seen.
+        if (all.length <= 16) continue;
+        if (all.length < VAST) this.shaky.add(i);
+        // Too much to come down in one moment. So it crumbles, bit by bit.
+        else
+          for (let k = 0; k < all.length; k++) {
+            const j = all[k];
+            const y = Math.floor(j / NX) % NY;
+            if (isBuilt(cells[j])) {
+              this.put(j % NX, y, Math.floor(j / (NX * NY)), RUBBLE);
+              this.razed++;
+            }
+            if (k % 1500 === 1499) yield;
+          }
+      }
+      if (z % 3 === 2) yield;
+    }
+  }
+  private round: Generator<void> | null = null;
+  private roundAt = 0;
+  private roundOf = -1;
+  private walk() {
+    if (!this.round) {
+      if (this.ticks < this.roundAt || this.changes === this.roundOf) return;
+      this.roundOf = this.changes;
+      this.round = this.patrol();
+    }
+    if (!this.round.next().done) return;
+    this.round = null;
+    this.roundAt = this.ticks + 600;
+  }
+
   /** One moment of falling and flowing. Returns how many blocks were busy. */
   step() {
     if (++this.ticks >= this.checkAt) this.statics();
+    this.walk();
     const now = this.next;
     this.next = this.awake.fill(0);
     this.awake = now;
@@ -608,6 +710,11 @@ export class Earth {
   }
   /** After loading: everything is new to the graphics card. */
   fresh() {
+    // Another land. Whatever was looked at before is gone.
+    this.shaky.clear();
+    this.round = null;
+    this.roundOf = -1;
+    this.roundAt = 0;
     for (let i = 0; i < BX * BY * BZ; i++) this.dirty.add(i);
   }
 }

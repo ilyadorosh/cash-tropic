@@ -351,7 +351,7 @@ export const SITES: Level[] = [
   {
     id: "place",
     icon: "🏠",
-    place: "Your city",
+    place: "Everybody's city",
     title: "Build a house",
     de: "Bau ein Haus!",
     how: "Tap 🏗️ at the bottom, and then a house.",
@@ -363,7 +363,7 @@ export const SITES: Level[] = [
   {
     id: "pull",
     icon: "✋",
-    place: "Your city",
+    place: "Everybody's city",
     title: "Pull it somewhere else",
     de: "Zieh es an einen anderen Ort!",
     how: "Tap it, then pull. A second finger turns it.",
@@ -375,7 +375,7 @@ export const SITES: Level[] = [
   {
     id: "lane",
     icon: "🛣️",
-    place: "Your city",
+    place: "Everybody's city",
     title: "Draw a road to it",
     de: "Zeichne eine Straße!",
     how: "Tap 🛣️ and pull over the ground.",

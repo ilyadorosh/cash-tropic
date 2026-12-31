@@ -38,11 +38,12 @@ import {
   type Goal,
   HAND,
   MACHINES,
+  steered,
   type Reading,
   type Site,
   type Talk,
 } from "./site";
-import { askTilt, listen } from "./tilt";
+import { askTilt, compass, listen } from "./tilt";
 import { Bar, type View } from "./Bar";
 import styles from "./earth.module.scss";
 
@@ -155,7 +156,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   /** The table for building, and what you hold there. */
   const [grip, setGrip] = useState<Grip>(NOTHING);
   const [kept, setKept] = useState<"" | "there" | "here">("");
-  const [tilt, setTilt] = useState(false);
+  /** What the phone does when you move it: steer and look, or show the way. */
+  const [tilt, setTilt] = useState<"" | "lean" | "north">("");
   const building = grip.on;
   const open = !!(page || reading || chat);
   /** The same, for handlers that were made long ago. */
@@ -253,13 +255,13 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       try {
         // Whoever has been here before can't know that there is more now.
         if (
-          localStorage.getItem("earth-new") !== "build" &&
+          localStorage.getItem("earth-new") !== "ours" &&
           localStorage["earth-can"]
         )
           setSaid(
-            "New: 🏗️ at the bottom. Place, move and copy, also in your own city.",
+            "New: 📷 changes the camera. And 🏗️ builds, in a city for everybody.",
           );
-        localStorage.setItem("earth-new", "build");
+        localStorage.setItem("earth-new", "ours");
       } catch {
         // Then they find it on their own.
       }
@@ -342,6 +344,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         if (s.mode() !== "foot") s.turn();
         else another();
       } else if (key === "c") copy();
+      else if (key === "v") s.camera();
     };
     const up = (e: KeyboardEvent) => {
       // It may have been pressed on foot and let go in a machine.
@@ -400,23 +403,56 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   // it turns what you see.
   useEffect(() => {
     if (!tilt) return;
-    return listen(
+    if (tilt === "north")
+      return compass(
+        (yaw, nod) => site.current?.gaze(yaw, nod),
+        () => {
+          setTilt("");
+          setSaid("🧭 No compass here, or the browser keeps it to itself.");
+        },
+      );
+    /** How you held the phone when you took the wheel. That is straight on. */
+    let straight: number | null = null;
+    const stop = listen(
       (yaw, nod, roll) => {
         const s = site.current;
         if (!s) return;
         if (s.build.on && s.build.lifting) s.build.twist(-roll);
-        else s.lean(yaw, nod);
+        else if (s.build.on || !steered(s.mode())) s.lean(yaw, nod);
+      },
+      (right) => {
+        const s = site.current;
+        if (!s || s.build.on || !steered(s.mode())) {
+          straight = null;
+          return s?.helm(null);
+        }
+        straight ??= right;
+        s.helm(right - straight);
       },
       () => {
-        setTilt(false);
-        setSaid("This device doesn't tell the browser how it is turned.");
+        setTilt("");
+        setSaid("📱 This device doesn't tell the browser how it is turned.");
       },
     );
+    return () => {
+      stop();
+      site.current?.helm(null);
+    };
   }, [tilt]);
-  async function lean() {
-    if (tilt) return setTilt(false);
-    if (await askTilt()) setTilt(true);
-    else setSaid("Your phone said no. You can allow it in its settings.");
+  async function lean(how: "lean" | "north" = "lean") {
+    if (tilt === how) return setTilt("");
+    if (!(await askTilt()))
+      return setSaid("Your phone said no. You can allow it in its settings.");
+    setTilt(how);
+    setSaid(
+      how === "north"
+        ? "🧭 Hold it up like a window. North here is north outside."
+        : building
+          ? "📱 Take hold of something and turn the phone."
+          : steered(kind)
+            ? "📱 Lean it like a steering wheel. Your left thumb is the pedal."
+            : "📱 Turn the phone to look around.",
+    );
   }
   function table() {
     shut();
@@ -526,7 +562,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     shut();
     try {
       await navigator.clipboard.writeText(url);
-      setSaid("Link copied. Whoever has it can change your city, too.");
+      setSaid(
+        site.current!.whose() === "ours"
+          ? "Link copied. Whoever opens it builds in the same city."
+          : "Link copied. Whoever has it can change your city, too.",
+      );
     } catch {
       setSaid(url);
     }
@@ -702,6 +742,21 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
             ? () => void carry()
             : undefined
         }
+        whose={
+          goal.trip === "city" && facts.role === "alone"
+            ? site.current!.whose()
+            : undefined
+        }
+        belong={(to) => {
+          shut();
+          setSaid(
+            to === "ours"
+              ? "🌍 Everybody's city. What you change here stays, for everybody."
+              : "👤 Only yours. Nobody else can change this one.",
+          );
+          setKind("foot");
+          void site.current?.choose(to);
+        }}
         plan={plan}
         drop={() => site.current?.drop()}
         games={games}
@@ -715,7 +770,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           }
         }}
         fresh={
-          facts.role === "alone"
+          facts.role === "alone" &&
+          !(goal.trip === "city" && site.current?.whose() === "ours")
             ? () => {
                 if (
                   !window.confirm(
@@ -842,7 +898,9 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       data-touch={touch || undefined}
       data-seen={SEEN[seen]?.toLowerCase()}
       data-view={view}
-      data-rows={view === "all" && !/car|wheel|borer/.test(kind) ? 2 : 1}
+      data-rows={
+        view === "all" && (touch || !/car|wheel|borer/.test(kind)) ? 2 : 1
+      }
       data-table={building ? (grip.name ? 2 : 1) : undefined}
     >
       <div className={styles.scene}>
@@ -869,10 +927,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           key={`${grip.name}${grip.own}`}
           site={site.current!}
           grip={grip}
-          tilt={tilt}
+          tilt={!!tilt}
           lean={() => void lean()}
           kept={kept}
           mapped={goal.trip === "city"}
+          ours={goal.trip === "city" && site.current!.whose() === "ours"}
           touch={touch}
         />
       )}
@@ -895,7 +954,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           razed={facts.razed}
           build={table}
           tilt={tilt}
-          lean={touch ? () => void lean() : undefined}
+          lean={touch ? (how) => void lean(how) : undefined}
         />
       )}
       {ready && !sheet && !journey && view !== "none" && (
@@ -931,6 +990,20 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
                 onClick={() => show("friends")}
               >
                 👥 {facts.others + 1}
+              </button>
+            )}
+            {!building && (
+              <button
+                type="button"
+                className={styles.dot}
+                aria-label="Change the camera"
+                title="Change the camera (V)"
+                onClick={() => site.current?.camera()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                  <circle cx="12" cy="13" r="3.4" />
+                </svg>
               </button>
             )}
             <button

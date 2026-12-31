@@ -1,6 +1,6 @@
 import { type Kind } from "./machines";
 import { type Piece } from "./matter";
-import { cubic, HAND, MACHINES } from "./site";
+import { cubic, HAND, MACHINES, steered } from "./site";
 import { ALL_PIECES } from "./town";
 import styles from "./earth.module.scss";
 
@@ -44,9 +44,9 @@ export function Bar({
   copy(): void;
   razed: number;
   build(): void;
-  /** Look around by turning the phone. Only there if it has a sensor. */
-  tilt: boolean;
-  lean?: () => void;
+  /** Steer and look by moving the phone. Only there on something you hold. */
+  tilt: "" | "lean" | "north";
+  lean?: (how: "lean" | "north") => void;
 }) {
   if (view !== "all")
     return (
@@ -93,12 +93,22 @@ export function Bar({
         : kind === "drone"
           ? [{ name: "Copy what you see", on: false, go: copy }]
           : [];
-  if (lean && (kind === "foot" || kind === "drone"))
-    chips.unshift({ name: "📱 Tilt to look", on: tilt, go: lean });
+  if (lean)
+    chips.unshift(
+      {
+        name: steered(kind) ? "📱 Steer by tilting" : "📱 Tilt to look",
+        on: tilt === "lean",
+        go: () => lean("lean"),
+      },
+      { name: "🧭 Compass", on: tilt === "north", go: () => lean("north") },
+    );
   return (
     <div className={styles.bar} data-view={view}>
-      {chips.length > 0 && (
+      {(chips.length > 0 || kind === "dozer") && (
         <div className={styles.chips} role="group" aria-label="Build with">
+          {kind === "dozer" && !!razed && (
+            <p className={styles.razed}>{cubic(razed)} knocked down</p>
+          )}
           {chips.map((c) => (
             <button
               key={c.name}
@@ -109,14 +119,10 @@ export function Bar({
               {c.name}
             </button>
           ))}
+          {kind === "dozer" && !razed && (
+            <p className={styles.razed}>Drive into a house. It gives way.</p>
+          )}
         </div>
-      )}
-      {kind === "dozer" && (
-        <p className={styles.razed}>
-          {razed
-            ? `${cubic(razed)} knocked down`
-            : "Drive into a house. It gives way."}
-        </p>
       )}
       <div className={styles.rides} role="group" aria-label="Machines">
         <button

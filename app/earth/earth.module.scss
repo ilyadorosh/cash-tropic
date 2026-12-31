@@ -251,7 +251,7 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   width: 34px;
   height: 34px;
 
-  &:not(:last-child) {
+  &:not([title]):not(:last-child) {
     width: auto;
     padding: 0 10px;
     border-radius: 17px;
@@ -454,6 +454,7 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .razed {
+  flex: none;
   margin: 0;
   padding: 8px 13px;
   border-radius: 17px;

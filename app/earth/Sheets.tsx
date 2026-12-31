@@ -109,6 +109,8 @@ export function Menu({
   fresh,
   build,
   link,
+  whose,
+  belong,
 }: {
   goal: Goal;
   start(id: string): void;
@@ -133,8 +135,11 @@ export function Menu({
   dusk(on: boolean): void;
   fresh?: () => void;
   build(): void;
-  /** Your city on another device. */
+  /** The city on another device, or for a friend. */
   link?: () => void;
+  /** Everybody's city, or your own. Only where there are both. */
+  whose?: "ours" | "mine";
+  belong(to: "ours" | "mine"): void;
 }) {
   const now = goal.level;
   const trip = TRIPS.find((t) => t.id === goal.trip)!;
@@ -152,7 +157,13 @@ export function Menu({
     ["👥", "Together", () => open("friends")],
     ["📋", "Copy", copy],
     ...(link
-      ? [["🔗", "Other device", link] as [string, string, () => void]]
+      ? [
+          ["🔗", whose === "ours" ? "Link" : "Other device", link] as [
+            string,
+            string,
+            () => void,
+          ],
+        ]
       : []),
   ];
   return (
@@ -195,6 +206,29 @@ export function Menu({
           </button>
         ))}
       </div>
+      {whose && (
+        <>
+          <h3>Whose city?</h3>
+          <div className={styles.row} role="group" aria-label="Whose city">
+            <button
+              type="button"
+              className="ui-btn"
+              aria-pressed={whose === "ours"}
+              onClick={() => whose !== "ours" && belong("ours")}
+            >
+              🌍 Everybody&apos;s
+            </button>
+            <button
+              type="button"
+              className="ui-btn"
+              aria-pressed={whose === "mine"}
+              onClick={() => whose !== "mine" && belong("mine")}
+            >
+              👤 Only mine
+            </button>
+          </div>
+        </>
+      )}
       <h3>Drive</h3>
       <div className={styles.row} role="group" aria-label="Machines">
         {MACHINES.map((m) => (

@@ -1,5 +1,17 @@
 import type { GameMap, NPC, Road } from "../game/types";
-import { iconOf, pack, type Place, pieceOf, SCALE } from "./houses";
+import { iconOf, KINDS, pack, type Place, pieceOf, SCALE } from "./houses";
+import {
+  between,
+  type Change,
+  flat,
+  type Layer,
+  MOST_CELLS,
+  MOST_CHANGES,
+  pull,
+  push,
+  type Thing,
+  tidy,
+} from "./ours";
 import {
   AIR,
   ASPHALT,
@@ -105,10 +117,23 @@ export function visit(id: string) {
   if (!proper(id)) return false;
   if (!read(MINE)) write(MINE, id);
   who = id;
+  choose("mine");
   return true;
 }
+
+/** Everybody's city, or one that only you can change. */
+export type Whose = "ours" | "mine";
+const WHOSE = "earth-city-whose";
+let whose: Whose = read(WHOSE) === "mine" ? "mine" : "ours";
+export const shared = () => whose === "ours";
+export function choose(next: Whose) {
+  whose = next;
+  write(WHOSE, next);
+}
+
 /** Under this name the cells are kept on this device. */
-export const slot = () => `city-${key().slice(0, 8)}`;
+export const slot = () =>
+  shared() ? "city-ours" : `city-${key().slice(0, 8)}`;
 
 async function ask(url: string) {
   const res = await fetch(url, {
@@ -159,6 +184,7 @@ async function drawn(): Promise<City | null> {
  * is kept on this device still belongs to it.
  */
 export async function open(from: "mine" | "editor" = "mine") {
+  if (shared()) return join();
   let found: City | null = null;
   // What never reached the database is newer than whatever is there.
   let copy: any = null;
@@ -187,6 +213,7 @@ export async function open(from: "mine" | "editor" = "mine") {
 const MOST = 190_000;
 export async function save(e: Earth) {
   survey(e);
+  collect(e);
   now.stamp = fresh();
   now.map.updatedAt = Date.now();
   let cityData: City = now;
@@ -222,7 +249,276 @@ export async function save(e: Earth) {
   return !owed;
 }
 /** The cells on this device belong to this very version now. */
-export const settled = () => write(SEEN, `${key()} ${now.stamp}`);
+export const settled = () =>
+  write(SEEN, shared() ? mark() : `${key()} ${now.stamp}`);
+
+// ── Everybody's city ────────────────────────────────────────────────────────
+
+const PLAN = "earth-ours-plan";
+const UNSENT = "earth-ours-unsent";
+/** What the editor holds. It lies below, and nobody changes it from here. */
+let base: City = EMPTY;
+/** What everybody changed since, and the number of the latest change. */
+let layer = new Map<string, Thing | null>();
+let rev = 0;
+/** What the database knows, as far as this device has heard. */
+let told = new Map<string, string>();
+/** A house that has just arrived may still be shedding a few stones. */
+const came = new Map<string, number>();
+const SETTLES = 5000;
+
+const mark = () => {
+  let n = 7;
+  const text = JSON.stringify([base.buildings, base.map.roads]);
+  for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) | 0;
+  return `ours ${rev} ${n >>> 0}`;
+};
+/** Names stay at home, so a house gets the one from the editor or its kind. */
+function dress(id: string, v: Thing): Thing {
+  const all: Thing[] = id[0] === "r" ? base.map.roads : base.buildings;
+  const old = all.find((o) => o.id === v.id);
+  if (id[0] === "r") return { ...v, name: old?.name ?? "Road" } as Road;
+  const b = v as Place;
+  const kind = KINDS.find((k) => k.type === b.type);
+  const known = old as Place | undefined;
+  return {
+    ...b,
+    interactable: true,
+    name: known?.name ?? (b.type === "piece" ? "" : (kind?.name ?? "")),
+    description: known?.description ?? kind?.description,
+  };
+}
+/** Puts changes on top of a plan. */
+function lay(on: City, items: Iterable<[string, Thing | null]>): City {
+  const buildings = new Map(on.buildings.map((b) => [b.id, b]));
+  const roads = new Map(on.map.roads.map((r) => [r.id, r]));
+  Array.from(items).forEach(([id, v]) => {
+    const all = (id[0] === "r" ? roads : buildings) as Map<string, Thing>;
+    if (v) all.set(id.slice(2), dress(id, v));
+    else all.delete(id.slice(2));
+  });
+  return {
+    ...on,
+    map: { ...on.map, roads: Array.from(roads.values()) },
+    buildings: Array.from(buildings.values()),
+  };
+}
+const plan = (c: City) => flat(c.buildings, c.map.roads);
+
+/** For the editor: the map with everything on it that somebody changed. */
+export async function overview() {
+  const [map, news] = await Promise.all([drawn(), pull(0, true)]);
+  base = map ?? structuredClone(EMPTY);
+  return {
+    rev: news.rev,
+    city: lay(
+      structuredClone(base),
+      news.items.map(({ id, v }) => [id, v]),
+    ),
+  };
+}
+
+async function join() {
+  const kept = JSON.parse(read(PLAN) ?? "null");
+  const [map, news] = await Promise.all([
+    drawn().catch(() => null),
+    pull(0, true).catch(() => null),
+  ]);
+  base = map ?? trusted(kept?.base) ?? structuredClone(EMPTY);
+  const items: Change[] = news?.items ?? list<Change>(kept?.items);
+  layer = new Map(items.map(({ id, v }) => [id, v]));
+  rev = news?.rev ?? (Number(kept?.rev) || 0);
+  const there = lay(structuredClone(base), layer);
+  told = plan(there);
+  came.clear();
+  // What never reached the database, because there was no line.
+  let unsent: Change[] = [];
+  try {
+    unsent = list<Change>(JSON.parse(read(UNSENT) ?? "[]"));
+  } catch {
+    // A damaged copy is no copy.
+  }
+  owed = unsent.length > 0;
+  now = lay(
+    there,
+    unsent.map(({ id, v }) => [id, v]),
+  );
+  remember();
+  return { same: read(SEEN) === mark() };
+}
+const remember = () =>
+  write(
+    PLAN,
+    JSON.stringify({
+      rev,
+      base,
+      items: Array.from(layer, ([id, v]) => ({ id, v })),
+    }),
+  );
+
+/**
+ * Tells everybody what you changed, and brings what the others did. `swap` puts
+ * one thing in the place of another, in the world that you see. With no world
+ * it only listens.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+export function meet(...all: Parameters<typeof greet>) {
+  // One after the other, or an old answer would undo a newer one.
+  const next = queue.then(() => greet(...all));
+  queue = next.catch(() => {});
+  return next;
+}
+async function greet(
+  e: Earth | null,
+  swap: (was: Thing | undefined, is: Thing | undefined, road: boolean) => void,
+  busy: () => boolean,
+): Promise<{ sent: boolean; news: Thing[] }> {
+  let mine: Change[] = [];
+  if (e) {
+    survey(e);
+    collect(e);
+    const all = between(told, plan(now));
+    const young = (id: string) => Date.now() - (came.get(id) ?? -1e9) < SETTLES;
+    mine = all.filter((c) => !young(c.id)).slice(0, MOST_CHANGES);
+    owed = all.length > 0;
+    write(UNSENT, JSON.stringify(all));
+  }
+  let got: Layer;
+  try {
+    got = await (mine.length ? push(rev, mine) : pull(rev));
+  } catch {
+    return { sent: false, news: [] };
+  }
+  mine.forEach(({ id, v }) => {
+    if (v) told.set(id, JSON.stringify(v));
+    else told.delete(id);
+  });
+  if (e && mine.length) {
+    const rest = between(told, plan(now));
+    owed = rest.length > 0;
+    write(UNSENT, JSON.stringify(rest));
+  }
+  // You have something in your hand. The news can wait until you put it down.
+  if (busy() || !shared()) return { sent: true, news: [] };
+  if (got.all) layer = new Map(got.items.map(({ id, v }) => [id, v]));
+  else got.items.forEach(({ id, v }) => layer.set(id, v));
+  const moved = got.rev !== rev;
+  rev = got.rev;
+  if (!moved && !got.all) return { sent: true, news: [] };
+  const there = lay(structuredClone(base), layer);
+  const is = plan(there);
+  const news = between(told, is);
+  told = is;
+  if (news.length) write(SEEN, "");
+  remember();
+  const seen = news.map((c) => accept(c, swap)).filter(Boolean) as Thing[];
+  return { sent: true, news: seen };
+}
+function accept(
+  { id, v }: Change,
+  swap: (was: Thing | undefined, is: Thing | undefined, road: boolean) => void,
+) {
+  const road = id[0] === "r";
+  const find = () =>
+    (road ? now.map.roads : now.buildings).find((o) => o.id === id.slice(2));
+  const was = find() as Thing | undefined;
+  const is = v ? dress(id, v) : undefined;
+  came.set(id, Date.now());
+  if (
+    was &&
+    is &&
+    JSON.stringify(tidy({ id, v: was })?.v) === JSON.stringify(v)
+  )
+    return null;
+  if (!was && !is) return null;
+  if (road) {
+    now.map.roads = now.map.roads.filter((o) => o !== was);
+    if (is) now.map.roads.push(is as Road);
+    swap(was, is, true);
+  } else {
+    // While the map still knows which stones belonged to it.
+    swap(was, is, false);
+    now.buildings = now.buildings.filter((o) => o !== was);
+    if (is) now.buildings.push(is as Place);
+  }
+  return is ?? was;
+}
+
+/**
+ * What you laid by hand or let down with the lifter belongs to no house yet.
+ * Everything that hangs together becomes a thing of its own on the map.
+ */
+function collect(e: Earth) {
+  if (!e.laid?.size) return;
+  const boxes = now.buildings.map(boxOf);
+  const known = (x: number, y: number, z: number) =>
+    boxes.some(({ p, ...o }) => {
+      const [i, j, k] = [x - o.x, y - o.y, z - o.z];
+      return (
+        i >= 0 &&
+        j >= 0 &&
+        k >= 0 &&
+        i < p.w &&
+        j < p.h &&
+        k < p.d &&
+        p.cells[i + p.w * (j + p.h * k)] !== AIR
+      );
+    });
+  const seen = new Set<number>();
+  const spot = (i: number) =>
+    [i % NX, Math.floor(i / NX) % NY, Math.floor(i / (NX * NY))] as const;
+  e.laid.forEach((first) => {
+    if (seen.has(first) || !isBuilt(e.cells[first]) || known(...spot(first)))
+      return;
+    const list = [first];
+    seen.add(first);
+    const lo = [NX, NY, NZ];
+    const hi = [0, 0, 0];
+    for (let q = 0; q < list.length && list.length < 6000; q++) {
+      const c = spot(list[q]);
+      c.forEach((v, k) => {
+        lo[k] = Math.min(lo[k], v);
+        hi[k] = Math.max(hi[k], v);
+      });
+      for (const [a, b, d] of [
+        [1, 0, 0],
+        [-1, 0, 0],
+        [0, 1, 0],
+        [0, -1, 0],
+        [0, 0, 1],
+        [0, 0, -1],
+      ]) {
+        const [x, y, z] = [c[0] + a, c[1] + b, c[2] + d];
+        if (!inside(x, y, z)) continue;
+        const i = at(x, y, z);
+        if (seen.has(i) || !isBuilt(e.cells[i]) || known(x, y, z)) continue;
+        seen.add(i);
+        list.push(i);
+      }
+    }
+    const [w, h, d] = hi.map((v, k) => v - lo[k] + 1);
+    const cells = new Uint8Array(w * h * d);
+    for (const i of list) {
+      const [x, y, z] = spot(i);
+      cells[x - lo[0] + w * (y - lo[1] + h * (z - lo[2]))] = e.cells[i];
+    }
+    const text = pack(cells);
+    if (text.length > MOST_CELLS) return;
+    now.buildings.push({
+      id: `piece-${fresh().slice(0, 12)}`,
+      type: "piece",
+      name: "",
+      color: "#8c8782",
+      position: toMap(lo[0] + w / 2, lo[2] + d / 2),
+      up: lo[1] - G || undefined,
+      width: Math.round(w / SCALE),
+      height: Math.round(d / SCALE),
+      size: [w, h, d],
+      cells: text,
+    });
+  });
+  e.laid.clear();
+}
 
 // ── From the map to the ground ──────────────────────────────────────────────
 

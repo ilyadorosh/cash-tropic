@@ -12,6 +12,7 @@ export function Bench({
   lean,
   kept,
   mapped,
+  ours,
   touch,
 }: {
   site: Site;
@@ -21,6 +22,8 @@ export function Bench({
   lean(): void;
   kept: "" | "there" | "here";
   mapped: boolean;
+  /** Everybody's city. Names would be open to everybody, too. */
+  ours: boolean;
   touch: boolean;
 }) {
   const { build } = site;
@@ -108,6 +111,7 @@ export function Bench({
                 !grip.own && tool("🖐️", "More of it", () => build.grip(1)),
               ]}
               {(grip.own || grip.road) &&
+                !ours &&
                 tool("✏️", "Name", () => setNaming(true))}
               {tool("🗑️", "Remove", () => build.remove(), { key: "Del" })}
             </div>
@@ -157,7 +161,9 @@ export function Bench({
           }
         >
           {kept === "there"
-            ? "Saved in the database"
+            ? ours
+              ? "🌍 Saved, everybody sees it"
+              : "Saved in the database"
             : kept === "here"
               ? "Saved on this device only"
               : "Saves by itself"}

@@ -5,6 +5,7 @@
  */
 type Quat = [number, number, number, number];
 type Turn = (yaw: number, tilt: number, roll: number) => void;
+type Lean = (right: number) => void;
 
 const times = (a: Quat, b: Quat): Quat => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
@@ -35,7 +36,7 @@ export function between(was: Quat, now: Quat, screen: number) {
   const s = (screen * Math.PI) / 180;
   return {
     yaw: x * up[0] + y * up[1] + z * up[2],
-    tilt: x * Math.cos(s) + y * Math.sin(s),
+    tilt: x * Math.cos(s) - y * Math.sin(s),
     roll: z,
   };
 }
@@ -55,30 +56,96 @@ export async function askTilt() {
     return false;
   }
 }
+/** A direction on the phone, turned into the world: east, north, up. */
+function along(by: Quat, [x, y, z]: number[]) {
+  const v = times(times(by, [x, y, z, 0]), back(by));
+  return [v[0], v[1], v[2]];
+}
+/**
+ * How far the right edge of the picture is lower than the left one, from -1 to
+ * 1. Upright that is a steering wheel, and flat on your hand it works as well.
+ */
+export function sink(now: Quat, screen: number) {
+  const s = (screen * Math.PI) / 180;
+  // On its left side, the right edge of the picture is the bottom of the phone.
+  return -along(now, [Math.cos(s), -Math.sin(s), 0])[2];
+}
+/**
+ * Where you look if the phone is a window: `yaw` as the game counts it, with
+ * its north in the north, and `tilt` down from the horizon.
+ */
+export function gaze(now: Quat, screen: number) {
+  let [east, north, up] = along(now, [0, 0, -1]);
+  const tilt = -Math.asin(Math.max(-1, Math.min(1, up)));
+  if (Math.abs(up) > 0.8) {
+    // It lies on your hand. Then it points where its upper edge points.
+    const s = (screen * Math.PI) / 180;
+    [east, north] = along(now, [Math.sin(s), Math.cos(s), 0]);
+  }
+  return { yaw: Math.atan2(east, -north), tilt };
+}
+
+type Hear = (now: Quat, screen: number, at: number) => void;
 /** Listens until you call what comes back. Says so if there is no sensor. */
-export function listen(turn: Turn, missing: () => void) {
-  let was: Quat | null = null;
-  let at = 0;
-  const hear = (e: DeviceOrientationEvent) => {
+function sensor(names: string[], hear: Hear, missing: () => void) {
+  const on = (event: Event) => {
+    const e = event as DeviceOrientationEvent & {
+      webkitCompassHeading?: number;
+    };
     if (e.alpha === null || e.beta === null || e.gamma === null) return;
+    const north = names.length > 1;
+    // Only some of them know where north is. An iPhone says it on the side.
+    if (north && !e.absolute && e.webkitCompassHeading === undefined) return;
     clearTimeout(wait);
-    const now = pose(e.alpha, e.beta, e.gamma);
-    const screen = window.screen.orientation?.angle ?? 0;
-    // After a break it starts from wherever the phone is by then.
-    if (was && e.timeStamp - at < 400) {
-      const by = between(was, now, screen);
-      const all = Math.abs(by.yaw) + Math.abs(by.tilt) + Math.abs(by.roll);
-      // A hand is never quite still. Those moments are added up, not lost.
-      if (all < 0.0025) return;
-      if (all < 1.2) turn(by.yaw, by.tilt, by.roll);
-    }
-    was = now;
-    at = e.timeStamp;
+    const turn =
+      north && e.webkitCompassHeading !== undefined
+        ? 360 - e.webkitCompassHeading
+        : e.alpha;
+    hear(
+      pose(turn, e.beta, e.gamma),
+      window.screen.orientation?.angle ?? 0,
+      e.timeStamp,
+    );
   };
   const wait = setTimeout(missing, 1500);
-  window.addEventListener("deviceorientation", hear);
+  names.forEach((n) => window.addEventListener(n, on));
   return () => {
     clearTimeout(wait);
-    window.removeEventListener("deviceorientation", hear);
+    names.forEach((n) => window.removeEventListener(n, on));
   };
 }
+/** Every small turn of the phone, and how far it leans to the right. */
+export function listen(turn: Turn, lean: Lean, missing: () => void) {
+  let was: Quat | null = null;
+  let last = 0;
+  return sensor(
+    ["deviceorientation"],
+    (now, screen, at) => {
+      lean(sink(now, screen));
+      // After a break it starts from wherever the phone is by then.
+      if (was && at - last < 400) {
+        const by = between(was, now, screen);
+        const all = Math.abs(by.yaw) + Math.abs(by.tilt) + Math.abs(by.roll);
+        // A hand is never quite still. Those moments are added up, not lost.
+        if (all < 0.0025) return;
+        if (all < 1.2) turn(by.yaw, by.tilt, by.roll);
+      }
+      was = now;
+      last = at;
+    },
+    missing,
+  );
+}
+/** Where the phone points, by its compass. */
+export const compass = (
+  look: (yaw: number, tilt: number) => void,
+  missing: () => void,
+) =>
+  sensor(
+    ["deviceorientationabsolute", "deviceorientation"],
+    (now, screen) => {
+      const { yaw, tilt } = gaze(now, screen);
+      look(yaw, tilt);
+    },
+    missing,
+  );

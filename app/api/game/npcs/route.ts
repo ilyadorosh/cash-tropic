@@ -1,5 +1,6 @@
 import { Redis } from "@upstash/redis";
 import { NextRequest, NextResponse } from "next/server";
+import { keepMorning } from "@/app/lib/morning";
 import type { NPC, NPCDialogue } from "@/app/game/types";
 
 const REDIS_KEY = "game:npcs";
@@ -229,6 +230,7 @@ export async function POST(req: NextRequest) {
       npcs = [...existing, body.npc];
     }
 
+    await keepMorning(kv, REDIS_KEY);
     await kv.set(REDIS_KEY, JSON.stringify(npcs));
 
     return NextResponse.json({ success: true, data: npcs });

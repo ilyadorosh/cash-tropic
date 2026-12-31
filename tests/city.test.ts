@@ -85,6 +85,8 @@ function world(first: Place[]) {
       return say({ city: structuredClone(db.get(id) ?? null) });
     },
   });
+  // Here it is about your own one. Everybody's has its own tests.
+  map.choose("mine");
   return { kept, db, net };
 }
 /** Hands above the land, straight down: a point on the screen is a cell. */
@@ -398,6 +400,6 @@ test("the phone tells how far it was turned, however you hold it", () => {
   near(t.yaw, 3 * deg);
   // Nodding, upright and on its side.
   near(between(pose(0, 60, 0), pose(0, 65, 0), 0).tilt, 5 * deg);
-  near(between(pose(0, 0, -60), pose(0, 0, -65), 90).tilt, -5 * deg);
+  near(between(pose(0, 0, -60), pose(0, 0, -65), 90).tilt, 5 * deg);
   near(Math.hypot(pose(20, 30, 40)[0], ...pose(20, 30, 40).slice(1)), 1);
 });

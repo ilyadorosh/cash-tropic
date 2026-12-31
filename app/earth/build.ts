@@ -30,6 +30,7 @@ import {
   WATER,
   WOOD,
 } from "./matter";
+import type { Thing } from "./ours";
 import { G } from "./works";
 
 /** What the buttons need to know. */
@@ -336,7 +337,7 @@ export function createBuild(
     e.paint(i, m);
   };
   function each(
-    h: Held,
+    h: Pick<Held, "p" | "x" | "y" | "z">,
     f: (x: number, y: number, z: number, m: number) => void,
   ) {
     const { p } = h;
@@ -356,7 +357,7 @@ export function createBuild(
     under.forEach((m, i) => back(i, m));
     under = new Map();
   };
-  function show(h: Held) {
+  function show(h: Omit<Held, "reach" | "from">) {
     const { p } = h;
     for (let k = 0; k < p.d; k++)
       for (let i = 0; i < p.w; i++) {
@@ -413,7 +414,7 @@ export function createBuild(
       }
     return y;
   }
-  const stir = (h: Held) =>
+  const stir = (h: Pick<Held, "p" | "x" | "y" | "z">) =>
     e.stir(h.x, h.y, h.z, h.x + h.p.w, h.y + h.p.h, h.z + h.p.d);
   /** Down onto whatever is there, a roof as well. */
   function drop(h: Held, x: number, z: number) {
@@ -509,7 +510,9 @@ export function createBuild(
     hooks.buzz();
     done();
   }
-  const name = () => `building-${Date.now()}-${++count}`;
+  // Two people may build something in the very same moment.
+  const some = () => Math.random().toString(36).slice(2, 8);
+  const name = () => `building-${Date.now()}-${++count}${some()}`;
   const custom = (p: Piece, from?: Place): Place => ({
     ...(from ?? { type: "piece", name: "", color: "#8c8782" }),
     id: name(),
@@ -872,6 +875,48 @@ export function createBuild(
       under = new Map();
       done();
     },
+    /** Somebody else took this away, or put that there. */
+    swap(was: Thing | undefined, is: Thing | undefined, isRoad: boolean) {
+      const mine = held?.place?.id ?? road?.id;
+      if (mine && (mine === was?.id || mine === is?.id)) {
+        held = road = null;
+        under = new Map();
+        tell();
+      }
+      const log = e.log;
+      e.log = null;
+      if (isRoad) {
+        if (was) pave(was as Road, (x, z) => ground(x, z, GRASS));
+        city().map.roads.forEach((r) => pave(r, ground, surface));
+      } else {
+        if (was) {
+          const old = whole(was as Place);
+          each(old, (x, y, z) => write(x, y, z, AIR));
+          stir(old);
+        }
+        if (is) {
+          const o = boxOf(is as Place);
+          const h = { ...o, feet: flat(o.p) };
+          const mine = under;
+          under = new Map();
+          show(h);
+          under = mine;
+          stir(h);
+        }
+      }
+      e.log = log;
+      // Your steps back must not take away what somebody else did.
+      const thing = is ?? was;
+      if (thing)
+        past.forEach((p) => {
+          if (!p.map) return;
+          const both: Thing[][] = JSON.parse(p.map);
+          const k = isRoad ? 1 : 0;
+          both[k] = both[k].filter((o) => o.id !== thing.id);
+          if (is) both[k].push(is);
+          p.map = JSON.stringify(both);
+        });
+    },
     draw(yes: boolean) {
       drawing = yes;
       held = road = null;
@@ -907,7 +952,7 @@ export function createBuild(
   function lay(a: Point, b: Point) {
     begin();
     const r: Road = {
-      id: `road-${Date.now()}`,
+      id: `road-${Date.now()}-${some()}`,
       type: "nebenstrasse",
       name: "New road",
       width: 25,
