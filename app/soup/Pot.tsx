@@ -693,8 +693,8 @@ export function PotView({
     b.fit();
     const ro = new ResizeObserver(() => b.fit());
     ro.observe(el);
-    const io = new IntersectionObserver(([e]) => {
-      b.seen = e.isIntersecting;
+    const io = new IntersectionObserver((all) => {
+      b.seen = all[all.length - 1].isIntersecting;
       if (b.seen) b.go();
       else b.stop();
     });

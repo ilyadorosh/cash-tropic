@@ -16,6 +16,7 @@ import {
   useTransition,
 } from "react";
 import localFont from "next/font/local";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -24,7 +25,10 @@ import {
   type Player as NcaPlayer,
 } from "@/app/nca/player/engine";
 import styles from "./love-universe.module.scss";
+import { Near } from "./Near";
 import { PAL, type Chord } from "./palettes";
+
+const Stove = dynamic(() => import("@/app/soup/Stove"), { ssr: false });
 
 const syne = localFont({
   src: "../../../public/fonts/syne-latin-800-normal.woff2",
@@ -1317,6 +1321,8 @@ export default function LoveUniverse({ letters, children }: Props) {
 
         {letters}
 
+        <Near high={355}>{() => <Stove />}</Near>
+
         <div className={styles.worldDoors} aria-label="Ways in">
           <Link
             href="/game?mode=earth"
@@ -1326,16 +1332,6 @@ export default function LoveUniverse({ letters, children }: Props) {
             <span>
               <strong>Play the city</strong>
               <em>An old town made of blocks. Drive it, dig it, rebuild it.</em>
-            </span>
-          </Link>
-          <Link
-            href="/soup"
-            className={`${styles.worldDoor} ${styles.worldSoup}`}
-          >
-            <span className={styles.worldIcon}>🥣</span>
-            <span>
-              <strong>Cook a soup</strong>
-              <em>Your body can&apos;t make these. Wake them all.</em>
             </span>
           </Link>
           <Link

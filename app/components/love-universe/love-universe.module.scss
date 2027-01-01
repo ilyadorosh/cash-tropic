@@ -385,9 +385,9 @@
 
 .worldDoors {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
-  margin: 34px 0 0;
+  margin: 28px 0 0;
   text-align: left;
 }
 
@@ -448,9 +448,6 @@
 .worldGame {
   background: var(--mint);
 }
-.worldSoup {
-  background: var(--coral);
-}
 .worldNca {
   background: var(--lav);
 }
@@ -458,21 +455,32 @@
   background: var(--yellow);
 }
 
-@media (max-width: 900px) {
-  .worldDoors {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 560px) {
   .worldDoors {
-    gap: 12px;
+    gap: 9px;
   }
 
   .worldDoor {
     grid-template-columns: 1fr;
-    gap: 9px;
-    padding: 13px 12px;
+    gap: 7px;
+    padding: 9px;
+    border-radius: 15px;
+
+    strong {
+      font-size: 11.5px;
+    }
+
+    // The name says enough here.
+    em {
+      display: none;
+    }
+  }
+
+  .worldIcon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-size: 16px;
   }
 }
 
