@@ -1,0 +1,121 @@
+.credits {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(6, 8, 18, 0.1) 18%,
+    rgba(6, 8, 18, 0.34) 38%,
+    rgba(6, 8, 18, 0.34) 62%,
+    rgba(6, 8, 18, 0.1) 82%,
+    transparent
+  );
+}
+
+.roll {
+  position: absolute;
+  inset: 0;
+  overflow: hidden auto;
+  padding: 72vh 24px 46vh;
+  outline: none;
+  color: #fff;
+  text-align: center;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.75),
+    0 0 18px rgba(0, 0, 0, 0.45);
+  touch-action: pan-y;
+  scrollbar-width: none;
+  // They come out of nothing, and go back into it.
+  mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  h1 {
+    margin: 0 0 18vh;
+    font-size: clamp(2.8rem, 11vw, 6rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+
+  section {
+    margin-bottom: 96px;
+  }
+
+  h2 {
+    margin: 0 0 30px;
+    color: #ffc777;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  dl,
+  dd {
+    margin: 0;
+  }
+
+  dl > div {
+    max-width: 34rem;
+    margin: 0 auto 26px;
+  }
+
+  dt {
+    font-size: 0.95rem;
+    opacity: 0.85;
+  }
+
+  dd {
+    margin-top: 2px;
+    font-size: clamp(1.25rem, 4.4vw, 1.7rem);
+    font-weight: 700;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 199, 119, 0.7);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 5px;
+  }
+}
+
+.last {
+  margin: 26vh 0 0;
+  font-size: clamp(2rem, 8vw, 3.6rem);
+  font-weight: 800;
+}
+
+.close {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: 14px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(20, 22, 32, 0.45);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+
+  &:focus-visible {
+    outline: 3px solid #ffc777;
+  }
+}
+
+.credits[data-end] .close {
+  top: auto;
+  right: 50%;
+  bottom: max(36px, env(safe-area-inset-bottom));
+  padding: 0 26px;
+  background: #fff;
+  color: #1a1c26;
+  translate: 50%;
+}

@@ -101,6 +101,7 @@ export function Menu({
   goal,
   start,
   open,
+  roll,
   ask,
   copy,
   kind,
@@ -125,6 +126,8 @@ export function Menu({
 }: {
   goal: Goal;
   start(id: string): void;
+  /** The end credits. Not in the middle of a job. */
+  roll?: () => void;
   open(page: Page): void;
   ask(): void;
   copy(): void;
@@ -178,6 +181,7 @@ export function Menu({
     ["👥", "Together", () => open("friends")],
     ["📋", "Copy", copy],
     ["📊", "Speed", () => open("speed")],
+    ...(roll ? [["🎬", "Credits", roll] as [string, string, () => void]] : []),
     ...(link
       ? [
           ["🔗", whose === "ours" ? "Link" : "Other device", link] as [

@@ -1,3 +1,4 @@
+import { createFlight } from "./flight";
 import { PIECES } from "./pieces";
 import { BED } from "./campus";
 import { bell } from "../engine/bell";
@@ -32,6 +33,7 @@ import {
   LENS,
   type Light,
   type View,
+  view,
 } from "../engine/light";
 import {
   BORE,
@@ -2193,6 +2195,22 @@ export function createSite(
     });
   }
 
+  /** What the camera sees in the end credits. The sun goes down on the way. */
+  let flight: { way: ReturnType<typeof createFlight>; since: number } | null =
+    null;
+  function flown(mine: ReturnType<typeof eyes>): typeof mine {
+    const t = clock - flight!.since;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const { eye, to } = flight!.way.pose(still ? 0 : t);
+    const dusk = clamp((t - 30) / 40, night, 1);
+    return {
+      ...view(eye, to, clock),
+      ...{ dust: [...life.smoke(eye, clock), ...dust], plain: land.far },
+      ...{ ring: land.ring, rail: land.rail, night: dusk },
+      ...{ lit: life.lit(dusk > 0.4), close: false, under: false },
+    };
+  }
+
   function sketch(v: View) {
     const w = over.clientWidth;
     const h = over.clientHeight;
@@ -2206,6 +2224,7 @@ export function createSite(
     }
     pen.setTransform(dpr, 0, 0, dpr, 0, 0);
     pen.clearRect(0, 0, w, h);
+    if (flight) return;
     const flat = onto(v);
     const line = (points: Array<[number, number, number]>, close = false) => {
       pen.beginPath();
@@ -2615,9 +2634,9 @@ export function createSite(
     });
     guide();
     const t2 = performance.now();
-    const v = eyes(dt);
+    const v = flight ? flown(eyes(dt)) : eyes(dt);
     last3 = v;
-    target(v);
+    if (!flight) target(v);
     light.draw(v, crowd(v));
     const t3 = performance.now();
     sketch(v);
@@ -3011,6 +3030,12 @@ export function createSite(
           tell.say("It doesn't fit here.");
         else lastBuilt = clock;
       }
+    },
+    /** The end credits: the camera lets go of you, and flies. */
+    fly(yes: boolean) {
+      held.clear();
+      stick.x = stick.y = 0;
+      flight = yes ? { way: createFlight(e), since: clock } : null;
     },
     /** The table for building: on, or back to where you stood. */
     building(yes: boolean) {

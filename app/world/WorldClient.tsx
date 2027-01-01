@@ -7,7 +7,7 @@ import { START } from "./car";
 import type { IslandActions, Mode } from "./Island";
 import { LEAVE, isNested, stepOut } from "./nested";
 import { PLACES, loadLit, placeBySlug, saveLit } from "./places";
-import { THANKS } from "./thanks";
+import { CREDITS } from "./thanks";
 import { Looks } from "@/app/looks/Looks";
 import styles from "./world.module.scss";
 
@@ -268,10 +268,10 @@ export default function WorldClient() {
         <div>
           <h2 id="thanks-title">The lighthouse is for them</h2>
           <dl>
-            {THANKS.map((t) => (
+            {CREDITS.map((t) => (
               <div key={t.title}>
                 <dt>{t.title}</dt>
-                <dd>{t.names}</dd>
+                <dd>{t.who.map((c) => c.name).join(", ")}</dd>
               </div>
             ))}
           </dl>

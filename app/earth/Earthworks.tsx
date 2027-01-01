@@ -15,6 +15,7 @@ import { visit } from "./city";
 import { buzz, createFingers } from "../engine/fingers";
 import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
+import { Credits } from "./Credits";
 import { Journey } from "./Journey";
 import { NoPicture } from "./NoPicture";
 import { LANDS, type Trip, TRIPS } from "./lands";
@@ -163,6 +164,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   const [journey, setJourney] = useState<{ to: Trip; there: boolean } | null>(
     null,
   );
+  /** The names roll, and the camera flies over the old town. */
+  const [credits, setCredits] = useState(false);
   const [won, setWon] = useState<Level | null>(null);
   const [said, setSaid] = useState("");
   const [touch, setTouch] = useState(false);
@@ -304,7 +307,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         t.levels.some((l) => l.id === at) ||
         LANDS[t.land].stops.some((q) => q.id === at),
     );
-    void s.open(trip?.id).then((k) => {
+    void s.open(at === "credits" ? "town" : trip?.id).then((k) => {
       if (!k) return;
       setKind(k);
       setReady(true);
@@ -320,6 +323,12 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         }
       } catch {
         // Then they find it on their own.
+      }
+      if (at === "credits") {
+        s.fly(true);
+        setCredits(true);
+        // Afterwards a reload brings you to the city, not to the cinema.
+        history.replaceState(null, "", "/game?mode=earth");
       }
       if (!at || !trip) return;
       if (trip.levels.some((l) => l.id === at)) s.start(at);
@@ -770,6 +779,15 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     const t = setTimeout(() => setQuiet(true), 5000);
     return () => clearTimeout(t);
   }, [now.text, kind, open]);
+  const away = !!journey || credits;
+  const roll = () => {
+    shut();
+    // The flight goes over the old town, so that has to be there.
+    if (goal.trip !== "town" && goal.trip !== "night" && goal.trip !== "days")
+      return void location.assign("/game?mode=earth&at=credits");
+    site.current?.fly(true);
+    setCredits(true);
+  };
   const act = foot ? facts.near : kind === "drone" ? "Land" : "Get out";
 
   const sheet = door ? (
@@ -826,6 +844,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           shut();
         }}
         open={show}
+        roll={goal.busy ? undefined : roll}
         ask={ask}
         copy={copy}
         kind={kind}
@@ -1039,7 +1058,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       </div>
       {!ready && !broken && <p className={styles.wait}>Shaping the land…</p>}
       {broken && <NoPicture why={broken} />}
-      {ready && !sheet && !journey && building && (
+      {ready && !sheet && !away && building && (
         <Bench
           key={`${grip.name}${grip.own}`}
           site={site.current!}
@@ -1052,7 +1071,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           touch={touch}
         />
       )}
-      {ready && !sheet && !journey && !building && (
+      {ready && !sheet && !away && !building && (
         <Bar
           view={view}
           see={see}
@@ -1075,7 +1094,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           lean={touch ? (how) => void lean(how) : undefined}
         />
       )}
-      {ready && !sheet && !journey && view !== "none" && (
+      {ready && !sheet && !away && view !== "none" && (
         <>
           <div className={styles.top} data-quiet={quiet || undefined}>
             <button
@@ -1242,7 +1261,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           )}
         </>
       )}
-      {ready && !sheet && !journey && !building && goal.level?.job && (
+      {ready && !sheet && !away && !building && goal.level?.job && (
         <>
           {goal.busy && facts.left >= 0 && (
             <Clock
@@ -1287,6 +1306,14 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       )}
       {sheet}
       {journey && <Journey {...journey} />}
+      {credits && ready && (
+        <Credits
+          close={() => {
+            site.current?.fly(false);
+            setCredits(false);
+          }}
+        />
+      )}
       {ready && invited && (
         <div className={styles.invited}>
           <div className="ui-win">

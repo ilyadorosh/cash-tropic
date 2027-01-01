@@ -47,6 +47,7 @@ const NAV_LINKS: { label: string; href: string }[] = [
   { label: "💬 Chat", href: Path.Chat },
   { label: "📄 CV", href: "/cv" },
   { label: "🎨 CSS tricks", href: "/css" },
+  { label: "🎬 Credits", href: "/credits" },
   { label: "🌀 4D Spacetime", href: "/4d" },
   { label: "🧬 NCA", href: Path.NCA },
   { label: "🧮 Tensor", href: "/tensor" },

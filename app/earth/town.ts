@@ -2,6 +2,7 @@ import { PIECES } from "./pieces";
 import {
   AIR,
   at,
+  BLACK,
   CONCRETE,
   COPPER,
   CREAM,
@@ -152,6 +153,70 @@ export const tower = (r: number, h: number, hat = ROOF): Piece => {
   });
 };
 
+/**
+ * The house over the gate, next to the Handwerkerhof: sandstone below with a
+ * way through, and above it ochre between dark beams, leaning out over the
+ * street.
+ */
+export const gatehouse = (): Piece =>
+  piece(21, 23, 11, (left, y, z) => {
+    // Seen from the street, x runs to the left.
+    const x = 20 - left;
+    const side = x === 0 || x === 20;
+    const front = z === 0 || z === 10;
+    // The roof. Its ridge runs along the street.
+    if (y >= 16) {
+      const up = y - 16;
+      const deep = Math.min(z, 10 - z);
+      if (deep < up) return AIR;
+      if (deep === up || up === 5) return ROOF;
+      return side ? (z === 5 || up === 2 ? BLACK : OCHRE) : AIR;
+    }
+    // The upper floor, one cell further out than the wall below.
+    if (y >= 10) {
+      if (y === 10) return BLACK;
+      if (!side && !front) return AIR;
+      const post = side ? z % 5 === 0 : x % 4 === 0;
+      if (y === 15 || post) return BLACK;
+      if (y === 12 || y === 13) return (x + z) % 4 === 2 ? GLASS : OCHRE;
+      // A beam leans against every second post.
+      return y === 11 && (x + z) % 8 === 1 ? BLACK : OCHRE;
+    }
+    // The ends of the beams that carry it.
+    if (z === 0) return y === 9 && x % 2 === 0 ? BLACK : AIR;
+    // The way through, round at the top.
+    const from = Math.abs(x - 5);
+    if (from < (y < 5 ? 4 : y === 5 ? 3 : y === 6 ? 2 : 0)) return AIR;
+    if (x < 11) return STONE;
+    if (!side && z !== 1 && z !== 10) return AIR;
+    // And a bay of beams in the middle of the stone.
+    if (z === 1 && x > 11 && x < 19 && y > 0) {
+      if (x % 2 === 0 || y === 1 || y === 5 || y === 9) return BLACK;
+      return y === 3 || y === 7 || y === 8 ? GLASS : OCHRE;
+    }
+    return STONE;
+  });
+
+/** One of the four fat towers of the wall: as wide as it likes, and round. */
+export const keep = (): Piece =>
+  piece(17, 28, 17, (x, y, z) => {
+    const far = Math.hypot(x - 8, z - 8);
+    // A flat hat that stands out, a lantern on top, and a tip.
+    if (y >= 20) {
+      const up = y - 20;
+      if (up < 3) return far <= 8.4 - up * 2.4 ? BLACK : AIR;
+      if (up < 5) return far < 1.5 ? (up === 4 ? COPPER : STONE) : AIR;
+      return far < 0.5 ? COPPER : AIR;
+    }
+    const r = y === 13 || y === 16 ? 7.9 : 7.3;
+    if (far > r) return AIR;
+    if (far < 6.1) return y % 6 === 5 || y === 19 ? TIMBER : AIR;
+    if (z < 3 && x === 8 && y < 2) return AIR;
+    // Small openings all around, right under the hat.
+    if (y === 18 && (x + z) % 2) return BLACK;
+    return y === 9 && (x === 8 || z === 8) ? GLASS : STONE;
+  });
+
 /** A long nave with a steep roof and two towers in front. */
 export const church = (long = 40, rose = 2.2, frame = STONE): Piece =>
   piece(17, 40, long, (x, y, z) => {
@@ -200,6 +265,8 @@ export const ALL_PIECES: typeof PIECES = [
   ...PIECES.filter((p) => p.name !== "House"),
   { name: "Old house", piece: house(9, 11, 2, CREAM, TIMBER) },
   { name: "Tower", piece: tower(4, 20) },
+  { name: "Gatehouse", piece: gatehouse() },
+  { name: "Fat tower", piece: keep() },
   { name: "Tree", piece: tree(6) },
 ];
 

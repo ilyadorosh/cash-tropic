@@ -1,27 +1,203 @@
-/** People and projects this work stands on. Each is used or cited in the repo. */
-export const THANKS: { title: string; names: string }[] = [
+export interface Credit {
+  name: string;
+  /** What they gave. */
+  gave: string;
+  url?: string;
+}
+
+/**
+ * The end credits: people and projects this work stands on. Everybody here is
+ * in because their idea or their work is used or cited in the repo. Friends
+ * only come in when they said yes.
+ */
+export const CREDITS: { title: string; who: Credit[] }[] = [
   {
-    title: "Motion that stays",
-    names:
-      "Andrey Kolmogorov, Vladimir Arnold, Jürgen Moser, Nikolai Nekhoroshev, Boris Chirikov, Michel Hénon, Carl Heiles, Håkan Eliasson, Bassam Fayad, Raphaël Krikorian, Jürgen Pöschel, Helmut Rüssmann",
+    title: "Made by",
+    who: [
+      { name: "Illia Dorosh", gave: "The idea, the direction and the taste" },
+      { name: "Claude, by Anthropic", gave: "Writing the code together" },
+    ],
   },
   {
-    title: "Heat and information",
-    names: "Leo Szilard, Rolf Landauer",
+    title: "Motion that stays",
+    who: [
+      {
+        name: "Andrey Kolmogorov, Vladimir Arnold, Jürgen Moser",
+        gave: "KAM theory: order survives a small push",
+      },
+      { name: "Boris Chirikov", gave: "The kicked rotor, and its chaos" },
+      { name: "Michel Hénon, Carl Heiles", gave: "Stars that lose their way" },
+      {
+        name: "Nikolai Nekhoroshev",
+        gave: "How long a motion stays close to itself",
+      },
+      {
+        name: "Håkan Eliasson, Bassam Fayad, Raphaël Krikorian, Jürgen Pöschel, Helmut Rüssmann",
+        gave: "The work on it since",
+      },
+    ],
+  },
+  {
+    title: "Space, heat and light",
+    who: [
+      { name: "Albert Einstein", gave: "Gravity that bends light and time" },
+      { name: "Karl Schwarzschild", gave: "The space around a star" },
+      {
+        name: "Arthur Eddington",
+        gave: "Starlight next to the Sun, in 1919",
+      },
+      {
+        name: "Ernst Straus",
+        gave: "With Einstein: stars in their own hollow of space",
+      },
+      { name: "Leo Szilard", gave: "Knowing something costs something" },
+      { name: "Rolf Landauer", gave: "The least heat of a forgotten bit" },
+      { name: "Emmy Noether", gave: "Why nothing gets lost" },
+    ],
+  },
+  {
+    title: "Ways and order",
+    who: [
+      {
+        name: "Edsger Dijkstra, Robert Dial",
+        gave: "The shortest way through the old town",
+      },
+      {
+        name: "Peter Hart, Nils Nilsson, Bertram Raphael",
+        gave: "A*, for the roads of the island",
+      },
+      { name: "Tony Hoare", gave: "Quicksort" },
+      { name: "J. W. J. Williams", gave: "Heapsort" },
+      { name: "John von Neumann", gave: "Merge sort" },
+    ],
   },
   {
     title: "Learning machines",
-    names:
-      "Sam Greydanus, Misko Dzamba, Jason Yosinski, George Karniadakis and co-authors, and the authors of Growing Neural Cellular Automata",
+    who: [
+      {
+        name: "Seppo Linnainmaa, David Rumelhart, Geoffrey Hinton, Ronald Williams",
+        gave: "Learning backwards from a mistake",
+      },
+      {
+        name: "Alexander Mordvintsev, Ettore Randazzo, Eyvind Niklasson, Michael Levin",
+        gave: "Growing Neural Cellular Automata",
+        url: "https://distill.pub/2020/growing-ca",
+      },
+      {
+        name: "Sam Greydanus, Misko Dzamba, Jason Yosinski",
+        gave: "Hamiltonian Neural Networks",
+      },
+      {
+        name: "George Karniadakis and co-authors",
+        gave: "Networks that know physics",
+      },
+    ],
   },
   {
-    title: "Worlds and tools",
-    names:
-      "Edwin Abbott for Flatland, OpenStreetMap contributors for the streets of Nürnberg, Kenney for the cars, the students who made Narbacular Drop, and the makers of three.js, Phaser, Next.js and NextChat",
+    title: "Cascading and stylish",
+    who: [
+      {
+        name: "Lea Verou",
+        gave: "The typewriter and the blueprint",
+        url: "https://lea.verou.me/",
+      },
+      {
+        name: "Bramus Van Damme",
+        gave: "The running border and the film reel",
+        url: "https://www.bram.us/",
+      },
+      {
+        name: "Nelson Menezes",
+        gave: "Unfolding to any height",
+      },
+    ],
+  },
+  {
+    title: "Tools",
+    who: [
+      {
+        name: "Ricardo Cabello and everybody at three.js",
+        gave: "3D in a browser",
+        url: "https://github.com/mrdoob/three.js",
+      },
+      {
+        name: "Richard Davey and everybody at Phaser",
+        gave: "2D in a browser",
+        url: "https://github.com/phaserjs/phaser",
+      },
+      {
+        name: "Mike Bostock",
+        gave: "D3, and graphs that push each other apart",
+        url: "https://github.com/d3/d3-force",
+      },
+      {
+        name: "Zhang Yifei and everybody at NextChat",
+        gave: "The chat this site grew out of",
+        url: "https://github.com/ChatGPTNextWeb/NextChat",
+      },
+      {
+        name: "The makers of HuViz",
+        gave: "The shelf and the verbs of the graph",
+        url: "https://github.com/smurp/huviz",
+      },
+      { name: "The makers of React and Next.js", gave: "The frame around it" },
+    ],
+  },
+  {
+    title: "Letters, cars and streets",
+    who: [
+      {
+        name: "Kenney",
+        gave: "The cars, given to everybody",
+        url: "https://www.kenney.nl",
+      },
+      {
+        name: "OpenStreetMap contributors",
+        gave: "The streets of Nürnberg",
+        url: "https://www.openstreetmap.org/copyright",
+      },
+      {
+        name: "The authors of B612, Chakra Petch, Fredoka, JetBrains Mono, Silkscreen, Syne and Ubuntu",
+        gave: "Fonts that anybody may use",
+      },
+    ],
+  },
+  {
+    title: "Worlds that came before",
+    who: [
+      { name: "Edwin Abbott", gave: "Flatland" },
+      { name: "Nolla Games", gave: "Noita, where every grain falls" },
+      {
+        name: "The students who made Narbacular Drop",
+        gave: "Two holes that are one door",
+      },
+      {
+        name: "Rockstar North",
+        gave: "San Andreas, whose credits fly like this",
+      },
+    ],
   },
   {
     title: "Schools",
-    names:
-      "Igor Sikorsky Kyiv Polytechnic Institute, Taras Shevchenko National University of Kyiv, Friedrich-Alexander-Universität Erlangen-Nürnberg",
+    who: [
+      {
+        name: "Igor Sikorsky Kyiv Polytechnic Institute",
+        gave: "Kyiv",
+      },
+      { name: "Taras Shevchenko National University", gave: "Kyiv" },
+      {
+        name: "Friedrich-Alexander-Universität Erlangen-Nürnberg",
+        gave: "Erlangen and Nürnberg",
+      },
+    ],
+  },
+  {
+    title: "And you",
+    who: [
+      {
+        name: "Friends and teachers",
+        gave: "You know who you are. Say yes, and your name stands here.",
+      },
+    ],
   },
 ];
