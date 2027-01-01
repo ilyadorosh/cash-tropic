@@ -106,6 +106,9 @@ export type LoadOpts = {
 export type Player = {
   loadModel: (data: WeightsJson, o?: LoadOpts) => Meta | null;
   setPlaying: (v: boolean) => void;
+  /** How many ms a step takes here with every cell alive, which is the worst
+      there is. It waits for the chip, so ask once. Seeds anew. */
+  stepTime: () => number;
   seed: () => void;
   damageCenter: () => void;
   /** wound the substrate at grid coords (cells), custom radius in cells */
@@ -311,7 +314,9 @@ void main(){
   }
   float mx = 0.0;
   for (int j=0;j<9;j++) mx = max(mx, a[j].a);
-  float life = mx > 0.1 ? 1.0 : 0.0;
+  // nobody lives around here, or this cell rests this time: no need to think
+  if (mx <= 0.1){ O0=vec4(0.0); O1=vec4(0.0); O2=vec4(0.0); O3=vec4(0.0); return; }
+  if (rand(gl_FragCoord.xy + vec2(rndseed)) > fire){ O0=a[4]; O1=b[4]; O2=c[4]; O3=d[4]; return; }
 
   float inp[IN];
   vec4 sx, sy, id;
@@ -340,11 +345,10 @@ ${condFill}
   dx2 += ${b2v(2)};
   dx3 += ${b2v(3)};
 
-  float m = rand(gl_FragCoord.xy + vec2(rndseed)) <= fire ? 1.0 : 0.0;
-  O0 = (a[4] + dx0*m) * life;
-  O1 = (b[4] + dx1*m) * life;
-  O2 = (c[4] + dx2*m) * life;
-  O3 = (d[4] + dx3*m) * life;
+  O0 = a[4] + dx0;
+  O1 = b[4] + dx1;
+  O2 = c[4] + dx2;
+  O3 = d[4] + dx3;
 }`;
   }
 
@@ -423,7 +427,7 @@ void main(){
     gl!.uniform1i(loc(r.p, "s0"), 0);
   }
 
-  function seedTextures() {
+  function seedTextures(full = false) {
     if (!M) return;
     const W = GS;
     const z = () => new Float32Array(W * W * 4);
@@ -431,6 +435,7 @@ void main(){
       d1 = z(),
       d2 = z(),
       d3 = z();
+    if (full) d0.fill(1);
     const pts: [number, number][] = [];
     if (seedCount <= 1) {
       pts.push([W >> 1, W >> 1]);
@@ -615,6 +620,22 @@ void main(){
       playing = v;
       if (raf) cancelAnimationFrame(raf);
       if (v) raf = requestAnimationFrame(frame);
+    },
+    stepTime() {
+      const px = new Uint8Array(4);
+      const step = () => {
+        seedTextures(true);
+        const t0 = performance.now();
+        stepOnce();
+        renderToScreen();
+        gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, px);
+        return performance.now() - t0;
+      };
+      step(); // the first one also gets everything ready
+      const ms = step();
+      seedTextures();
+      renderToScreen();
+      return ms;
     },
     seed() {
       if (!M) return;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
@@ -19,31 +19,14 @@ const UsersPanel = dynamic(() => import("./front-page-users"), {
 const NetworkPanel = dynamic(() => import("./front-page-network"), {
   loading: () => <p className={styles.muted}>Loading network…</p>,
 });
-const LoveOrgan = dynamic(() => import("./love-organ"), {
-  loading: () => <p className={styles.muted}>Loading instrument…</p>,
-});
 const KaivosLauncher = dynamic(() => import("@/app/kaivos/KaivosGame"), {
   ssr: false,
   loading: () => <p className={styles.muted}>Loading Kaivos…</p>,
 });
 
-export type TrendingPage = { from: string; to: string; score: number };
-export type TrendingProfile = { username: string; score: number };
-type ConversationPreview = {
-  id: string;
-  fromUsername: string;
-  toUsername: string;
-  latestResponse: string;
-  lastResponseDate: string;
-};
-
-type Props = {
-  trendingPages: TrendingPage[];
-  trendingProfiles: TrendingProfile[];
-};
-
 const NAV_LINKS: { label: string; href: string }[] = [
   { label: "🏝️ The Island", href: "/world" },
+  { label: "🥣 Soup", href: "/soup" },
   { label: "💬 Chat", href: Path.Chat },
   { label: "📄 CV", href: "/cv" },
   { label: "🎨 CSS tricks", href: "/css" },
@@ -59,119 +42,29 @@ const NAV_LINKS: { label: string; href: string }[] = [
 
 type Tab = "none" | "users" | "network";
 
-export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
+/** Everything the front page has below the chords and the messages. */
+export default function FrontPage() {
   const [tab, setTab] = useState<Tab>("none");
   const [temp, setTemp] = useState(LANDAUER_REFERENCE_TEMP_K);
-  const [organOpen, setOrganOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [kaivosOpen, setKaivosOpen] = useState(false);
-  const [conversations, setConversations] = useState<ConversationPreview[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState(true);
 
   const toggle = (next: Tab) => setTab((cur) => (cur === next ? "none" : next));
 
-  const loadConversations = useCallback(async () => {
-    try {
-      setMessagesLoading(true);
-      const response = await fetch("/api/get-all-responses");
-      const data = await response.json();
-      if (data?.success && Array.isArray(data.conversations)) {
-        setConversations(data.conversations.slice(0, 6));
-      } else {
-        setConversations([]);
-      }
-    } catch (error) {
-      console.error("Could not load front-page messages", error);
-      setConversations([]);
-    } finally {
-      setMessagesLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     // A place in the island led home: step out of its frame.
-    if (isNested()) return stepOut();
-    loadConversations();
-  }, [loadConversations]);
+    if (isNested()) stepOut();
+  }, []);
 
   return (
-    <div className={styles.container}>
-      <header className={styles.hero}>
-        <p className={styles.eyebrow}>Act in love · wonder without limits</p>
-        <h1 className={styles.title}>Illia Dorosh</h1>
-        <p className={styles.subtitle}>
-          Physics Simulation Engineer · AI Systems · Energy Research —
-          &quot;Blessed are the peacemakers.&quot; Building systems that capture
-          more energy for humanity.
-        </p>
-        <nav className={styles.navGrid}>
-          {NAV_LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className={styles.navLink}>
-              {l.label}
-            </Link>
-          ))}
-        </nav>
-        <div className={styles.tabs}>
-          <button
-            className={`${styles.tab} ${tab === "users" ? styles.tabActive : ""}`}
-            onClick={() => toggle("users")}
-          >
-            👥 Manage users
-          </button>
-          <button
-            className={`${styles.tab} ${tab === "network" ? styles.tabActive : ""}`}
-            onClick={() => toggle("network")}
-          >
-            🕸️ Network effects
-          </button>
-        </div>
-      </header>
-
-      {tab === "users" && (
-        <section className={styles.panel}>
-          <UsersPanel />
-        </section>
-      )}
-      {tab === "network" && (
-        <section className={styles.panel}>
-          <NetworkPanel
-            trendingPages={trendingPages}
-            trendingProfiles={trendingProfiles}
-          />
-        </section>
-      )}
-
-      <section className={styles.letters}>
-        <div className={styles.messagesBlock}>
-          <div className={styles.messagesHeader}>
-            <h3>Her messages</h3>
-            <Link href="/conversations">See all</Link>
-          </div>
-          {messagesLoading ? (
-            <p className={styles.messagesState}>Loading messages…</p>
-          ) : conversations.length === 0 ? (
-            <p className={styles.messagesState}>No messages yet.</p>
-          ) : (
-            <div className={styles.messagesList}>
-              {conversations.map((conversation) => (
-                <Link
-                  key={conversation.id}
-                  href={`/from/${encodeURIComponent(conversation.fromUsername)}/to/${encodeURIComponent(conversation.toUsername)}`}
-                  className={styles.messageCard}
-                >
-                  <div className={styles.messageMeta}>
-                    {conversation.fromUsername} → {conversation.toUsername}
-                  </div>
-                  <p>{conversation.latestResponse}</p>
-                  <div className={styles.messageTime}>
-                    {new Date(conversation.lastResponseDate).toLocaleString()}
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+    <div className={styles.rest}>
+      <nav className={styles.navGrid} aria-label="Everything here">
+        {NAV_LINKS.map((l) => (
+          <Link key={l.href} href={l.href} className={styles.navLink}>
+            {l.label}
+          </Link>
+        ))}
+      </nav>
 
       <section className={styles.section} aria-labelledby="toybox-title">
         <div className={styles.launcherCard}>
@@ -273,36 +166,6 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
       </section>
 
       <section className={styles.section}>
-        {!organOpen ? (
-          <div className={styles.organInvitation}>
-            <div>
-              <p className={styles.eyebrow}>Play something kind ♪</p>
-              <h2 className={styles.sectionTitle}>The love organ</h2>
-              <p>Make music, explore chords and share a little joy.</p>
-            </div>
-            <button
-              type="button"
-              className={styles.organButton}
-              onClick={() => setOrganOpen(true)}
-            >
-              Open the instrument →
-            </button>
-          </div>
-        ) : (
-          <>
-            <LoveOrgan />
-            <button
-              type="button"
-              className={styles.closeOrgan}
-              onClick={() => setOrganOpen(false)}
-            >
-              Close instrument
-            </button>
-          </>
-        )}
-      </section>
-
-      <section className={styles.section}>
         <h2 className={styles.sectionTitle}>Constants of Nature</h2>
         <p className={styles.sectionNote}>
           The numbers that run the universe — from my CV&apos;s &quot;Key
@@ -346,6 +209,30 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
           </div>
         </div>
       </section>
+
+      <div className={styles.tabs}>
+        <button
+          type="button"
+          aria-expanded={tab === "users"}
+          className={`${styles.tab} ${tab === "users" ? styles.tabActive : ""}`}
+          onClick={() => toggle("users")}
+        >
+          👥 Manage users
+        </button>
+        <button
+          type="button"
+          aria-expanded={tab === "network"}
+          className={`${styles.tab} ${tab === "network" ? styles.tabActive : ""}`}
+          onClick={() => toggle("network")}
+        >
+          🕸️ Network effects
+        </button>
+      </div>
+      {tab !== "none" && (
+        <section className={styles.panel}>
+          {tab === "users" ? <UsersPanel /> : <NetworkPanel />}
+        </section>
+      )}
     </div>
   );
 }

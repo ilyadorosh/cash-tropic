@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import styles from "./front-page.module.scss";
-import type { TrendingPage, TrendingProfile } from "./front-page";
 
+type TrendingPage = { from: string; to: string; score: number };
+type TrendingProfile = { username: string; score: number };
 type FeedEvent = {
   type: "page_created" | "response" | "follow";
   from: string;
@@ -12,15 +13,11 @@ type FeedEvent = {
   ts: number;
 };
 
-type Props = {
-  trendingPages: TrendingPage[];
-  trendingProfiles: TrendingProfile[];
-};
-
-export default function NetworkPanel({
-  trendingPages,
-  trendingProfiles,
-}: Props) {
+export default function NetworkPanel() {
+  const [trendingPages, setTrendingPages] = useState<TrendingPage[]>([]);
+  const [trendingProfiles, setTrendingProfiles] = useState<TrendingProfile[]>(
+    [],
+  );
   const [feed, setFeed] = useState<FeedEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,6 +40,13 @@ export default function NetworkPanel({
 
   useEffect(() => {
     fetchFeed();
+    fetch("/api/social/trending?limit=8")
+      .then((r) => r.json())
+      .then((d) => {
+        setTrendingPages(d.pages ?? []);
+        setTrendingProfiles(d.profiles ?? []);
+      })
+      .catch(() => {});
   }, [fetchFeed]);
 
   const handleFollow = async (action: "follow" | "unfollow") => {

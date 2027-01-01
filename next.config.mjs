@@ -62,6 +62,16 @@ if (mode !== "export") {
     ];
   };
 
+  // Old links into the island still find their place.
+  nextConfig.redirects = async () => [
+    {
+      source: "/",
+      has: [{ type: "query", key: "at", value: "(?<at>.+)" }],
+      destination: "/world?at=:at",
+      permanent: false,
+    },
+  ];
+
   nextConfig.rewrites = async () => {
     const ret = [
       // adjust for previous version directly using "/api/proxy/" as proxy base route

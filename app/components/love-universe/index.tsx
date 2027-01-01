@@ -1,10 +1,21 @@
 "use client";
 
-/* ACT IN LOVE — universe edition, social heart.
-   Port of act-in-love v3.1 (starfield, love organ, tamagotchi) fused with the
-   live social layer: from→to connect, constellation log, gravity wells. */
+/* ACT IN LOVE — the front page.
+   Port of act-in-love v3.1: starfield, love organ, tamagotchi, and a page for
+   somebody you love. Whatever else the site has follows below it. */
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import {
+  type FormEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import localFont from "next/font/local";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -15,23 +26,18 @@ import {
 import styles from "./love-universe.module.scss";
 import { PAL, type Chord } from "./palettes";
 
-/* ================= types ================= */
-
-export type FeedEvent = {
-  type: "page_created" | "response" | "follow";
-  from: string;
-  to: string;
-  preview?: string;
-  ts: number;
-};
-
-export type TrendingPage = { from: string; to: string; score: number };
-export type TrendingProfile = { username: string; score: number };
+const syne = localFont({
+  src: "../../../public/fonts/syne-latin-800-normal.woff2",
+  weight: "800",
+  display: "swap",
+  variable: "--syne",
+});
 
 type Props = {
-  initialFeed: FeedEvent[];
-  trendingPages: TrendingPage[];
-  trendingProfiles: TrendingProfile[];
+  /** What people wrote to each other. It comes right after the chords. */
+  letters?: ReactNode;
+  /** Everything else. */
+  children?: ReactNode;
 };
 
 const LOCRIAN: Chord = {
@@ -56,6 +62,7 @@ const ACTS = [
   "Send a thank-you to someone who'll never expect it.",
   "Check on the friend who went quiet.",
   "Learn “I love you” in their first language. Use it.",
+  "Cook a big pot of soup. Take half of it next door.",
 ];
 
 const FACES = [
@@ -78,13 +85,8 @@ const MARQUEE = [
   "LISTEN LONGER",
   "TEXT FIRST",
   "SHARE THE LAST BITE",
+  "SOUP FOR EVERYONE",
 ];
-
-const FEED_ICONS: Record<string, string> = {
-  page_created: "✨",
-  response: "💬",
-  follow: "💫",
-};
 
 const STAR_COLS = [
   "#ff5e4d",
@@ -386,21 +388,9 @@ function fxBurst(host: HTMLElement, x: number, y: number, n = 18) {
   }
 }
 
-function reltime(ts: number) {
-  const diff = Date.now() - ts;
-  if (diff < 60_000) return "just now";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-  return `${Math.floor(diff / 86_400_000)}d ago`;
-}
-
 /* ================= component ================= */
 
-export default function LoveUniverse({
-  initialFeed,
-  trendingPages,
-  trendingProfiles,
-}: Props) {
+export default function LoveUniverse({ letters, children }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -419,8 +409,8 @@ export default function LoveUniverse({
   const [to, setTo] = useState("");
   const [say, setSay] = useState("");
   const [showSay, setShowSay] = useState(false);
-  const [feed, setFeed] = useState<FeedEvent[]>(initialFeed);
-  const [online, setOnline] = useState<string[]>([]);
+  /** The chord that sounds right now. */
+  const [lit, setLit] = useState(-1);
   const [ncaAlive, setNcaAlive] = useState(false);
 
   /* refs */
@@ -430,11 +420,11 @@ export default function LoveUniverse({
   const wordRef = useRef<HTMLHeadingElement>(null);
   const fxRef = useRef<HTMLDivElement>(null);
   const starsRef = useRef<HTMLCanvasElement>(null);
-  const actsRef = useRef<HTMLElement>(null);
   const engineRef = useRef<Engine | null>(null);
   const energyRef = useRef(0);
   const lookTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const trailLast = useRef(0);
+  const unlit = useRef<ReturnType<typeof setTimeout>>();
 
   /* live mirror of state for the 25ms scheduler + global key handler */
   const live = useRef({
@@ -489,6 +479,10 @@ export default function LoveUniverse({
       if (live.current.soundOn)
         playChord(e, e.ac.currentTime + 0.02, ch, { vol: 0.14, dur: 2.8 });
       setAccent(ch);
+      setLit(idx);
+      clearTimeout(unlit.current);
+      if (!live.current.playing)
+        unlit.current = setTimeout(() => setLit(-1), 420);
       pulse(true);
       energyRef.current = Math.min(1, energyRef.current + 0.6);
       if (fxRef.current) {
@@ -529,8 +523,10 @@ export default function LoveUniverse({
           1,
           energyRef.current + (big ? 0.85 : 0.35),
         );
+        if (!live.current.playing) return;
         if (big) {
           setAccent(ch);
+          setLit(PAL[live.current.curPal].chords.indexOf(ch));
           if (fxRef.current)
             fxRipple(
               fxRef.current,
@@ -632,6 +628,7 @@ export default function LoveUniverse({
       if (!want) {
         live.current.playing = false;
         setPlaying(false);
+        setLit(-1);
       } else {
         live.current.playing = true;
         live.current.stepIdx = 0;
@@ -728,7 +725,7 @@ export default function LoveUniverse({
   );
 
   const giveAct = useCallback(
-    (ev: React.MouseEvent) => {
+    (ev: MouseEvent) => {
       setGoText(ACTS[Math.floor(Math.random() * ACTS.length)]);
       setGoSmall(true);
       const chords = PAL[live.current.curPal].chords;
@@ -740,7 +737,7 @@ export default function LoveUniverse({
   );
 
   const tamaBoop = useCallback(
-    (ev: React.MouseEvent) => {
+    (ev: MouseEvent) => {
       const e = ensure();
       if (!e) return;
       if (live.current.soundOn) {
@@ -767,6 +764,7 @@ export default function LoveUniverse({
     if (!cv) return;
     let cancelled = false;
     let cycle: ReturnType<typeof setInterval> | null = null;
+    let seen: IntersectionObserver | undefined;
     let idleId: number | undefined;
     let timerId: ReturnType<typeof setTimeout> | undefined;
 
@@ -780,12 +778,20 @@ export default function LoveUniverse({
             () => {},
           );
           if (!player) return;
-          const m = player.loadModel(data);
-          if (!m) return;
+          // the green of its little screen
+          const m = player.loadModel(data, { background: "#d8f3c0" });
+          // Without any graphics chip it takes 200 ms, and the page is still
+          // smooth. Whoever is twice as slow keeps the face instead.
+          if (!m || player.stepTime() > 400) return player.destroy();
           tamaNcaRef.current = player;
-          player.params.speed = 2;
-          player.setPlaying(true);
+          player.params.speed = 1;
+          player.params.stepEvery = 2;
           setNcaAlive(true);
+          // It lives while you can see it.
+          seen = new IntersectionObserver((e) =>
+            player.setPlaying(e[e.length - 1].isIntersecting),
+          );
+          seen.observe(cv);
           // slow wander through its learned classes
           cycle = setInterval(() => {
             player.params.A = (player.params.A + 1) % m.N;
@@ -802,6 +808,7 @@ export default function LoveUniverse({
 
     return () => {
       cancelled = true;
+      seen?.disconnect();
       if (idleId !== undefined) (window as any).cancelIdleCallback?.(idleId);
       if (timerId !== undefined) clearTimeout(timerId);
       if (cycle) clearInterval(cycle);
@@ -813,7 +820,7 @@ export default function LoveUniverse({
   /* ---------- the social heart: connect ---------- */
 
   const handleConnect = useCallback(
-    (ev: React.FormEvent) => {
+    (ev: FormEvent) => {
       ev.preventDefault();
       const f = from.trim();
       const t = to.trim();
@@ -886,7 +893,7 @@ export default function LoveUniverse({
 
     size();
     stars = Array.from({ length: 150 }, () => spawn(false));
-    window.addEventListener("resize", size);
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const loop = () => {
       cx.clearRect(0, 0, CW, CH);
@@ -915,13 +922,18 @@ export default function LoveUniverse({
       }
       cx.globalAlpha = 1;
       energyRef.current *= 0.965;
-      raf = requestAnimationFrame(loop);
+      if (!still) raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
+    const resized = () => {
+      size();
+      if (still) loop();
+    };
+    window.addEventListener("resize", resized);
 
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("resize", size);
+      window.removeEventListener("resize", resized);
     };
   }, []);
 
@@ -974,79 +986,12 @@ export default function LoveUniverse({
     return () => clearInterval(id);
   }, []);
 
-  /* ---------- feed polling + presence ---------- */
-
-  const feedRef = useRef(feed);
-  feedRef.current = feed;
-
+  /* whoever made a page before finds their own name already there */
   useEffect(() => {
-    const refresh = async () => {
-      try {
-        const res = await fetch("/api/social/feed?count=30");
-        const data = await res.json();
-        if (data.events?.length) {
-          const newest = data.events[0]?.ts ?? 0;
-          const prev = feedRef.current[0]?.ts ?? 0;
-          if (newest > prev) {
-            // someone acted in love — let the universe feel it
-            energyRef.current = Math.min(1, energyRef.current + 0.7);
-            if (fxRef.current)
-              fxBurst(fxRef.current, innerWidth / 2, innerHeight * 0.3, 10);
-            softPing(88, 0.06);
-          }
-          setFeed(data.events);
-        }
-      } catch {}
-    };
-    const id = setInterval(refresh, 30_000);
-    return () => clearInterval(id);
-  }, [softPing]);
-
-  useEffect(() => {
-    const names = Array.from(
-      new Set([
-        ...feed.flatMap((ev) => [ev.from, ev.to]),
-        ...trendingProfiles.map((p) => p.username),
-      ]),
-    )
-      .filter(Boolean)
-      .slice(0, 50);
-    if (names.length === 0) return;
-    let cancelled = false;
-    const check = async () => {
-      try {
-        const res = await fetch(
-          `/api/social/presence?users=${encodeURIComponent(names.join(","))}`,
-        );
-        const data = await res.json();
-        if (!cancelled && data.online) setOnline(data.online);
-      } catch {}
-    };
-    check();
-    const id = setInterval(check, 60_000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [feed, trendingProfiles]);
-
-  /* presence heartbeat — you're a star on the map too */
-  useEffect(() => {
-    let name: string | null = null;
     try {
-      name = localStorage.getItem("ail:name");
-      if (name) setFrom((v) => v || name!);
+      const name = localStorage.getItem("ail:name");
+      if (name) setFrom((v) => v || name);
     } catch {}
-    if (!name) return;
-    const beat = () =>
-      fetch("/api/social/presence", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: name }),
-      }).catch(() => {});
-    beat();
-    const id = setInterval(beat, 120_000);
-    return () => clearInterval(id);
   }, []);
 
   /* ---------- teardown ---------- */
@@ -1054,13 +999,14 @@ export default function LoveUniverse({
   useEffect(() => {
     return () => {
       if (lookTimer.current) clearInterval(lookTimer.current);
+      clearTimeout(unlit.current);
       engineRef.current?.ac.close().catch(() => {});
     };
   }, []);
 
   /* ---------- ambient pointer FX ---------- */
 
-  const onRootPointerMove = useCallback((e: React.PointerEvent) => {
+  const onRootPointerMove = useCallback((e: PointerEvent) => {
     if (!matchMedia("(pointer:fine)").matches) return;
     const nowT = performance.now();
     if (nowT - trailLast.current < 36) return;
@@ -1086,7 +1032,7 @@ export default function LoveUniverse({
   }, []);
 
   const onRootClick = useCallback(
-    (e: React.MouseEvent) => {
+    (e: MouseEvent) => {
       ensure();
       if (
         (e.target as HTMLElement).closest("a,button,input,textarea,[data-fx]")
@@ -1098,22 +1044,42 @@ export default function LoveUniverse({
     [ensure, softPing],
   );
 
+  /* ---------- the pads: tap one, or slide over them ---------- */
+
+  const last = useRef({ i: -1, t: 0 });
+  const pad = useCallback(
+    (i: number, e: PointerEvent<HTMLButtonElement>) => {
+      const now = performance.now();
+      if (last.current.i === i && now - last.current.t < 90) return;
+      last.current = { i, t: now };
+      strike(i, e.clientX, e.clientY);
+    },
+    [strike],
+  );
+
   /* ---------- render ---------- */
 
   const pal = PAL[curPal];
   const bpmLabel = `${styleMode === "house" ? pal.bpm || 122 : 76} BPM${swing ? " · swung" : ""}`;
-  const onlineSet = new Set(online);
   const marqueeRow = MARQUEE.map((m, i) => (
     <span key={i}>
       {m}
       <i>{i % 3 === 2 ? "♥" : "♪"}</i>
     </span>
   ));
+  const letter = (note: number) => ({
+    onPointerEnter: () => softPing(note),
+    onPointerDown: (e: PointerEvent) => {
+      softPing(note + 12, 0.1);
+      if (fxRef.current)
+        fxRipple(fxRef.current, e.clientX, e.clientY, null, false);
+    },
+  });
 
   return (
     <div
       ref={rootRef}
-      className={styles.root}
+      className={`${styles.root} ${syne.variable}`}
       onPointerMove={onRootPointerMove}
       onClick={onRootClick}
     >
@@ -1125,326 +1091,159 @@ export default function LoveUniverse({
       {/* floating shapes */}
       <div
         className={`${styles.shape} ${styles.float}`}
-        style={{ top: 118, left: "5%", ["--r" as any]: "-6deg" }}
+        style={{ top: 118, left: "4%", ["--r" as any]: "-6deg" }}
       >
         <div className={styles.bCircle} />
       </div>
       <div
         className={`${styles.shape} ${styles.float} ${styles.d3}`}
-        style={{ top: 300, right: "7%", ["--r" as any]: "8deg" }}
+        style={{ top: 420, right: "3%", ["--r" as any]: "8deg" }}
       >
         <div className={styles.bHalf} />
       </div>
       <div
         className={`${styles.shape} ${styles.spin}`}
-        style={{ top: 600, left: "8%" }}
+        style={{ top: 560, left: "3%" }}
       >
         <div className={styles.bDots} />
       </div>
       <div
         className={`${styles.shape} ${styles.float} ${styles.d2}`}
-        style={{ top: 200, right: "16%", ["--r" as any]: "4deg" }}
+        style={{ top: 96, right: "6%", ["--r" as any]: "4deg" }}
       >
         <div className={styles.bPill} />
       </div>
-      <div
+      <button
+        type="button"
         className={`${styles.shape} ${styles.wig} ${styles.shapeClick}`}
-        style={{ top: 440, right: "4%" }}
+        style={{ top: 300, right: "2.5%" }}
         title="???"
-        data-fx
+        aria-label="The abyss"
         onClick={locrian}
       >
-        <div className={styles.bX}>✕</div>
-      </div>
+        <span className={styles.bX}>✕</span>
+      </button>
 
       <div className={styles.stage}>
-        <div
-          className={`${styles.top} ${styles.pop}`}
-          style={{ animationDelay: ".05s" }}
-        >
+        <header className={styles.top}>
           <div className={styles.logo}>
             <span className="dot" />
             ACT&nbsp;IN&nbsp;LOVE
           </div>
           <nav className={styles.nav}>
             <Link href="/chat" className={`${styles.chip} ${styles.chipMint}`}>
-              💬 chat
+              💬 Chat
             </Link>
-            <Link href="/game" className={styles.chip}>
-              🎮 game
+            <Link href="/game?mode=earth" className={styles.chip}>
+              🏙️ City
             </Link>
-            <Link href="/courses" className={styles.chip}>
-              📚 courses
+            <Link href="/soup" className={styles.chip}>
+              🥣 Soup
             </Link>
-            <button
-              className={styles.chip}
-              onClick={() =>
-                actsRef.current?.scrollIntoView({
-                  behavior: "smooth",
-                  block: "center",
-                })
-              }
+            <Link
+              href="/world"
+              className={`${styles.chip} ${styles.chipExtra}`}
             >
-              the idea
-            </button>
-            <Link href="/dashboard" className={styles.chip}>
-              dashboard
+              🏝️ Island
             </Link>
-            <Link href="/conversations" className={styles.chip}>
-              conversations
+            <Link href="/cv" className={`${styles.chip} ${styles.chipExtra}`}>
+              📄 CV
             </Link>
             <button
+              type="button"
               className={`${styles.chip} ${soundOn ? "" : styles.chipOn}`}
+              aria-pressed={soundOn}
               onClick={applySound}
             >
-              ♪ sound: {soundOn ? "on" : "off"}
+              ♪ {soundOn ? "on" : "off"}
             </button>
           </nav>
-        </div>
+        </header>
 
         <section className={styles.hero}>
-          <span
-            className={`${styles.eyebrow} ${styles.pop}`}
-            style={{ animationDelay: ".12s" }}
-          >
-            ★ v4 · social universe ★
-          </span>
           <h1 className={styles.word} ref={wordRef} data-fx>
-            <b
-              className={`w1 ${styles.pop}`}
-              style={{ animationDelay: ".2s" }}
-              onPointerEnter={() => softPing(69)}
-              onPointerDown={(e) => {
-                softPing(81, 0.1);
-                if (fxRef.current)
-                  fxRipple(fxRef.current, e.clientX, e.clientY, null, false);
-              }}
-            >
+            <b className={`w1 ${styles.pop}`} {...letter(69)}>
               ACT
             </b>
             <b
               className={`w2 ${styles.pop}`}
-              style={{ animationDelay: ".32s" }}
-              onPointerEnter={() => softPing(76)}
-              onPointerDown={(e) => {
-                softPing(88, 0.1);
-                if (fxRef.current)
-                  fxRipple(fxRef.current, e.clientX, e.clientY, null, false);
-              }}
+              style={{ animationDelay: ".06s" }}
+              {...letter(76)}
             >
               IN
             </b>
             <b
               className={`w3 ${styles.pop}`}
-              style={{ animationDelay: ".44s" }}
-              onPointerEnter={() => softPing(81)}
-              onPointerDown={(e) => {
-                softPing(93, 0.1);
-                if (fxRef.current)
-                  fxRipple(fxRef.current, e.clientX, e.clientY, null, false);
-              }}
+              style={{ animationDelay: ".12s" }}
+              {...letter(81)}
             >
               LO<span>♥</span>E
             </b>
           </h1>
-          <p
-            className={`${styles.tag} ${styles.pop}`}
-            style={{ animationDelay: ".56s" }}
-          >
+          <p className={styles.tag}>
             The universe expands.{" "}
             <mark>Love is how we catch the escaping stars.</mark>
           </p>
-          <p
-            className={`${styles.sub} ${styles.pop}`}
-            style={{ animationDelay: ".64s" }}
-          >
-            Type two names, make them a page. Watch the constellation of
-            everyone else doing the same.
-          </p>
-
-          {/* the social heart */}
-          <div
-            className={`${styles.connect} ${styles.pop}`}
-            style={{ animationDelay: ".7s" }}
-          >
-            <form className={styles.connectCard} onSubmit={handleConnect}>
-              <span className={styles.connectLabel}>make someone a page</span>
-              <div className={styles.connectRow}>
-                <input
-                  className={styles.nameInput}
-                  placeholder="from (you)"
-                  value={from}
-                  onChange={(e) => setFrom(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                <button
-                  type="button"
-                  className={styles.swapBtn}
-                  onClick={swapNames}
-                  title="swap names"
-                >
-                  ⇄
-                </button>
-                <input
-                  className={styles.nameInput}
-                  placeholder="to (them)"
-                  value={to}
-                  onChange={(e) => setTo(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </div>
-              {showSay && (
-                <input
-                  className={`${styles.nameInput} ${styles.sayInput}`}
-                  placeholder="say something special…"
-                  value={say}
-                  onChange={(e) => setSay(e.target.value)}
-                />
-              )}
-              <div className={styles.connectActions}>
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.btnGhost}`}
-                  onClick={() => setShowSay((v) => !v)}
-                >
-                  {showSay ? "✕ SAY" : "+ SAY SOMETHING"}
-                </button>
-                <button
-                  type="submit"
-                  className={styles.btn}
-                  disabled={isPending || !from.trim() || !to.trim()}
-                >
-                  {isPending ? "SUMMONING…" : "MAKE THEIR PAGE →"}
-                </button>
-                <span className={styles.connectHint}>
-                  it becomes a living page at /from/you/to/them — AI-built,
-                  yours to share
-                </span>
-              </div>
-            </form>
-          </div>
-
-          <div
-            className={`${styles.worldDoors} ${styles.pop}`}
-            style={{ animationDelay: ".72s" }}
-            aria-label="Explore the universe"
-          >
-            <Link
-              href="/game"
-              className={`${styles.worldDoor} ${styles.worldGame}`}
-            >
-              <span className={styles.worldIcon}>🎮</span>
-              <span>
-                <small>enter the living world</small>
-                <strong>Play the city</strong>
-                <em>
-                  Drive, meet model characters, and explore the NCA terrain.
-                </em>
-              </span>
-              <b aria-hidden="true">↗</b>
-            </Link>
-            <Link
-              href="/nca/player"
-              className={`${styles.worldDoor} ${styles.worldNca}`}
-            >
-              <span className={styles.worldIcon}>🦠</span>
-              <span>
-                <small>poke a living system</small>
-                <strong>Grow an automaton</strong>
-                <em>
-                  Watch a trained neural organism regenerate in your browser.
-                </em>
-              </span>
-              <b aria-hidden="true">↗</b>
-            </Link>
-            <Link
-              href="/courses"
-              className={`${styles.worldDoor} ${styles.worldLearn}`}
-            >
-              <span className={styles.worldIcon}>✨</span>
-              <span>
-                <small>compare more than one mind</small>
-                <strong>Learn the models</strong>
-                <em>
-                  Practical lessons across Groq, Anthropic, SambaNova, and
-                  Copilot.
-                </em>
-              </span>
-              <b aria-hidden="true">↗</b>
-            </Link>
-          </div>
-
-          <div
-            className={`${styles.ctaRow} ${styles.pop}`}
-            style={{ animationDelay: ".74s" }}
-          >
-            <button
-              className={styles.btn}
-              onClick={giveAct}
-              style={
-                goSmall
-                  ? { fontSize: 13, fontFamily: "var(--body)", fontWeight: 600 }
-                  : undefined
-              }
-            >
-              {goText}
-            </button>
-            <button
-              className={`${styles.btn} ${styles.groove} ${playing ? "on" : ""}`}
-              onClick={() => startStop()}
-            >
-              <span className="eq">
-                <i />
-                <i />
-                <i />
-              </span>
-              <span>{playing ? "STOP" : "PLAY"}</span>
-            </button>
-          </div>
-          <div
-            className={`${styles.hint} ${styles.pop}`}
-            style={{ animationDelay: ".8s" }}
-          >
-            <kbd>1</kbd>–<kbd>5</kbd> chords · <kbd>G</kbd> play · <kbd>S</kbd>{" "}
-            chill/house · <kbd>W</kbd> swing · <kbd>H</kbd> hat streaks · the{" "}
-            <b>✕</b> hides the abyss (<kbd>L</kbd>)
-          </div>
 
           {/* the love organ */}
-          <div
-            className={`${styles.organ} ${styles.pop}`}
-            style={{ animationDelay: ".86s" }}
-            data-fx
-          >
+          <div className={styles.organ} data-fx>
             <div className={styles.organH}>
               <div className="t">the love organ ♪</div>
               <div className={styles.now}>
-                now: <b>{now}</b>
+                <span>now: </span>
+                <b>{now}</b>
               </div>
             </div>
-            <div className={styles.palettes}>
-              {PAL.map((pl, i) => (
-                <span
-                  key={pl.id}
-                  className={`${styles.pal} ${i === curPal ? "on" : ""}`}
-                  onClick={() => applyPal(i)}
+            <div className={styles.pads}>
+              {pal.chords.map((ch, i) => (
+                <button
+                  key={`${pal.id}-${i}`}
+                  type="button"
+                  className={`${styles.pad} ${lit === i ? styles.lit : ""} ${
+                    ch.bg === "var(--ink)" ? styles.night : ""
+                  }`}
+                  style={{ background: ch.bg }}
+                  onPointerDown={(e) => pad(i, e)}
+                  // A finger belongs to what it came down on, until we let go.
+                  onGotPointerCapture={(e) =>
+                    (e.target as Element).releasePointerCapture(e.pointerId)
+                  }
+                  onPointerEnter={(e) => e.buttons > 0 && pad(i, e)}
+                  onClick={(e) => e.detail === 0 && strike(i)}
                 >
-                  {pl.label}
-                  <span className="cr">{pl.cr}</span>
-                </span>
+                  <span className="key">{i + 1}</span>
+                  <span className="mood">{ch.mood}</span>
+                  <span className="ch">{ch.name}</span>
+                </button>
               ))}
+              <button
+                type="button"
+                className={`${styles.pad} ${styles.padPlay} ${playing ? "on" : ""}`}
+                aria-pressed={playing}
+                onClick={() => startStop()}
+              >
+                <span className="mood">
+                  <span className="eq">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  {playing ? "STOP" : "PLAY"}
+                </span>
+                <span className="ch">{bpmLabel}</span>
+              </button>
             </div>
             <div className={styles.transport}>
               <div className={styles.seg}>
                 <button
+                  type="button"
                   className={styleMode === "chill" ? "on" : ""}
                   onClick={() => applyStyle("chill")}
                 >
                   CHILL
                 </button>
                 <button
+                  type="button"
                   className={styleMode === "house" ? "on" : ""}
                   onClick={() => applyStyle("house")}
                 >
@@ -1452,205 +1251,194 @@ export default function LoveUniverse({
                 </button>
               </div>
               <button
+                type="button"
+                aria-pressed={swing}
                 className={`${styles.chip} ${swing ? styles.chipOn : ""}`}
                 onClick={() => applySwing(!swing)}
               >
-                swing: {swing ? "on" : "off"}
+                swing
               </button>
               <button
+                type="button"
+                aria-pressed={streaks}
                 className={`${styles.chip} ${streaks ? styles.chipOn : ""}`}
                 onClick={() => applyStreaks(!streaks)}
               >
-                hat streaks: {streaks ? "on" : "off"}
+                hats
               </button>
-              <span className={styles.bpm}>{bpmLabel}</span>
+              <button
+                type="button"
+                className={styles.abyss}
+                title="???"
+                aria-label="The abyss"
+                onClick={locrian}
+              >
+                ✕
+              </button>
             </div>
-            <div className={styles.pads}>
-              {pal.chords.map((ch, i) => (
-                <div
-                  key={`${pal.id}-${ch.name}`}
-                  className={styles.pad}
-                  style={{ background: ch.bg }}
-                  onPointerDown={(e) => {
-                    const el = e.currentTarget;
-                    el.classList.add(styles.hit);
-                    setTimeout(() => el.classList.remove(styles.hit), 130);
-                    strike(i, e.clientX, e.clientY);
+            <div className={styles.palettes}>
+              {PAL.map((pl, i) => (
+                <button
+                  key={pl.id}
+                  type="button"
+                  aria-pressed={i === curPal}
+                  className={`${styles.pal} ${i === curPal ? "on" : ""}`}
+                  onClick={(e) => {
+                    applyPal(i);
+                    e.currentTarget.scrollIntoView({
+                      behavior: "smooth",
+                      inline: "center",
+                      block: "nearest",
+                    });
                   }}
                 >
-                  <span className="key">{i + 1}</span>
-                  <div className="mood">{ch.mood}</div>
-                  <div className="ch">{ch.name}</div>
-                </div>
+                  {pl.label}
+                  <span className="cr">{pl.cr}</span>
+                </button>
               ))}
             </div>
+            <div className={styles.hint}>
+              <kbd>1</kbd>–<kbd>5</kbd> chords · <kbd>G</kbd> play ·{" "}
+              <kbd>S</kbd> chill/house · <kbd>W</kbd> swing · <kbd>H</kbd> hat
+              streaks · the <b>✕</b> hides the abyss (<kbd>L</kbd>)
+            </div>
+          </div>
+
+          <div className={styles.ctaRow}>
+            <button
+              type="button"
+              className={`${styles.btn} ${goSmall ? styles.btnSaid : ""}`}
+              onClick={giveAct}
+            >
+              {goText}
+            </button>
           </div>
         </section>
+
+        {letters}
+
+        <div className={styles.worldDoors} aria-label="Ways in">
+          <Link
+            href="/game?mode=earth"
+            className={`${styles.worldDoor} ${styles.worldGame}`}
+          >
+            <span className={styles.worldIcon}>🏙️</span>
+            <span>
+              <strong>Play the city</strong>
+              <em>An old town made of blocks. Drive it, dig it, rebuild it.</em>
+            </span>
+          </Link>
+          <Link
+            href="/soup"
+            className={`${styles.worldDoor} ${styles.worldSoup}`}
+          >
+            <span className={styles.worldIcon}>🥣</span>
+            <span>
+              <strong>Cook a soup</strong>
+              <em>Your body can&apos;t make these. Wake them all.</em>
+            </span>
+          </Link>
+          <Link
+            href="/nca/player"
+            className={`${styles.worldDoor} ${styles.worldNca}`}
+          >
+            <span className={styles.worldIcon}>🦠</span>
+            <span>
+              <strong>Hurt it, it heals</strong>
+              <em>A small neural network that regrows in your browser.</em>
+            </span>
+          </Link>
+          <Link
+            href="/world"
+            className={`${styles.worldDoor} ${styles.worldLearn}`}
+          >
+            <span className={styles.worldIcon}>🏝️</span>
+            <span>
+              <strong>The Island</strong>
+              <em>Every game and idea in one small world.</em>
+            </span>
+          </Link>
+        </div>
+
+        {/* the social heart */}
+        <div className={styles.connect}>
+          <form className={styles.connectCard} onSubmit={handleConnect}>
+            <span className={styles.connectLabel}>make someone a page</span>
+            <div className={styles.connectRow}>
+              <input
+                className={styles.nameInput}
+                aria-label="Your name"
+                placeholder="from (you)"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                className={styles.swapBtn}
+                onClick={swapNames}
+                title="Swap the names"
+                aria-label="Swap the names"
+              >
+                ⇄
+              </button>
+              <input
+                className={styles.nameInput}
+                aria-label="Their name"
+                placeholder="to (them)"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </div>
+            {showSay && (
+              <input
+                className={`${styles.nameInput} ${styles.sayInput}`}
+                aria-label="What you want to say"
+                placeholder="say something special…"
+                value={say}
+                onChange={(e) => setSay(e.target.value)}
+              />
+            )}
+            <div className={styles.connectActions}>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnGhost}`}
+                onClick={() => setShowSay((v) => !v)}
+              >
+                {showSay ? "✕ SAY" : "+ SAY SOMETHING"}
+              </button>
+              <button
+                type="submit"
+                className={styles.btn}
+                disabled={isPending || !from.trim() || !to.trim()}
+              >
+                {isPending ? "SUMMONING…" : "MAKE THEIR PAGE →"}
+              </button>
+              <span className={styles.connectHint}>
+                An AI writes it. Everybody with the link can read it.
+              </span>
+            </div>
+          </form>
+        </div>
       </div>
 
-      <div
-        className={`${styles.marquee} ${styles.pop}`}
-        style={{ animationDelay: ".92s" }}
-      >
+      <div className={styles.marquee} aria-hidden="true">
         <div className={styles.mqTrack}>
           {marqueeRow}
           {marqueeRow}
         </div>
       </div>
 
-      <div className={styles.stage} style={{ paddingTop: 8 }}>
-        {/* ── the social universe: who's acting in love right now ── */}
-        <div className={styles.social}>
-          <section
-            className={`${styles.panel} ${styles.pop}`}
-            style={{ animationDelay: ".15s" }}
-          >
-            <div className={styles.panelH}>
-              <h3 className={styles.panelT}>the constellation log</h3>
-              <span className={styles.liveBadge}>
-                <span className={styles.liveDot} />
-                live
-              </span>
-            </div>
-            <div className={styles.feedList}>
-              {feed.length === 0 && (
-                <p className={styles.empty}>
-                  quiet universe — be the first star. make someone a page ↑
-                </p>
-              )}
-              {feed.map((ev, i) => (
-                <article key={`${ev.ts}-${i}`} className={styles.feedItem}>
-                  <span className={styles.feedIcon}>
-                    {FEED_ICONS[ev.type] ?? "•"}
-                  </span>
-                  <div className={styles.feedBody}>
-                    {ev.type === "response" ? (
-                      <span className={styles.feedPlain}>
-                        {ev.from} replied to {ev.to}
-                        {onlineSet.has(ev.from) && (
-                          <span
-                            className={styles.onlineDot}
-                            title="online now"
-                          />
-                        )}
-                      </span>
-                    ) : (
-                      <Link
-                        href={`/from/${ev.from}/to/${ev.to}`}
-                        className={styles.feedLink}
-                      >
-                        {ev.from} → {ev.to}
-                        {(onlineSet.has(ev.from) || onlineSet.has(ev.to)) && (
-                          <span
-                            className={styles.onlineDot}
-                            title="online now"
-                          />
-                        )}
-                      </Link>
-                    )}
-                    {ev.preview && (
-                      <p className={styles.feedPreview}>
-                        &ldquo;{ev.preview}&rdquo;
-                      </p>
-                    )}
-                    <time className={styles.feedTime}>{reltime(ev.ts)}</time>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-
-          <section
-            className={`${styles.panel} ${styles.pop}`}
-            style={{ animationDelay: ".27s" }}
-          >
-            <div className={styles.panelH}>
-              <h3 className={styles.panelT}>gravity wells</h3>
-            </div>
-
-            {trendingPages.length > 0 && (
-              <>
-                <p className={styles.trendGroupLabel}>pages people orbit</p>
-                <div className={styles.trendList}>
-                  {trendingPages.map((p, i) => (
-                    <Link
-                      key={`${p.from}-${p.to}`}
-                      href={`/from/${p.from}/to/${p.to}`}
-                      className={styles.trendItem}
-                    >
-                      <span className={styles.trendRank}>{i + 1}</span>
-                      <span className={styles.trendName}>
-                        {p.from} → {p.to}
-                      </span>
-                      <span className={styles.trendScore}>
-                        {Math.round(p.score)}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {trendingProfiles.length > 0 && (
-              <>
-                <p className={styles.trendGroupLabel}>brightest people</p>
-                <div className={styles.trendList}>
-                  {trendingProfiles.map((p, i) => (
-                    <Link
-                      key={p.username}
-                      href={`/user/${p.username}`}
-                      className={styles.trendItem}
-                    >
-                      <span className={styles.trendRank}>{i + 1}</span>
-                      <span className={styles.trendName}>
-                        {p.username}
-                        {onlineSet.has(p.username) && (
-                          <span
-                            className={styles.onlineDot}
-                            title="online now"
-                          />
-                        )}
-                      </span>
-                      <span className={styles.trendScore}>
-                        {Math.round(p.score)}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {trendingPages.length === 0 && trendingProfiles.length === 0 && (
-              <p className={styles.empty}>
-                no gravity yet — every universe starts with two names
-              </p>
-            )}
-
-            <div className={styles.tiles}>
-              {[
-                { href: "/chat", label: "💬 chat" },
-                { href: "/nca/player", label: "🦠 nca" },
-                { href: "/plan", label: "📝 plan" },
-                { href: "/love", label: "💝 love" },
-                { href: "/quant", label: "📈 quant" },
-                { href: "/game", label: "🎮 game" },
-                { href: "/4d", label: "🌀 4d" },
-                { href: "/clipboard", label: "📋 clipboard" },
-                { href: "/dashboard", label: "🏠 dashboard" },
-              ].map(({ href, label }) => (
-                <Link key={href} href={href} className={styles.chip}>
-                  {label}
-                </Link>
-              ))}
-            </div>
-          </section>
-        </div>
+      <div className={styles.stage}>
+        {children}
 
         {/* ── the idea ── */}
-        <section className={styles.acts} ref={actsRef}>
+        <section className={styles.acts}>
           <article
-            className={`${styles.card} k1 ${styles.pop}`}
-            style={{ animationDelay: ".2s" }}
+            className={`${styles.card} k1`}
             onPointerEnter={() => softPing(84, 0.05)}
           >
             <div className="num">01</div>
@@ -1662,8 +1450,7 @@ export default function LoveUniverse({
             </p>
           </article>
           <article
-            className={`${styles.card} k2 ${styles.pop}`}
-            style={{ animationDelay: ".32s" }}
+            className={`${styles.card} k2`}
             onPointerEnter={() => softPing(88, 0.05)}
           >
             <div className="num">02</div>
@@ -1675,8 +1462,7 @@ export default function LoveUniverse({
             </p>
           </article>
           <article
-            className={`${styles.card} k3 ${styles.pop}`}
-            style={{ animationDelay: ".44s" }}
+            className={`${styles.card} k3`}
             onPointerEnter={() => softPing(91, 0.05)}
           >
             <div className="num">03</div>
@@ -1689,20 +1475,18 @@ export default function LoveUniverse({
           </article>
         </section>
 
-        <div
-          className={`${styles.foot} ${styles.pop}`}
-          style={{ animationDelay: ".2s" }}
-          data-fx
-        >
+        <div className={styles.foot} data-fx>
           <div>
             <b>Credits, with love.</b>
             <div className="small">
               Harmonic DNA borrowed from the greats — the dreamers, the
               gone-too-soon, the ones still glowing. Progressions can&apos;t be
-              owned; devotion can&apos;t either.
+              owned; devotion can&apos;t either.{" "}
+              <Link href="/credits">Everybody else is here.</Link>
             </div>
           </div>
           <button
+            type="button"
             className={styles.chip}
             style={{ background: "var(--cream2)" }}
             onClick={() => {
@@ -1718,46 +1502,46 @@ export default function LoveUniverse({
             make a little noise ♥
           </button>
         </div>
-      </div>
 
-      <div className={styles.stamp}>
-        tuned by <b>BLØB.haus</b> ✦ every connection matters
-      </div>
+        <div className={styles.stamp}>
+          tuned by <b>BLØB.haus</b> ✦ every connection matters
+        </div>
 
-      <div
-        className={styles.tama}
-        title="boop me — i drop now"
-        data-fx
-        onClick={tamaBoop}
-      >
-        <div className="egg">
-          <div className="screen">
-            <canvas
-              ref={tamaCvRef}
-              style={{
-                display: ncaAlive ? "block" : "none",
-                width: "100%",
-                height: "100%",
-                imageRendering: "pixelated",
-                borderRadius: 8,
-              }}
-            />
-            {!ncaAlive && face}
+        <div
+          className={styles.tama}
+          title="boop me — i drop now"
+          data-fx
+          onClick={tamaBoop}
+        >
+          <div className="egg">
+            <div className="screen">
+              <canvas
+                ref={tamaCvRef}
+                style={{
+                  display: ncaAlive ? "block" : "none",
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                  imageRendering: "pixelated",
+                }}
+              />
+              {!ncaAlive && face}
+            </div>
+            <div className="btns">
+              <span className="pb" />
+              <span className="pb" style={{ background: "var(--yellow)" }} />
+              <span className="pb" />
+            </div>
+            <Link
+              href="/nca/player"
+              className="name"
+              style={{ display: "block", textDecoration: "none" }}
+              onClick={(e) => e.stopPropagation()}
+              title="meet the real one — a living neural cellular automaton"
+            >
+              BLØB.haus →
+            </Link>
           </div>
-          <div className="btns">
-            <span className="pb" />
-            <span className="pb" style={{ background: "var(--yellow)" }} />
-            <span className="pb" />
-          </div>
-          <Link
-            href="/nca/player"
-            className="name"
-            style={{ display: "block", textDecoration: "none" }}
-            onClick={(e) => e.stopPropagation()}
-            title="meet the real one — a living neural cellular automaton"
-          >
-            BLØB.haus →
-          </Link>
         </div>
       </div>
     </div>
