@@ -1,4 +1,11 @@
-import { forwardRef, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  forwardRef,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Pick, type Pull, Row, Shade } from "../components/shade/Shade";
 import type { Kind } from "../engine/machines";
 import { NX, NZ, type Piece } from "../engine/matter";
@@ -97,6 +104,8 @@ export const Deck = forwardRef<
     leave(id: Trip["id"]): void;
     plan: Talk | null;
     worlds: World[];
+    /** Your conversations. */
+    chats: World[];
     // How it looks, and what is rare.
     extras: World[];
     /** What was said, the latest first. */
@@ -438,6 +447,9 @@ export const Deck = forwardRef<
         leave={p.leave}
       />
 
+      <Row step={4} name="Chats">
+        {p.chats.map(pick)}
+      </Row>
       <div className={styles.worlds} data-step={4}>
         <Row step={4} name="Worlds">
           {p.worlds.slice(0, Math.ceil(p.worlds.length / 2)).map(pick)}
@@ -461,9 +473,21 @@ const pick = (w: World, _: number, keep: unknown) => (
     keep={keep === true && !w.what}
     go={w.go}
   >
-    {w.icon}
+    {/^\p{L}$/u.test(w.icon) ? (
+      <b className={styles.letter} style={hue(w.name)}>
+        {w.icon}
+      </b>
+    ) : (
+      w.icon
+    )}
   </Pick>
 );
+/** The same name always has the same colour. */
+const hue = (name: string) => {
+  let n = 7;
+  for (const c of name) n = (n * 31 + c.codePointAt(0)!) % 360;
+  return { "--hue": n } as CSSProperties;
+};
 
 /**
  * The land from above, with everything that has a name, and the S-Bahn that

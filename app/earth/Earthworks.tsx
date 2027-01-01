@@ -17,6 +17,7 @@ import { buzz, createFingers } from "../engine/fingers";
 import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
 import { Credits } from "./Credits";
+import { chats } from "./chats";
 import { Deck, type World } from "./Deck";
 import { Journey } from "./Journey";
 import { NoPicture } from "./NoPicture";
@@ -133,7 +134,6 @@ function address(id: Trip["id"]) {
 
 /** Pages of this site that are worlds of their own. */
 const PAGES: Array<[icon: string, name: string, what: string, to: string]> = [
-  ["💬", "Chat", "Think out loud", "/chat"],
   ["❤️", "Act in Love", "Where all of this begins", "/"],
   ["🥣", "Soup", "Five plants, a pot, and what a cell needs", "/soup"],
   ["🦎", "Gecko", "It grows back when you hurt it", "/nca/player"],
@@ -200,6 +200,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   const [rest, setRest] = useState([1, 2]);
   const [spot, setSpot] = useState(0.5);
   const [log, setLog] = useState<string[]>([]);
+  const [talks, setTalks] = useState<World[]>([]);
   const [look, setLook] = useState("");
   const { can, learn, pass } = useSkills();
   const [facts, setFacts] = useState<Facts>({
@@ -266,6 +267,13 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     setPage(null);
     setDoor(path);
   }
+
+  // There can be many of them, so they wait until the city stands.
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => setTalks(chats(router.push)), 600);
+    return () => clearTimeout(t);
+  }, [ready, router]);
 
   useEffect(() => {
     setTouch(matchMedia("(pointer: coarse)").matches);
@@ -1235,6 +1243,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
             })),
             ...worlds,
           ]}
+          chats={talks}
           extras={extras}
           log={log}
         />

@@ -27,6 +27,8 @@ import styles from "./shade.module.scss";
 /** The room that the button needs, and how high the first line is. */
 const KNOB = 60;
 const FOOT = 50;
+/** With that much room it is a panel in a corner. */
+const ROOM = "(min-width: 700px)";
 /** So long you hold still before it clicks in, and before you can carry it. */
 const PAUSE = 230;
 const CARRY = 480;
@@ -161,15 +163,16 @@ export const Shade = forwardRef<
   }
 >(function Shade(props, ref) {
   const { icon, label, part = 0, names, step, rest, foot } = props;
-  const [wide, setWide] = useState(false);
+  const [wide, setWide] = useState(
+    () => typeof window !== "undefined" && matchMedia(ROOM).matches,
+  );
   useEffect(() => {
-    const room = matchMedia("(min-width: 700px)");
+    const room = matchMedia(ROOM);
     const read = () => setWide(room.matches);
     read();
     room.addEventListener("change", read);
     return () => room.removeEventListener("change", read);
   }, []);
-  // With that much room it is in one of the corners.
   const at = wide ? (props.at > 0.5 ? 1 : 0) : props.at;
   const live = useRef(props);
   live.current = props;
@@ -235,7 +238,8 @@ export const Shade = forwardRef<
   });
   useEffect(() => {
     const eye = new ResizeObserver(() => {
-      if (s.current.held) return;
+      // Another page is on its way, and this one is already put away.
+      if (!box.current || s.current.held) return;
       measure();
       show(stops.current[live.current.step]);
     });
