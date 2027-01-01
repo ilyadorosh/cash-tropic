@@ -14,6 +14,9 @@ export default function PlayPage() {
       <header className={styles.header}>
         <Link href="/">← Action in Love</Link>
         <h1>Everything we&apos;ve built</h1>
+        <p>
+          <a href="/css">🎨 CSS tricks to touch and take</a>
+        </p>
       </header>
       {CATALOG.map((section) => (
         <section key={section.title}>
