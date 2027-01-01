@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { EARLY } from "../components/night";
 import Kitchen from "./Kitchen";
 
 export const metadata: Metadata = {
@@ -8,5 +9,10 @@ export const metadata: Metadata = {
 };
 
 export default function SoupPage() {
-  return <Kitchen />;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: EARLY }} />
+      <Kitchen />
+    </>
+  );
 }

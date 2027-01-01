@@ -1,6 +1,7 @@
 "use client";
 
 import localFont from "next/font/local";
+import { useNight } from "../components/use-night";
 import { Soup } from "./Soup";
 import styles from "./soup.module.scss";
 
@@ -11,10 +12,14 @@ const syne = localFont({
   variable: "--syne",
 });
 
-/** The whole game, as a page of its own or on top of the city. */
+/** The whole game, as a page of its own or on top of the city. Dark in there. */
 export default function Kitchen({ back }: { back?: () => void }) {
+  useNight();
   return (
-    <main className={`${styles.root} ${syne.variable}`}>
+    <main
+      className={`${styles.root} ${syne.variable}`}
+      data-dark={back ? "" : undefined}
+    >
       <Soup back={back} />
     </main>
   );

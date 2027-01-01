@@ -998,6 +998,58 @@
   }
 }
 
+/* ── at night, and when you come in from the game: only the fire gives light ── */
+@mixin night {
+  background: #15110e;
+
+  .game {
+    --ink: #0f0c0a;
+    --cream: #a39377;
+    --paper: #b8a689;
+    --coral: #e0574a;
+    --lav: #57498f;
+    --mint: #35b48b;
+  }
+
+  .head,
+  .strip,
+  .guests {
+    color: #efe2ca;
+  }
+
+  .home,
+  .mute,
+  .more,
+  .count {
+    color: var(--ink);
+  }
+
+  .pot,
+  .cell canvas {
+    filter: brightness(0.78);
+  }
+
+  .cell {
+    background: linear-gradient(90deg, #ab7d73, #9c6a60);
+  }
+
+  .veg[data-in] {
+    background: #8dbda4;
+  }
+
+  .veg[data-no] {
+    border-color: #6b5f50;
+  }
+}
+
+.root[data-dark] {
+  @include night;
+}
+
+:global(html[data-night]) .root {
+  @include night;
+}
+
 /* ── on a laptop: the pot stands on the right, everything else beside it ── */
 @media (min-width: 900px) {
   .game {
