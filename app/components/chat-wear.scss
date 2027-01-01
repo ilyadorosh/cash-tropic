@@ -52,3 +52,46 @@ body.wear {
     color: var(--ui-title-ink);
   }
 }
+
+// In the evening nothing in here shines into your eyes: warm, dim, and still
+// easy to read. Looks that are dark by themselves stay as they are.
+html[data-night] {
+  background: #141519;
+
+  > body {
+    background: #141519;
+    color: #ded8cf;
+    transition: background-color 0.8s;
+  }
+
+  &:not(
+      [data-look="sys"],
+      [data-look="vapor"],
+      [data-look="matrix"],
+      [data-look="agent"]
+    )
+    > body.wear {
+    --ui-ink: #ded8cf;
+    --ui-soft: #a49d93;
+    --ui-wall: linear-gradient(168deg, #17191f, #1a1a1f 58%, #221e1e);
+    --ui-win: #1a1b20;
+    --ui-title: rgba(26, 27, 32, 0.86);
+    --ui-title-ink: #ded8cf;
+    --ui-line: #34333a;
+    --ui-shadow: 0 14px 40px rgba(0, 0, 0, 0.4);
+    --ui-btn: #2a2a30;
+    --ui-btn-ink: #ded8cf;
+    --ui-btn-shadow: none;
+    --ui-go: #cfc7bb;
+    --ui-go-ink: #17181c;
+    --ui-link: #a9c4e6;
+    --ui-field: #202126;
+    --ui-floor: #17181c;
+    --ui-dot: #34333a;
+    --ui-belt: #2a2a30;
+    --ui-mark: #8a8378;
+    --ui-chip: #26262c;
+
+    color-scheme: dark;
+  }
+}

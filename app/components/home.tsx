@@ -26,6 +26,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
+import { useNight } from "./use-night";
 import { SideBar } from "./sidebar";
 // app/layout.tsx (or your main layout component)
 import { useAppConfig } from "../store/config";
@@ -84,6 +85,12 @@ const NIGHT = ["sys", "vapor", "matrix", "agent"];
 
 export function useSwitchTheme() {
   const config = useAppConfig();
+  useNight();
+  // Only the chat gets dark, not where you go from here.
+  useEffect(
+    () => () => document.documentElement.removeAttribute("data-night"),
+    [],
+  );
 
   useEffect(() => {
     document.body.classList.remove("light");
@@ -112,15 +119,22 @@ export function useSwitchTheme() {
       }
     }
     const wear = () => {
-      const night = NIGHT.includes(look.dataset.look ?? "");
+      const late = look.hasAttribute("data-night");
+      const night = late || NIGHT.includes(look.dataset.look ?? "");
       document.body.classList.toggle("dark", night);
       document.body.classList.toggle("light", !night);
+      // The bars of the browser around it, too.
+      document
+        .querySelectorAll('meta[name="theme-color"]')
+        .forEach((m) =>
+          m.setAttribute("content", night ? "#141519" : "#fafafa"),
+        );
     };
     const watch = new MutationObserver(wear);
     if (config.theme === "auto") {
       document.body.classList.add("wear");
       wear();
-      watch.observe(look, { attributeFilter: ["data-look"] });
+      watch.observe(look, { attributeFilter: ["data-look", "data-night"] });
     }
 
     const metaDescriptionDark = document.querySelector(
@@ -136,11 +150,7 @@ export function useSwitchTheme() {
       'meta[name="theme.color"][media*="nvidia"]',
     );
 
-    if (config.theme === "auto") {
-      metaDescriptionDark?.setAttribute("content", "#151515");
-      metaDescriptionLight?.setAttribute("content", "#fafafa");
-      metaDescriptionMania?.setAttribute("content", "#ff0000");
-    } else {
+    if (config.theme !== "auto") {
       const themeColor = getCSSVar("--theme-color");
       metaDescriptionDark?.setAttribute("content", themeColor);
       metaDescriptionLight?.setAttribute("content", themeColor);

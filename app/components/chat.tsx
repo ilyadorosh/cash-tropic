@@ -93,6 +93,7 @@ import SwapDemo from "@/app/components/SwapDemo";
 import { ChatStart, KNOWN } from "./chat-start";
 import { remember, Words } from "./words";
 import { barStyles as tool, More, type Tool, Verbs, Who } from "./chat-tools";
+import { useNight } from "./use-night";
 import { Looks } from "../looks/Looks";
 import { BLANK } from "./chat-templates";
 
@@ -535,7 +536,17 @@ export function ChatActions(props: {
   }, [chatStore, currentModel, models]);
 
   const known = KNOWN[currentModel];
+  const [night, turn] = useNight();
   const tools: Tool[] = [
+    {
+      icon: night ? "☀️" : "🌙",
+      name: night ? "Light" : "Dark",
+      what: "By itself it gets dark at 8 and light at 7",
+      run() {
+        useAppConfig.getState().update((c) => (c.theme = Theme.Auto));
+        turn();
+      },
+    },
     {
       icon: "📝",
       name: "Start from a prompt",
