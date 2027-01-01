@@ -367,6 +367,18 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
     height: auto;
   }
 
+  // It is a narrow column here, so first the words, then the button.
+  .brief section {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+
+    > button {
+      order: 1;
+      margin: 7px 0 2px;
+    }
+  }
+
   [data-side="right"] {
     .places {
       right: calc(var(--base) + 6px);

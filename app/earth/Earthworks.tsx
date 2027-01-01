@@ -892,7 +892,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     setKind(site.current?.mode() ?? "foot");
     shut();
   };
-  const here2 = async () => {
+  const copyLink = async () => {
     const stop = site.current!.nearest();
     const url = `${location.origin}/game?mode=earth&at=${stop.id}`;
     try {
@@ -980,7 +980,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
       icon: "📍",
       name: "Link to this place",
       what: "Copies it",
-      go: () => void here2(),
+      go: () => void copyLink(),
     },
     {
       icon: "📊",
