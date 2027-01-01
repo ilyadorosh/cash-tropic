@@ -1,88 +1,57 @@
-import { Redis } from "@upstash/redis";
+"use client";
 
-import React from "react";
-
-import styles from "@/app/components/chat.module.scss";
-
-import {
-  ChatMessage,
-  ModelType,
-  useAppConfig,
-  useChatStore,
-} from "@/app/store";
 import Link from "next/link";
-import { GROQ_BASE_URL, GroqPath } from "@/app/constant";
-import path from "path";
+import { useCallback, useEffect, useState } from "react";
+import { adminFetch, askAdminCode, hasAdminCode } from "@/app/lib/admin-fetch";
 
-// import { doSave } from "@/app/store/sync";
+type Line = { role?: string; text: string };
 
-export default async function Cart({ params }: { params: { range: number } }) {
-  const redis = Redis.fromEnv();
-  const pid = await redis.lrange("mylist", params.range, params.range);
+/** One kept chat. Nobody but the owner of the site may read it. */
+export default function KeptChat({ params }: { params: { range: string } }) {
+  const at = Math.max(0, Math.floor(Number(params.range)) || 0);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [said, setSaid] = useState("This chat is private.");
 
-  const conversations = pid
-    .map((item) => {
-      try {
-        return typeof item === "string" ? JSON.parse(item) : item;
-      } catch (error) {
-        console.error("Failed to parse item:", item, error);
-        return null;
-      }
-    })
-    .filter(Boolean);
+  const read = useCallback(async () => {
+    setSaid("Opening…");
+    try {
+      const res = await adminFetch(`/api/user-chats?at=${at}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      const chat: Line[] = data.chats[0] ?? [];
+      setLines(chat);
+      setSaid(chat.length ? "" : "There is no chat here.");
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : "That didn't work.");
+    }
+  }, [at]);
 
-  let baseUrl = GROQ_BASE_URL;
-  let chatPath = GroqPath.ChatPath;
-  const fetchUrl = `https://${baseUrl}/${chatPath}`;
-  console.log("fetchUrl", fetchUrl);
-  let authValue = process.env.GROQ_API_KEY?.toString() ?? "";
-
-  const authHeaderName = "Authorization"; // Define the authHeaderName variable and provide a value for it
-
-  const fetchOptions: RequestInit = {
-    headers: {
-      "Content-Type": "application/json",
-      "Cache-Control": "no-store",
-      [authHeaderName]: authValue,
-    },
-  };
-  // const res = await fetch(fetchUrl, fetchOptions);
+  useEffect(() => {
+    if (hasAdminCode()) void read();
+  }, [read]);
 
   return (
-    <div className={styles.chat}>
-      <Link href={`/messages/${Number(params.range) + 1}`}>Next</Link>
-      <div className={styles["chat-body"]}>
-        {conversations.map((conversation, index) => (
-          <div className={styles["chat-message-container"]} key={index}>
-            <div className={styles["chat-message-item"]}>
-              {conversation.messages.map((message: ChatMessage, i: number) => {
-                return (
-                  <div className={styles["chat-message-item"]} key={i}>
-                    {message.content && <>{message.content}</>}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-        <div>====</div>
-
-        {conversations.map((conversation, index) => (
-          <div className={styles["chat-message-container"]} key={index}>
-            <div className={styles["chat-message-item"]}>
-              {conversation.messages
-                .filter((message: ChatMessage) => message.role === "user")
-                .map((message: ChatMessage, i: number) => {
-                  return (
-                    <div className={styles["chat-message-item"]} key={i}>
-                      {message.content && <>{message.content}</>}
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    <main style={{ maxWidth: 720, margin: "0 auto", padding: 24 }}>
+      <h1>Chat {at}</h1>
+      {said && <p role="status">{said}</p>}
+      {!lines.length && (
+        <button
+          type="button"
+          onClick={() => (hasAdminCode() || askAdminCode()) && void read()}
+        >
+          Open with the admin code
+        </button>
+      )}
+      {lines.map((line, i) => (
+        <p key={i} style={{ whiteSpace: "pre-wrap" }}>
+          <b>{line.role}</b>
+          <br />
+          {line.text}
+        </p>
+      ))}
+      <p>
+        <Link href={`/messages/${at + 1}`}>Next</Link>
+      </p>
+    </main>
   );
 }

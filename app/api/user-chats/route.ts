@@ -12,7 +12,7 @@ const textOf = (content: Message["content"]) =>
     ? content
     : (content ?? []).map((p) => p.text ?? "").join("\n");
 
-/** Chats kept under a name. People wrote them in private, so only the owner of the site may read them. */
+/** Chats kept under a name, or the one at a place in the common list. People wrote them in private, so only the owner of the site may read them. */
 export async function GET(req: NextRequest) {
   if (!isAdmin(req))
     return NextResponse.json(
@@ -20,7 +20,13 @@ export async function GET(req: NextRequest) {
       { status: 401 },
     );
   const name = req.nextUrl.searchParams.get("name") ?? "";
-  const kept = await Redis.fromEnv().lrange(`userList:${name}`, 0, 30);
+  const at = req.nextUrl.searchParams.get("at");
+  const place = Math.max(0, Math.floor(Number(at)) || 0);
+  const redis = Redis.fromEnv();
+  const kept =
+    at === null
+      ? await redis.lrange(`userList:${name}`, 0, 30)
+      : await redis.lrange("mylist", place, place);
   const chats = kept.flatMap((item) => {
     try {
       const chat = typeof item === "string" ? JSON.parse(item) : item;

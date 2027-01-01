@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAdmin } from "@/app/lib/admin";
 
 import {
   ensureAnonUser,
@@ -10,8 +11,9 @@ import {
 
 // Cloud backup for chat sessions — no login required. The client mints a
 // stable anonymous user id (localStorage) and a per-session cloud chat id,
-// then POSTs only the messages that haven't been saved yet. GET restores
-// either one chat's messages (?sessionId=) or a user's chat list (?userId=).
+// then POSTs only the messages that haven't been saved yet. GET reads either
+// one chat's messages (?sessionId=) or a user's chat list (?userId=), and only
+// with the admin code: an id is no secret.
 
 // Clients send locale-formatted dates, which are not always parseable.
 function parseMessageDate(value: unknown): Date {
@@ -63,6 +65,11 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  if (!isAdmin(req))
+    return NextResponse.json(
+      { success: false, error: "Admin code needed" },
+      { status: 401 },
+    );
   const { searchParams } = new URL(req.url);
   const sessionId = searchParams.get("sessionId");
   const userId = searchParams.get("userId");

@@ -71,6 +71,25 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   text-align: center;
 }
 
+.sorry {
+  max-width: 30em;
+  line-height: 1.5;
+
+  a,
+  button {
+    display: inline-block;
+    margin: 4px;
+    padding: 10px 16px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+}
+
 // ── On the picture ──────────────────────────────────────────────────────────
 //
 // Small, and you can see through it. What is new comes forward for a moment and

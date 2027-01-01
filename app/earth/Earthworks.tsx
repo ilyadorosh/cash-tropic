@@ -16,6 +16,7 @@ import { buzz, createFingers } from "../engine/fingers";
 import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
 import { Journey } from "./Journey";
+import { NoPicture } from "./NoPicture";
 import { LANDS, type Trip, TRIPS } from "./lands";
 import type { Level } from "./levels";
 import { ahead, EMPTY, PARTS } from "./purse";
@@ -1036,7 +1037,8 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           <i />
         </div>
       </div>
-      {!ready && <p className={styles.wait}>{broken || "Shaping the land…"}</p>}
+      {!ready && !broken && <p className={styles.wait}>Shaping the land…</p>}
+      {broken && <NoPicture why={broken} />}
       {ready && !sheet && !journey && building && (
         <Bench
           key={`${grip.name}${grip.own}`}

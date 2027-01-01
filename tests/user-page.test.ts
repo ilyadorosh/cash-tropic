@@ -21,6 +21,9 @@ test("only the admin route reads chats that are kept under a name", () => {
     "../app/user/[username]/page.tsx",
     "../app/love/page.tsx",
     "../app/cart/[user]/page.tsx",
+    "../app/cart/page.tsx",
+    "../app/messages/[range]/page.tsx",
+    "../app/api/post/route.ts",
     "../app/shawn-page/[query]/page.tsx",
     "../app/sitemap.ts",
   ])
@@ -31,4 +34,9 @@ test("only the admin route reads chats that are kept under a name", () => {
       /\(req: NextRequest\) \{\s+if \(!isAdmin\(req\)\)/,
       route,
     );
+  // Writing your own backup is open, reading one is not.
+  assert.match(
+    read("../app/api/storeChat/route.ts"),
+    /GET\(req: NextRequest\) \{\s+if \(!isAdmin\(req\)\)/,
+  );
 });

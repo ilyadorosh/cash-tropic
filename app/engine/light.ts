@@ -999,6 +999,9 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       const how = gl.getExtension("KHR_parallel_shader_compile");
       if (how && !gl.getProgramParameter(program, how.COMPLETION_STATUS_KHR))
         return false;
+      // Then it has nothing to say about the shader, either.
+      if (gl.isContextLost())
+        throw new Error("The graphics card stopped while it got ready.");
       if (!gl.getProgramParameter(program, gl.LINK_STATUS))
         throw new Error(
           gl.getProgramInfoLog(program) ||
