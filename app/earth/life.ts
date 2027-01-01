@@ -1,5 +1,6 @@
 import { bell } from "../engine/bell";
 import type { Land } from "./lands";
+import { POT } from "./field";
 import { NIGHTS } from "./levels";
 import type { View } from "../engine/light";
 import { type Box, boxes, type Machine, start } from "../engine/machines";
@@ -57,6 +58,8 @@ export interface Hooks {
   say(text: string): void;
   /** You want to go somewhere else. */
   leave(): void;
+  /** You want to cook. */
+  cook(): void;
   /** A light that is not made of cells. */
   lamp(x: number, y: number, z: number, n: number): void;
   /** On somebody else's land only they change the ground. */
@@ -95,6 +98,10 @@ function town(land: Land, e: Earth, hooks: Hooks, done: Set<string>): Life {
     hooks.lamp(lamps[i].x, lamps[i].y + 3, lamps[i].z, 150);
   on.forEach(shine);
   let dark = false;
+  // And the fire under the pot, out in the field.
+  const pot = { x: POT.x + 0.5, y: e.top(POT.x, POT.z), z: POT.z + 0.5 };
+  if (land.id === "town")
+    for (const s of [-4, 4]) hooks.lamp(POT.x + s, pot.y - 3, POT.z, 130);
   return {
     tick() {},
     decks: () => all,
@@ -115,11 +122,26 @@ function town(land: Land, e: Earth, hooks: Hooks, done: Set<string>): Life {
         });
       return list;
     },
-    smoke: () => [],
+    smoke(eye, time) {
+      if (land.id !== "town" || away(eye, pot.x, pot.y, pot.z) > 130) return [];
+      return [0, 1, 2].map((k) => {
+        const age = (time * 0.13 + k / 3) % 1;
+        return {
+          x: pot.x + Math.sin(age * 5 + k) * 0.8 + age * age * 4,
+          y: pot.y + 0.5 + age * 9,
+          z: pot.z + age * 1.5,
+          r: 1.2 + age * 2.6,
+          thick: 1.3 * Math.min(1, age * 6) * (1 - age) ** 1.5,
+          steam: 1,
+        };
+      });
+    },
     near(you) {
       const far = Math.hypot(you.x - x, you.z - z);
-      return far < 9 && Math.abs(you.y - y) < 3
-        ? [{ far: 2.5, label: "Take the S-Bahn", go: hooks.leave }]
+      if (far < 9 && Math.abs(you.y - y) < 3)
+        return [{ far: 2.5, label: "Take the S-Bahn", go: hooks.leave }];
+      return land.id === "town" && Math.hypot(you.x - pot.x, you.z - pot.z) < 7
+        ? [{ far: 1, label: "Cook a soup", go: hooks.cook }]
         : [];
     },
     did: (level, step) => level === NIGHTS[0].id && on.has(step),

@@ -12,16 +12,17 @@ export interface Town {
   plan: Plan | null;
 }
 const shelf = createShelf("earthworks", "town");
-/** The old town and its hills came later than the meadow. */
+/** The old town came later than the meadow, and the field later than both. */
 const GROWN: Grown = {
   version: VERSION,
   now: (e) => shape(e),
-  before: (e) => shape(e, 7, 1),
+  before: (e, version) => shape(e, 7, version),
   first: [OLD, OLD_Z],
 };
 const grown = (land: string) => (land === "town" ? GROWN : undefined);
 
-export const merge = (e: Earth, cells: Uint8Array) => mix(e, cells, GROWN);
+export const merge = (e: Earth, cells: Uint8Array, version?: number) =>
+  mix(e, cells, GROWN, version);
 export const { stay } = shelf;
 export const keep: typeof shelf.keep = (land, e, me, rest, closed) =>
   shelf.keep(land, e, me, rest, closed, VERSION);

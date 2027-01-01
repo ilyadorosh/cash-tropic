@@ -306,6 +306,12 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
   if (m == 39) return vec3(.88, .87, .84) * (.97 + .03 * h);
   if (m == 40) return vec3(.045, .048, .058) * (.9 + .2 * h);
   if (m == 41) return vec3(.62, .06, .045) * (.95 + .08 * h);
+  if (m == 42) return mix(vec3(.075, .042, .024), vec3(.15, .088, .048), noise(u * 1.7 + cell.z)) * (.8 + .3 * h + .5 * g);
+  if (m >= 43) {
+    // What grows: carrot, beet, skin, what is inside, stem, petal, tomato, purple, seed.
+    vec3 c = m == 43 ? vec3(.62, .15, .010) : m == 44 ? vec3(.105, .004, .022) : m == 45 ? vec3(.25, .145, .065) : m == 46 ? vec3(.52, .46, .33) : m == 47 ? vec3(.15, .31, .035) : m == 48 ? vec3(.78, .38, .012) : m == 49 ? vec3(.48, .022, .010) : m == 50 ? vec3(.150, .016, .082) : vec3(.045, .026, .016);
+    return c * (.90 + .16 * h + .30 * g);
+  }
   bool window = m >= 20;
   int kind = window ? m - 20 : m - 15;
   vec3 wall = kind == 0 ? vec3(.80, .73, .58) : kind == 1 ? vec3(.80, .55, .25) : kind == 2 ? vec3(.72, .40, .33) : kind == 3 ? vec3(.50, .58, .42) : vec3(.84, .80, .70);

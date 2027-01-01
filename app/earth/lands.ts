@@ -117,6 +117,7 @@ const town: Land = {
     { name: "St. Lorenz", x: 446, z: 250, r: 24 },
     { name: "Fürth", x: 506, z: 360, r: 60 },
     { name: "Museum", x: 341, z: 214, r: 26 },
+    { name: "Knoblauchsland", x: 352, z: 284, r: 24, d: 44 },
     { name: "Garching", x: 150, z: 388, r: 44 },
     { name: "Erlangen", x: 226, z: 396, r: 34 },
     { name: "Technische Universität", x: 312, z: 392, r: 40 },

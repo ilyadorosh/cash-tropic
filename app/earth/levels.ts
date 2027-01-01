@@ -1,4 +1,5 @@
 import { BED, MUSEUM } from "./campus";
+import { FIELD } from "./field";
 import type { Job } from "./jobs";
 import type { Kind } from "../engine/machines";
 import { CLIMBS, NOON, WISH } from "./sights";
@@ -152,6 +153,20 @@ export const LEVELS: Level[] = [
     start: "museum",
     when: "read",
     after: "Nobody in Nuremberg had heard of it yet.",
+  },
+  {
+    id: "harvest",
+    icon: "🥕",
+    place: "Garlic land",
+    title: "Find five plants for a soup",
+    de: "Sammle fünf Pflanzen für die Suppe!",
+    how: "The field is cut open like a page in a book. Read a sign, and take one of what grows there.",
+    at: [FIELD.cut + 5, 285],
+    under: FIELD.low + 2,
+    start: "field",
+    when: "pot",
+    side: true,
+    after: "Now cook it! The pot is up on the field.",
   },
   {
     id: "creature",

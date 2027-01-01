@@ -22,9 +22,9 @@ interface Kept {
 /** A land that has new places in it since somebody dug there. */
 export interface Grown {
   version: number;
-  /** How it is today, and how it was before anybody counted. */
+  /** How it is today, and how it was. 1: before anybody counted. */
   now(e: Earth): void;
-  before(e: Earth): void;
+  before(e: Earth, version: number): void;
   /** How wide and deep the very first one was. */
   first: [w: number, d: number];
 }
@@ -62,10 +62,10 @@ async function squeeze(cells: Uint8Array): Promise<ArrayBuffer> {
  * The land has grown since. What you changed stays yours, cell by cell, and
  * everywhere else there is what is new.
  */
-export function merge(e: Earth, cells: Uint8Array, by: Grown) {
+export function merge(e: Earth, cells: Uint8Array, by: Grown, version = 1) {
   const [w, d] = by.first;
   const was = new Earth();
-  by.before(was);
+  by.before(was, version);
   const mine = was.cells.slice();
   if (cells.length === w * NY * d)
     for (let i = 0; i < NY * d; i++)
@@ -160,7 +160,7 @@ export function createShelf(name: string, plain = "") {
       );
       const moved = !!grown && kept.version !== grown.version;
       if (!moved && cells.length === NX * NY * NZ) e.cells.set(cells);
-      else if (!grown || !merge(e, cells, grown)) return null;
+      else if (!grown || !merge(e, cells, grown, kept.version)) return null;
       e.load = Math.max(0, Math.min(HOLD, Number(kept.load) || 0));
       e.fresh();
       const { me, rest = [] } = where ?? kept;

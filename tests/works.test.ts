@@ -321,6 +321,7 @@ test("rail by rail the works wake up, and the furnace can be tapped", () => {
       leave() {},
       lamp() {},
       guest: () => false,
+      cook() {},
     },
     new Set(),
   );
@@ -369,6 +370,7 @@ test("the lanterns light the old town, one after the other", () => {
       leave() {},
       lamp: (...l) => lamps.push(l),
       guest: () => false,
+      cook() {},
     },
     new Set(),
   );
@@ -380,7 +382,7 @@ test("the lanterns light the old town, one after the other", () => {
     assert.ok(life.lit(true) > was);
   }
   assert.ok(before < 0.4 && life.lit(true) === 1);
-  assert.equal(lamps.length, 5);
+  assert.equal(lamps.length, 2 + 5, "the fire under the pot, and the lanterns");
 });
 
 test("the dozer drives through the old town, whatever stands there", () => {

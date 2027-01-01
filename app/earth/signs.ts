@@ -1,4 +1,6 @@
+import { PARTS, plant } from "../soup/plants";
 import { BED, CAMPUS, HALL, MUSEUM, TOWER } from "./campus";
+import { CUT, FIELD } from "./field";
 
 /** Something to read. German first, simple enough for the first weeks. */
 export interface Sign {
@@ -14,6 +16,8 @@ export interface Sign {
   own?: boolean;
   /** This one tells what the town has built together. */
   book?: boolean;
+  /** It stands next to a plant, and you can take one for your soup. */
+  plant?: string;
 }
 
 const at = (x: number, z: number) => ({
@@ -25,7 +29,126 @@ const on = (x: number, z: number) => ({ x, y: CAMPUS.y, z });
 const by = (x: number, y: number, z: number) => ({ x, y, z });
 const wiki = (page: string) => `https://en.wikipedia.org/wiki/${page}`;
 
+/** Next to something that grows. The facts are the same as in the kitchen. */
+const grows = (
+  id: string,
+  where: Pick<Sign, "x" | "y" | "z">,
+  de: string,
+  en: string,
+  more = "",
+): Sign => {
+  const p = plant(id);
+  return {
+    ...where,
+    title: p.name,
+    de,
+    en,
+    more: `${p.latin}. You eat ${PARTS[p.part]}. ${more || p.fact}`,
+    plant: id,
+  };
+};
+/** Below the cut, in front of its roots. */
+const below = (id: string) =>
+  by(FIELD.cut + 1.5, FIELD.low, CUT.find((c) => c[0] === id)![1] + 2.5);
+const garden: Sign[] = [
+  grows(
+    "sunflower",
+    below("sunflower"),
+    "Das ist nicht eine Blume. Das sind Hunderte.",
+    "This is not one flower. These are hundreds.",
+  ),
+  grows(
+    "pea",
+    below("pea"),
+    "Die Erbse hat kleine Freunde an den Wurzeln.",
+    "The pea has little friends at its roots.",
+    "In the pink knots live bacteria. They catch nitrogen out of the air and give it to the pea, and the pea feeds them sugar. Inside, the knots really are pink: that is a cousin of the red in your blood. And Mendel counted peas in a monastery garden, and found out how we inherit.",
+  ),
+  grows(
+    "beet",
+    below("beet"),
+    "Die Rote Bete ist rot bis innen.",
+    "Beetroot is red all the way in.",
+  ),
+  grows(
+    "garlic",
+    below("garlic"),
+    "Hier ist das Knoblauchsland.",
+    "This is the garlic land.",
+    "So the fields between Nuremberg, Fürth and Erlangen are called, and vegetables have grown there since the Middle Ages. Today it is about 110 farms on 1,900 hectares. Each clove is a bud that wants to be a plant.",
+  ),
+  grows(
+    "carrot",
+    below("carrot"),
+    "Die Möhre ist eine Wurzel.",
+    "The carrot is a root.",
+  ),
+  grows(
+    "onion",
+    below("onion"),
+    "Die Zwiebel besteht aus Blättern.",
+    "The onion is made of leaves.",
+  ),
+  grows(
+    "potato",
+    below("potato"),
+    "Die Kartoffel ist keine Wurzel. Sie ist ein Stängel.",
+    "The potato is not a root. It is a stem.",
+  ),
+  grows(
+    "mushroom",
+    below("mushroom"),
+    "Der Pilz ist keine Pflanze. Er lebt unter der Erde.",
+    "The mushroom is not a plant. It lives under the ground.",
+    "The white threads are the fungus. What you see above is only its fruit. It makes nothing out of light: it eats what has died, and gives it back to the field.",
+  ),
+  grows(
+    "kohlrabi",
+    by(342.5, FIELD.y, 278.5),
+    "Vier Gemüse, eine Pflanze.",
+    "Four vegetables, one plant.",
+  ),
+  grows(
+    "kale",
+    by(356.5, FIELD.y, 279.5),
+    "Grünkohl schmeckt im Winter süßer.",
+    "Kale tastes sweeter in winter.",
+  ),
+  grows(
+    "cabbage",
+    by(342.5, FIELD.y, 285.5),
+    "Der Kohl ist eine riesige Knospe.",
+    "The cabbage is a giant bud.",
+    "One giant bud that never opens. Kale, cabbage, broccoli and kohlrabi are all one species, and all four of them stand here.",
+  ),
+  grows(
+    "broccoli",
+    by(356.5, FIELD.y, 286.5),
+    "Brokkoli ist ein Blumenstrauß.",
+    "Broccoli is a bunch of flowers.",
+  ),
+  grows(
+    "pumpkin",
+    by(351.5, FIELD.y, 308.5),
+    "Der Kürbis ist eine Beere.",
+    "The pumpkin is a berry.",
+  ),
+  grows(
+    "tomato",
+    by(351.5, FIELD.y, 268.5),
+    "Die Tomate ist auch eine Beere.",
+    "The tomato is a berry, too.",
+  ),
+  grows(
+    "walnut",
+    by(344.5, FIELD.y, 257.5),
+    "Die Walnuss kommt vom Baum.",
+    "The walnut comes from a tree.",
+  ),
+];
+
 export const SIGNS: Sign[] = [
+  ...garden,
   {
     ...at(18, 4),
     title: "The earth apple",
@@ -337,6 +460,16 @@ export const STOPS: Stop[] = [
   { id: "yard", name: "Yard", icon: "🚧", x: 304, z: 189, yaw: 1.95 },
   { id: "museum", name: "Museum", icon: "🏛️", x: 341.5, z: 190, yaw: 0 },
   { id: "market", name: "Market", icon: "⛲", x: 452, z: 178, yaw: 2.7 },
+  {
+    id: "field",
+    name: "Garlic land",
+    icon: "🥕",
+    x: 407,
+    z: 284,
+    yaw: -1.57,
+    tilt: -0.02,
+    pin: [350, 284],
+  },
   { id: "castle", name: "Castle", icon: "🏰", x: 474, z: 126, yaw: 3.14 },
   { id: "hotel", name: "Hotel", icon: "🏨", x: 470, z: 236, yaw: 0.9 },
   { id: "lorenz", name: "St. Lorenz", icon: "⛪", x: 440, z: 247, yaw: 1.57 },

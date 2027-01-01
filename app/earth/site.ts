@@ -311,6 +311,7 @@ export function createSite(
     door(id: string): void;
     /** You stand on the platform, and want to know where it goes. */
     leave(): void;
+    cook(): void;
     broken(why: string): void;
   },
 ) {
@@ -2882,6 +2883,7 @@ export function createSite(
         happened,
         say: tell.say,
         leave: tell.leave,
+        cook: tell.cook,
         lamp: light.lamp,
         guest: () => role === "guest",
       },
@@ -3304,6 +3306,11 @@ export function createSite(
     drop() {
       if (role === "guest") send({ t: "drop" });
       else drop();
+    },
+    /** So many different plants are in your pot now. */
+    picked(kinds: number) {
+      bell(392 + 60 * Math.min(9, kinds), 0.05);
+      if (kinds >= 5) happened("pot");
     },
     /** Puts up a sign right in front of you. */
     write(title: string, de: string) {

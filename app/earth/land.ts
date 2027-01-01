@@ -14,6 +14,7 @@ import {
   WOOD,
 } from "../engine/matter";
 import { campus, level, reserved } from "./campus";
+import { cliff, field, sown } from "./field";
 import { beside, fuerth, plain, SIGHTS } from "./sights";
 import { hills as eastern, LAKE, OLD, OLD_Z, out, town, yard } from "./town";
 
@@ -52,11 +53,12 @@ const step = (from: number, to: number, v: number) =>
 /**
  * A meadow, a river from the mountains, a village, behind them the old town on
  * its hills, a campus in the south, and next to it Fürth. All from one number.
- * The first version is still here, to tell what somebody changed in it.
+ * The older versions are still here, to tell what somebody changed in them.
  */
-export const VERSION = 2;
+export const VERSION = 3;
 export function shape(e: Earth, seed = 7, version = VERSION) {
   const now = version > 1;
+  const fields = version > 2;
   const { cells } = e;
   const high = new Uint8Array(NX * NZ);
   for (let z = 0; z < NZ; z++) {
@@ -79,6 +81,7 @@ export function shape(e: Earth, seed = 7, version = VERSION) {
       if (x > OLD) h = eastern(x, z, h, noise);
       if (x > OLD || z >= OLD_Z) h = level(x, z, h);
       if (now && x > OLD) h = plain(x, z, h);
+      if (fields) h = cliff(x, z, h);
       h = Math.max(30, Math.min(NY - 6, Math.round(h)));
       high[x + NX * z] = h;
       const deep = h - 7 - Math.round(noise(x / 13, z / 13, seed + 5) * 6);
@@ -112,6 +115,7 @@ export function shape(e: Earth, seed = 7, version = VERSION) {
   town(cells, high, hash, seed, now ? SIGHTS : null);
   campus(cells, high);
   if (now) fuerth(cells, high);
+  if (fields) field(cells, high);
 
   // Trees where the hills begin.
   for (let z = 6; z < NZ - 6; z += 5)
@@ -128,6 +132,7 @@ export function shape(e: Earth, seed = 7, version = VERSION) {
         !yard(tx, tz) &&
         !reserved(tx, tz) &&
         !(now && beside(tx, tz)) &&
+        !(fields && sown(tx, tz)) &&
         cells[at(tx, y - 1, tz)] === GRASS &&
         cells[at(tx, y, tz)] === 0;
       if (!lives) continue;

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import {
   useCallback,
   type PointerEvent,
@@ -58,6 +59,9 @@ import {
 import { askTilt, compass, listen } from "../engine/tilt";
 import { Bar, type View } from "./Bar";
 import styles from "./earth.module.scss";
+
+/** Only whoever cooks needs a kitchen. */
+const Kitchen = dynamic(() => import("../soup/Kitchen"), { ssr: false });
 
 const KEYS: Record<string, string> = {
   w: "up",
@@ -279,6 +283,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         build: setGrip,
         kept: setKept,
         leave: () => show("trip"),
+        cook: () => show("soup"),
         kind: (k) => {
           setKind(k);
           if (k !== "foot") document.exitPointerLock?.();
@@ -314,12 +319,12 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       try {
         // Whoever has been here before can't know that there is more now. But
         // whoever came for one place wants to see that place.
-        if (!at && localStorage.getItem("earth-new") !== "room") {
+        if (!at && localStorage.getItem("earth-new") !== "field") {
           if (localStorage["earth-can"])
             setSaid(
-              "New: the 🚆 goes to a room where you are tiny, and into code.",
+              "New: 🥕 vegetables as tall as houses, on the map at the river.",
             );
-          localStorage.setItem("earth-new", "room");
+          localStorage.setItem("earth-new", "field");
         }
       } catch {
         // Then they find it on their own.
@@ -818,7 +823,12 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     </Sheet>
   ) : reading ? (
     <Sheet title={reading.title} close={shut} key="reading">
-      <Card sign={reading} erase={() => site.current?.erase(reading)} />
+      <Card
+        sign={reading}
+        erase={() => site.current?.erase(reading)}
+        picked={(kinds) => site.current?.picked(kinds)}
+        cook={() => show("soup")}
+      />
     </Sheet>
   ) : chat ? (
     <Sheet title={chat.name} close={shut} size="talk" key={`chat${chat.who}`}>
@@ -1056,6 +1066,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           <i />
         </div>
       </div>
+      {page === "soup" && <Kitchen back={shut} />}
       {!ready && !broken && <p className={styles.wait}>Shaping the land…</p>}
       {broken && <NoPicture why={broken} />}
       {ready && !sheet && !away && building && (

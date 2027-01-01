@@ -1,4 +1,7 @@
 import { remember, Words } from "../components/words";
+import { vegSrc } from "../soup/draw";
+import { inside, pick } from "../soup/kept";
+import { plant } from "../soup/plants";
 import { recordTopic } from "../game/NpcMemory";
 import type { NPCDialogue } from "../game/types";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -63,6 +66,7 @@ export type Page =
   | "trip"
   | "garage"
   | "speed"
+  | "soup"
   | "repo";
 
 /** The board on the platform: where the S-Bahn goes, and what is left there. */
@@ -420,13 +424,67 @@ export function Listen({ text }: { text: string }) {
   );
 }
 
-export function Card({ sign, erase }: { sign: Reading; erase(): void }) {
+/** Something grows here, and you may take one. */
+function Harvest({
+  id,
+  picked,
+  cook,
+}: {
+  id: string;
+  picked(kinds: number): void;
+  cook(): void;
+}) {
+  const [pot, setPot] = useState(inside);
+  const p = plant(id);
+  const n = pot[id] || 0;
+  const kinds = Object.keys(pot).length;
+  return (
+    <div className={styles.harvest}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={vegSrc(id)} alt="" key={n} data-in={n || undefined} />
+      <div className={styles.row}>
+        <button
+          type="button"
+          className="ui-btn ui-go"
+          disabled={n >= p.max}
+          onClick={() => {
+            const next = pick(id);
+            setPot(next);
+            picked(Object.keys(next).length);
+          }}
+        >
+          Take {p.one}
+        </button>
+        {kinds > 0 && (
+          <button type="button" className="ui-btn" onClick={cook}>
+            🥣 {kinds} {kinds > 1 ? "plants" : "plant"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Card({
+  sign,
+  erase,
+  picked,
+  cook,
+}: {
+  sign: Reading;
+  erase(): void;
+  picked(kinds: number): void;
+  cook(): void;
+}) {
   return (
     <>
       <p className={sign.own ? undefined : styles.german} lang="de">
         {sign.de} {!sign.own && <Listen text={sign.de} />}
       </p>
       {sign.en && <p>{sign.en}</p>}
+      {sign.plant && !sign.own && (
+        <Harvest id={sign.plant} picked={picked} cook={cook} />
+      )}
       {sign.more && <p className={styles.more}>{sign.more}</p>}
       {sign.pages &&
         (sign.pages.length ? (

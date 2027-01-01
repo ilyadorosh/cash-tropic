@@ -7,6 +7,7 @@ import {
   EDGE,
   inside,
   isBuilt,
+  isGrown,
   LEAF,
   NX,
   NY,
@@ -16,7 +17,6 @@ import {
   STEEL,
   WATER,
   RUBBLE,
-  WOOD,
 } from "./matter";
 
 export type Kind =
@@ -680,8 +680,7 @@ function push(m: Machine, e: Earth, flat: boolean) {
   const sx = Math.sin(m.yaw);
   const cz = Math.cos(m.yaw);
   const floor = Math.round(m.y);
-  const firm = (was: number) =>
-    isBuilt(was) || was === WOOD || was === LEAF || was === RUBBLE;
+  const firm = (was: number) => isBuilt(was) || isGrown(was) || was === RUBBLE;
   const loose = (was: number) => was === RUBBLE || was === DIRT;
   let n = 0;
   let walls = 0;

@@ -59,8 +59,21 @@ export const PLANK = 38;
 export const WHITE = 39;
 export const BLACK = 40;
 export const RED = 41;
+/** The dark part of the ground, where everything lives. */
+export const HUMUS = 42;
+/** What grows. It stands and lies like a tree, not like a wall. */
+export const CARROT = 43;
+export const BEET = 44;
+export const SKIN = 45;
+export const PALE = 46;
+export const SPROUT = 47;
+export const PETAL = 48;
+export const TOMATO = 49;
+export const PURPLE = 50;
+export const SEED = 51;
 /** The highest number that means something. */
-export const LAST = RED;
+export const LAST = SEED;
+export const isGrown = (m: number) => m === WOOD || m === LEAF || m >= CARROT;
 /** What you drive on fast. */
 export const isPaved = (m: number) => m === ROAD || (m >= ASPHALT && m <= RAIL);
 /** Lies on the ground, and is loose as soon as the ground is gone. */
@@ -69,6 +82,7 @@ const isLaid = (m: number) =>
   m === GRASS ||
   m === ROAD ||
   m === PLANK ||
+  m === HUMUS ||
   (m >= ASPHALT && m <= PLOUGH);
 
 /** The most the machines can carry between them. */
@@ -80,14 +94,14 @@ export const inside = (x: number, y: number, z: number) =>
 export const isBuilt = (m: number) =>
   (m >= CONCRETE && m <= ROOF) ||
   (m >= STONE && m <= BLUE) ||
-  (m >= BRICK && m !== PLANK);
+  (m >= BRICK && m < HUMUS && m !== PLANK);
 const open = (m: number) => m === AIR || m === WATER;
 /** Lies on something. It carries what is on it, if it is carried itself. */
 const loose = (m: number) =>
   !open(m) && !isBuilt(m) && m !== ROCK && m !== SOIL;
 /** What was there before anybody built, or was dug out of it. */
 export const isGround = (m: number) =>
-  m === ROCK || m === SOIL || m === GRASS || m === DIRT;
+  m === ROCK || m === SOIL || m === GRASS || m === DIRT || m === HUMUS;
 
 const SIDES = [
   [1, 0],

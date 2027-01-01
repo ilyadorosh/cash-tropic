@@ -218,6 +218,7 @@ test("a golf ball can be pushed into the bag, and stays in the room", () => {
       leave() {},
       lamp() {},
       guest: () => false,
+      cook() {},
     },
     new Set(),
   );
@@ -321,6 +322,7 @@ test("you can ride through the sleeve, and the plan shows what you do", () => {
       leave: () => news.push("away"),
       lamp() {},
       guest: () => false,
+      cook() {},
     },
     new Set(),
   );
@@ -370,6 +372,7 @@ test("every level can be finished, and says so only once", () => {
       leave() {},
       lamp() {},
       guest: () => false,
+      cook() {},
     },
     new Set(),
   );

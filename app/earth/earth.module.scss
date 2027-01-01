@@ -1160,6 +1160,29 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   -webkit-user-select: text;
 }
 
+.harvest {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 10px;
+
+  img {
+    flex: none;
+    width: 92px;
+    height: 92px;
+
+    &[data-in] {
+      animation: into 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+    }
+  }
+}
+
+@keyframes into {
+  30% {
+    transform: translateY(-14px) rotate(-12deg) scale(1.12);
+  }
+}
+
 .wishes,
 .pages {
   margin: 8px 0;
