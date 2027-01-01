@@ -328,7 +328,8 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 // Your finger is busy, or somebody asks you something.
-.root:is([data-held], [data-asked]) .side {
+.root:is([data-held], [data-asked]) .side,
+.root[data-held] .hint {
   visibility: hidden;
 }
 

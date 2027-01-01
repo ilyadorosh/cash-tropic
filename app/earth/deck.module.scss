@@ -337,6 +337,15 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
+// So narrow that the names need all of it.
+@media (max-width: 345px) {
+  .places {
+    --map: 116px;
+
+    gap: 17px;
+  }
+}
+
 @media (min-width: 1080px) {
   .places,
   [data-side="right"] .places {
