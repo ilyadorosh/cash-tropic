@@ -3349,10 +3349,12 @@ export function createSite(
       return true;
     },
     /** Draws the land, and says where you and your friends are. */
+    /** The land from above, never older than a few seconds. */
     map(to: HTMLCanvasElement) {
-      chart.whole();
-      to.width = NX;
-      to.height = NZ;
+      if (to.width !== NX) {
+        to.width = NX;
+        to.height = NZ;
+      }
       to.getContext("2d")!.drawImage(chart.canvas, 0, 0);
       return [
         { x: me.x, z: me.z, yaw: look.yaw, you: true },
@@ -3363,6 +3365,12 @@ export function createSite(
           you: false,
         })),
       ];
+    },
+    /** The stop that is closest to you. */
+    nearest() {
+      const far = (s: { x: number; z: number }) =>
+        Math.hypot(s.x - me.x, s.z - me.z);
+      return [...land.stops].sort((a, b) => far(a) - far(b))[0];
     },
     /** The small map draws itself in here. */
     radar(to: HTMLCanvasElement | null) {

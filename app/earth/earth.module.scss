@@ -1,10 +1,31 @@
 // Nothing lies on the picture that you don't need right now. What does lie
-// there is small, dark glass. Everything else waits in a sheet, and while that
-// is open, the world moves up instead of being covered.
+// there is small, dark glass, by day and by night: nothing in here ever shines
+// into your eyes. Everything else comes out of the button at the bottom.
 $ease: cubic-bezier(0.32, 0.72, 0, 1);
 
 .root {
   --kb: 0px;
+
+  // Whatever the site wears, in here it is made of the same glass.
+  --ui-size: 14px;
+  --ui-r: 16px;
+  --ui-blur: 0px;
+  --ui-ink: #f4f6f9;
+  --ui-soft: rgba(244, 246, 249, 0.72);
+  --ui-win: rgba(16, 19, 25, 0.86);
+  --ui-title: transparent;
+  --ui-title-ink: #f4f6f9;
+  --ui-line: rgba(255, 255, 255, 0.17);
+  --ui-shadow: 0 14px 40px rgba(6, 8, 12, 0.4);
+  --ui-btn: rgba(255, 255, 255, 0.14);
+  --ui-btn-ink: #fff;
+  --ui-btn-shadow: none;
+  --ui-go: #fff;
+  --ui-go-ink: #14171d;
+  --ui-link: #a5d2ff;
+  --ui-field: rgba(255, 255, 255, 0.1);
+  --ui-belt: rgba(255, 255, 255, 0.11);
+  --ui-chip: rgba(255, 255, 255, 0.12);
 
   position: absolute;
   inset: 0;
@@ -27,7 +48,7 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
     opacity: 0.6;
   }
 
-  button[aria-pressed="true"] {
+  :global(.ui-btn)[aria-pressed="true"] {
     background: var(--ui-go);
     color: var(--ui-go-ink);
   }
@@ -44,6 +65,24 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 
 .scene {
   transition: transform 0.36s $ease;
+}
+
+// It moves up when you pull the button, and fades into the dark below it.
+.scene::after {
+  position: absolute;
+  top: calc(100% - 110px);
+  right: 0;
+  left: 0;
+  height: 60vh;
+  background: linear-gradient(transparent, #171b18 110px);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+.root:is([data-held], [data-out]) .scene::after {
+  opacity: 1;
 }
 
 .world {
@@ -98,33 +137,21 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 .root {
   --glass: 0.34;
   --rest: 0.62;
-  // How much room the buttons at the bottom take.
-  --bar: 34px;
-
-  &[data-view="all"] {
-    --bar: 58px;
-
-    &[data-rows="2"] {
-      --bar: 98px;
-    }
-  }
-
-  &[data-table="1"] {
-    --bar: 138px;
-  }
-
-  &[data-table="2"] {
-    --bar: 226px;
-  }
+  // The glass of everything that comes out at the bottom.
+  --dark: 0.62;
+  // How much room that takes while you play.
+  --bar: 58px;
 
   &[data-seen="faint"] {
     --glass: 0.18;
     --rest: 0.4;
+    --dark: 0.42;
   }
 
   &[data-seen="clear"] {
     --glass: 0.6;
     --rest: 0.95;
+    --dark: 0.82;
   }
 }
 
@@ -200,17 +227,23 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   &[data-quiet] > button {
     opacity: var(--rest);
   }
+
+  // It says the same, and more of it.
+  .root[data-brief] & > button {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 // The map, as round as a coin. It grows when you drive.
 .top button.radar {
-  width: 72px;
-  height: 72px;
+  width: 62px;
+  height: 62px;
   background: none;
 
   &[data-far] {
-    width: 96px;
-    height: 96px;
+    width: 84px;
+    height: 84px;
   }
 
   canvas {
@@ -220,29 +253,36 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
-// Only words. They shrink once you have read them.
+// Only words. They step back once you have read them.
 .top button.goal {
-  display: flex;
+  display: grid;
   flex: 0 1 auto;
-  gap: 6px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 5px;
   align-items: baseline;
   min-width: 0;
-  margin: 5px auto 0 0;
+  max-width: 300px;
+  margin: 3px auto 0 0;
   padding: 3px 0;
-  border-radius: 12px;
+  border-radius: 8px;
   background: none;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.3;
   text-align: left;
   text-shadow:
-    0 0 1px rgba(20, 14, 12, 0.7),
-    0 0 3px rgba(20, 14, 12, 0.5),
-    0 1px 7px rgba(20, 14, 12, 0.6);
-  transform-origin: 0 0;
+    0 0 1px rgba(20, 14, 12, 0.8),
+    0 0 3px rgba(20, 14, 12, 0.6),
+    0 1px 6px rgba(20, 14, 12, 0.6);
 
   b {
     font-weight: 600;
     animation: come 0.4s $ease;
+  }
+
+  small {
+    grid-column: 2;
+    font-size: 10.5px;
+    font-weight: 500;
   }
 
   &:active {
@@ -256,8 +296,8 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
       display: grid;
       place-items: center;
       align-self: center;
-      width: 22px;
-      height: 22px;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
       background: #25a35a;
       text-shadow: none;
@@ -268,27 +308,28 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 
 .top[data-quiet] button.goal:not([data-won]) {
   opacity: calc(var(--rest) + 0.2);
-  transform: scale(0.84);
 }
 
 .top button.dot {
-  width: 34px;
-  height: 34px;
-
-  &:not([title]):not(:last-child) {
-    width: auto;
-    padding: 0 10px;
-    border-radius: 17px;
-  }
+  width: auto;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 14px;
+  font-size: 12px;
 }
 
 // Everything your right thumb can do, one above the other.
 .side {
-  right: calc(16px + env(safe-area-inset-right));
-  bottom: calc(14px + var(--bar) + env(safe-area-inset-bottom));
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(12px + var(--bar) + env(safe-area-inset-bottom));
   flex-direction: column;
   align-items: flex-end;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 28px);
+}
+
+// Your finger is busy, or somebody asks you something.
+.root:is([data-held], [data-asked]) .side {
+  visibility: hidden;
 }
 
 .side .act {
@@ -299,12 +340,12 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    min-height: 38px;
-    padding: 0 16px;
-    border-radius: 19px;
-    background: rgba(255, 255, 255, 0.8);
+    min-height: 30px;
+    padding: 0 12px;
+    border-radius: 15px;
+    background: rgba(250, 250, 252, 0.86);
     color: #15181d;
-    font-size: 14px;
+    font-size: 12.5px;
     animation: come 0.24s $ease;
 
     &:active {
@@ -318,19 +359,19 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  width: 122px;
-  gap: 12px;
+  width: 98px;
+  gap: 10px;
 
   button {
-    width: 54px;
-    height: 54px;
-    border: 1.5px solid rgba(255, 255, 255, 0.3);
-    font-size: 12px;
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    font-size: 11px;
   }
 
   button.call {
-    width: 38px;
-    height: 38px;
+    width: 32px;
+    height: 32px;
     font-size: 1.1em;
   }
 
@@ -339,340 +380,27 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
     display: grid;
     align-content: center;
     width: auto;
-    min-width: 54px;
-    height: 38px;
-    padding: 0 12px;
-    border-radius: 19px;
-    line-height: 1.15;
+    min-width: 44px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 16px;
+    line-height: 1.1;
 
     small {
       font-weight: 400;
-      font-size: 10.5px;
+      font-size: 9.5px;
       opacity: 0.8;
     }
   }
 }
 
-// Above the levers, as wide as both of them.
-.side .levers:not([data-many="0"]) button.hand {
-  width: 100%;
-}
-
-// What you can be, and what you can build with. Always there, until you fold it.
-.bar {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  justify-items: center;
-  padding: 0 10px calc(8px + env(safe-area-inset-bottom));
-  pointer-events: none;
-
-  &[data-view="less"],
-  &[data-view="none"] {
-    display: flex;
-    gap: 14px;
-    justify-content: center;
+.root[data-bare] {
+  [data-grip] {
+    opacity: 0;
   }
 
-  button {
-    flex: none;
-    border: 0;
-    color: #fff;
-    font: inherit;
-    cursor: pointer;
-    pointer-events: auto;
-    touch-action: manipulation;
-
-    &:focus-visible {
-      outline: 2px solid #fff;
-      outline-offset: -2px;
-    }
-  }
-
-  .fold {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 32px;
-    border-radius: 16px;
-    background: rgba(20, 22, 27, var(--glass));
-    opacity: 0.85;
-  }
-
-  &[data-view="none"] .fold {
-    opacity: 0.4;
-  }
-
-  svg {
-    width: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-}
-
-.rides {
-  display: flex;
-  max-width: 100%;
-  padding: 3px;
-  border-radius: 22px;
-  background: rgba(20, 22, 27, var(--glass));
-  pointer-events: auto;
-
-  // They share the width, however many machines there are.
-  button {
-    flex: 0 1 auto;
-    width: clamp(34px, 10vw, 48px);
-    min-width: 0;
-    height: 42px;
-    padding: 0;
-    border-radius: 19px;
-    background: none;
-    font-size: 20px;
-    transition: background 0.16s;
-
-    &[aria-pressed="true"] {
-      background: rgba(255, 255, 255, 0.82);
-    }
-
-    &:active {
-      background: rgba(255, 255, 255, 0.5);
-    }
-  }
-
-  .fold {
-    width: clamp(30px, 8.4vw, 42px);
-    height: 42px;
-    background: none;
-  }
-}
-
-.chips {
-  display: flex;
-  gap: 6px;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  pointer-events: auto;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
-  button {
-    height: 34px;
-    padding: 0 13px;
-    border-radius: 17px;
-    background: rgba(20, 22, 27, var(--glass));
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-
-    &[aria-pressed="true"] {
-      background: rgba(255, 255, 255, 0.82);
-      color: #15181d;
-    }
-  }
-}
-
-.razed {
-  flex: none;
-  margin: 0;
-  padding: 8px 13px;
-  border-radius: 17px;
-  background: rgba(20, 22, 27, var(--glass));
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 18px;
-}
-
-// The table you build on. All of it is there at once, one row above the other.
-.bench {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: grid;
-  // The rows are as wide as the screen, and what doesn't fit is a swipe away.
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  justify-items: center;
-  padding: 0 8px calc(8px + env(safe-area-inset-bottom));
-  color: #fff;
-  pointer-events: none;
-  animation: come 0.24s $ease;
-
-  button {
-    display: grid;
-    flex: none;
-    align-content: center;
-    justify-items: center;
-    min-width: 54px;
-    height: 48px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: 13px;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1.2;
-    white-space: nowrap;
-    cursor: pointer;
-    pointer-events: auto;
-    touch-action: manipulation;
-
-    span {
-      font-size: 19px;
-      line-height: 1.2;
-    }
-
-    &:active,
-    &[aria-pressed="true"] {
-      background: rgba(255, 255, 255, 0.24);
-    }
-
-    &:disabled {
-      opacity: 0.38;
-      cursor: default;
-    }
-
-    &:focus-visible {
-      outline: 2px solid #fff;
-      outline-offset: -2px;
-    }
-  }
-}
-
-.tray,
-.desk,
-.naming {
-  display: flex;
-  max-width: 100%;
-  padding: 3px;
-  border-radius: 16px;
-  background: rgba(20, 22, 27, calc(var(--glass) + 0.16));
-  pointer-events: auto;
-}
-
-.tray {
-  overflow-x: auto;
-  scrollbar-width: none;
-  touch-action: pan-x;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
-  button {
-    touch-action: pan-x;
-  }
-}
-
-.desk button.done {
-  margin-left: 6px;
-  padding: 0 18px;
-  background: #fff;
-  color: #15181d;
-  font-size: 14px;
-  font-weight: 600;
-
-  &:active {
-    background: #dfe2e6;
-  }
-}
-
-.held {
-  max-width: 100%;
-  margin: 0;
-  padding: 5px 13px;
-  overflow: hidden;
-  border-radius: 16px;
-  background: rgba(20, 22, 27, calc(var(--glass) + 0.16));
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  small {
-    margin-left: 8px;
-    opacity: 0.8;
-  }
-}
-
-.naming {
-  gap: 4px;
-
-  input {
-    min-width: 0;
-    flex: 1 1 130px;
-    height: 42px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.92);
-    color: #15181d;
-    font: inherit;
-    // Anything smaller, and an iPhone zooms in.
-    font-size: 16px;
-  }
-}
-
-.kept {
-  margin: 0;
-  font-size: 11px;
-  text-shadow: 0 0 4px rgba(20, 14, 12, 0.8);
-
-  &::before {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    margin-right: 6px;
-    border-radius: 50%;
-    background: var(--dot);
-    content: "";
-  }
-}
-
-// On its side a phone is low, so the rows stand next to each other.
-@media (max-height: 460px) {
-  .bench {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-
-    .held {
-      grid-row: 1;
-      grid-column: 1 / -1;
-    }
-
-    .tray,
-    .naming {
-      grid-row: 2;
-      grid-column: 1;
-      justify-self: start;
-    }
-
-    .tray[data-kinds],
-    .desk {
-      grid-row: 3;
-    }
-
-    .desk {
-      grid-column: 2;
-    }
-
-    .kept {
-      position: absolute;
-      right: 14px;
-      bottom: 64px;
-    }
+  [data-knob] {
+    opacity: 0.45;
   }
 }
 
@@ -680,10 +408,10 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 .here {
   position: absolute;
   right: calc(18px + env(safe-area-inset-right));
-  bottom: calc(142px + var(--bar) + env(safe-area-inset-bottom));
+  bottom: calc(118px + var(--bar) + env(safe-area-inset-bottom));
   margin: 0;
   color: #fff;
-  font-size: 25px;
+  font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.02em;
   text-shadow:
@@ -751,62 +479,114 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
+// What to do, in a small dark box at the top left, like in the old games.
+.said,
+.hint p {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(252px, calc(100vw - 24px));
+  margin: 0;
+  padding: 6px 10px 7px;
+  border-radius: 7px;
+  background: rgba(10, 12, 16, calc(var(--glass) + 0.26));
+  color: #fff;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
 .hint {
   position: absolute;
-  right: 0;
-  bottom: calc(84px + var(--bar) + env(safe-area-inset-bottom));
-  left: 0;
-  display: grid;
-  justify-items: center;
-  color: #fff;
+  top: calc(84px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
   pointer-events: none;
   animation: come 0.4s $ease;
 
-  p {
-    margin: 0;
-    padding: 6px 13px;
-    border-radius: 16px;
-    background: rgba(20, 22, 27, 0.42);
-    font-size: 13px;
+  // With fingers it is right where yours should be.
+  &[data-touch] {
+    --at: 73%;
+
+    top: auto;
+    bottom: 27%;
+    left: var(--at);
+    display: grid;
+    justify-content: center;
+    justify-items: center;
+    width: 0;
+
+    &[data-what="walk"],
+    &[data-what="drive"] {
+      --at: 27%;
+    }
+
+    &[data-what="tap"] {
+      --at: 50%;
+    }
+
+    // On the button itself, and up from there.
+    &[data-what="pull"] {
+      --at: calc(30px + (100% - 60px) * var(--spot));
+
+      bottom: calc(4px + env(safe-area-inset-bottom));
+      z-index: 4;
+
+      i {
+        margin-bottom: 0;
+        animation-name: pull;
+      }
+
+      p {
+        order: -1;
+        margin-bottom: 92px;
+      }
+    }
+
+    p {
+      max-width: 180px;
+      text-align: center;
+    }
   }
 
   // The finger that isn't there.
   i {
-    width: 46px;
-    height: 46px;
-    margin-bottom: 18px;
+    width: 42px;
+    height: 42px;
+    margin-bottom: 14px;
     border: 2px solid #fff;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.35);
     animation: slide 2.2s ease-in-out infinite;
   }
 
-  &[data-what="tap"] i,
-  &[data-what="menu"] i {
+  &[data-what="tap"] i {
     animation-name: tap;
   }
 
   &[data-what="dig"] i {
     animation-name: still;
   }
+}
 
-  &[data-touch] {
-    bottom: 27%;
+@keyframes pull {
+  0%,
+  12% {
+    opacity: 0;
+    transform: none;
+  }
 
-    &[data-what="walk"],
-    &[data-what="drive"] {
-      right: 45%;
-    }
+  24% {
+    opacity: 1;
+    transform: scale(0.86);
+  }
 
-    &[data-what="look"],
-    &[data-what="dig"] {
-      left: 45%;
-    }
+  72% {
+    opacity: 1;
+    transform: translateY(-92px) scale(0.86);
+  }
 
-    p {
-      max-width: 200px;
-      text-align: center;
-    }
+  88%,
+  100% {
+    opacity: 0;
+    transform: translateY(-96px);
   }
 }
 
@@ -854,25 +634,13 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
-.root[data-busy] .said {
-  top: calc(158px + env(safe-area-inset-top));
-}
-
 .said {
   position: absolute;
-  top: calc(92px + env(safe-area-inset-top));
-  left: 50%;
+  top: calc(84px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
   z-index: 6;
-  width: max-content;
-  max-width: calc(100% - 32px);
-  margin: 0;
-  padding: 7px 13px;
-  border-radius: 16px;
-  background: rgba(20, 22, 27, 0.56);
-  color: #fff;
-  font-size: 13px;
   opacity: 0;
-  transform: translate(-50%, -6px);
+  transform: translateX(-8px);
   transition:
     opacity 0.15s,
     transform 0.15s;
@@ -880,7 +648,7 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 
   &[data-on] {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
   }
 
   // No empty box while it goes.
@@ -910,7 +678,7 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
     gap: 12px;
     align-items: center;
     justify-content: space-between;
-    padding: 14px 14px 8px 20px;
+    padding: 11px 11px 5px 16px;
   }
 
   h2 {
@@ -945,8 +713,8 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 
 .close {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -957,7 +725,7 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .inside {
-  padding: 14px 20px 20px;
+  padding: 6px 16px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -988,161 +756,10 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
-.now {
-  :global(.ui-btn) {
-    min-height: 46px;
-  }
-}
-
 .row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.tools {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  margin-top: 16px;
-
-  button {
-    display: grid;
-    gap: 5px;
-    justify-items: center;
-    min-width: 0;
-    padding: 10px 2px 8px;
-    border: 0;
-    border-radius: min(var(--ui-r), 14px);
-    background: var(--ui-belt);
-    color: var(--ui-ink);
-    font: inherit;
-    font-size: 0.86em;
-    cursor: pointer;
-
-    span {
-      font-size: 1.6em;
-      line-height: 1;
-    }
-  }
-}
-
-// Where the S-Bahn goes. Every place has its own light.
-.board {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  button {
-    position: relative;
-    display: grid;
-    grid-template-columns: 44px 1fr auto;
-    align-items: center;
-    width: 100%;
-    min-height: 84px;
-    padding: 12px 16px 12px 14px;
-    border: 0;
-    border-radius: 20px;
-    background: linear-gradient(105deg, #6e4a4c, #b4694a 68%, #cc8656);
-    color: #fff;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: transform 0.16s $ease;
-
-    &:active {
-      transform: scale(0.98);
-    }
-
-    &[data-trip="night"] {
-      background: linear-gradient(105deg, #0d1226, #22305a 70%, #6b5a5c);
-    }
-
-    &[data-trip="days"] {
-      background: linear-gradient(105deg, #1f3a4d, #3f6c78 64%, #d59a6b);
-    }
-
-    &[data-trip="works"] {
-      background: linear-gradient(105deg, #2b363c, #4f5e5e 62%, #a4633c);
-    }
-
-    &[aria-current] {
-      min-height: 60px;
-      opacity: 0.62;
-    }
-
-    span {
-      grid-row: span 2;
-      font-size: 1.8em;
-    }
-
-    b {
-      align-self: end;
-      font-size: 1.12em;
-      font-weight: 650;
-      letter-spacing: -0.01em;
-    }
-
-    small {
-      grid-column: 2;
-      align-self: start;
-      opacity: 0.85;
-    }
-
-    em {
-      grid-row: 1 / span 2;
-      grid-column: 3;
-      font-style: normal;
-      font-variant-numeric: tabular-nums;
-      opacity: 0.85;
-    }
-  }
-}
-
-.levels {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li + li {
-    border-top: 1px solid var(--ui-line);
-  }
-
-  button {
-    display: grid;
-    grid-template-columns: 34px 1fr;
-    align-items: center;
-    width: 100%;
-    min-height: 52px;
-    padding: 6px 0;
-    border: 0;
-    background: none;
-    color: var(--ui-ink);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-
-    span {
-      grid-row: span 2;
-      font-size: 1.3em;
-    }
-
-    b {
-      align-self: end;
-      font-weight: 600;
-    }
-
-    small {
-      align-self: start;
-      color: var(--ui-soft);
-    }
-
-    &[aria-current] b {
-      color: var(--ui-link);
-    }
-  }
 }
 
 .link {
@@ -1280,44 +897,6 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 
-.paper {
-  position: relative;
-  max-width: 60dvh;
-  margin: 0 auto 12px;
-
-  canvas {
-    display: block;
-    width: 100%;
-    border-radius: min(var(--ui-r), 10px);
-  }
-
-  button {
-    position: absolute;
-    padding: 0;
-    border: 0;
-    background: none;
-    font-size: 22px;
-    line-height: 1;
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
-    transform: translate(-50%, -50%);
-    cursor: pointer;
-  }
-
-  // An arrow, pointing where they look.
-  i {
-    position: absolute;
-    border: 7px solid transparent;
-    border-top: 0;
-    border-bottom: 16px solid #2b8fd6;
-    filter: drop-shadow(0 0 2px #fff);
-    pointer-events: none;
-
-    &[data-you] {
-      border-bottom-color: #e0561d;
-    }
-  }
-}
-
 .invited {
   position: absolute;
   inset: 0;
@@ -1325,7 +904,7 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(20, 14, 12, 0.35);
+  background: rgba(10, 12, 16, 0.4);
 
   > div {
     max-width: 420px;
@@ -1377,10 +956,6 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
     right: 8px;
     bottom: 8px;
     max-height: calc(100% - 16px);
-  }
-
-  .hint[data-touch] {
-    bottom: 20%;
   }
 }
 

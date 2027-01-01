@@ -425,6 +425,8 @@ export interface Trip {
   land: Land["id"];
   icon: string;
   name: string;
+  /** The same, next to a small dot on the map. */
+  short: string;
   de: string;
   line: string;
   night: boolean;
@@ -436,6 +438,7 @@ export const TRIPS: Trip[] = [
     land: "town",
     icon: "🏰",
     name: "Nuremberg",
+    short: "Nuremberg",
     de: "Nürnberg Hauptbahnhof",
     line: "The old town, the castle, Fürth and a campus",
     night: false,
@@ -446,6 +449,7 @@ export const TRIPS: Trip[] = [
     land: "town",
     icon: "🌙",
     name: "Nuremberg at night",
+    short: "At night",
     de: "Nürnberg bei Nacht",
     line: "The same streets, and only the lanterns",
     night: true,
@@ -456,6 +460,7 @@ export const TRIPS: Trip[] = [
     land: "town",
     icon: "🏨",
     name: "Day one",
+    short: "Day one",
     de: "Der erste Tag",
     line: "A job in a hotel, a clock, and neighbours",
     night: false,
@@ -466,6 +471,7 @@ export const TRIPS: Trip[] = [
     land: "works",
     icon: "🏭",
     name: "Industrial Bavaria",
+    short: "Industry",
     de: "Werksbahnhof",
     line: "Trains, a furnace, a car works and an Autobahn",
     night: false,
@@ -476,6 +482,7 @@ export const TRIPS: Trip[] = [
     land: "city",
     icon: "🏗️",
     name: "Everybody's city",
+    short: "Our city",
     de: "Unsere Stadt",
     line: "What you build or break here stays, for everybody",
     night: false,
@@ -486,6 +493,7 @@ export const TRIPS: Trip[] = [
     land: "room",
     icon: "🛏️",
     name: "A room in Nuremberg",
+    short: "A room",
     de: "Ein Zimmer in Nürnberg",
     line: "The carpet is a meadow, and the S-Bahn ends in a slipper",
     night: false,
@@ -496,6 +504,7 @@ export const TRIPS: Trip[] = [
     land: "repo",
     icon: "🐙",
     name: "Code as a city",
+    short: "Code city",
     de: "Stadt aus Dateien",
     line: "Any public repository: folders are districts, files are houses",
     night: false,

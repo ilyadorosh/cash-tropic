@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { TRAVEL } from "../cave/found";
-import GameModeSwitcher, { type GameMode } from "./GameModeSwitcher";
+import GameModeSwitcher, { type GameMode, MODES } from "./GameModeSwitcher";
 
 const PlayLoop = dynamic(() => import("./PlayLoop"), {
   ssr: false,
@@ -128,10 +128,15 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
     <GameModeSwitcher
       mode={mode}
       onChange={changeMode}
-      inline={mode === "earth"}
       quiet={mode === "cosmos"}
     />
   );
+  const worlds = MODES.filter((m) => m.id !== "earth").map((m) => ({
+    icon: m.icon,
+    name: m.label,
+    what: m.what,
+    go: () => changeMode(m.id),
+  }));
   const renderMode = () => {
     switch (mode) {
       case "loop":
@@ -143,7 +148,7 @@ export default function GameClient({ initialMode }: { initialMode: GameMode }) {
       case "cosmos":
         return <Cosmos games={games} />;
       case "earth":
-        return <Earthworks games={games} />;
+        return <Earthworks worlds={worlds} />;
       case "sort":
         return <Sort />;
       case "kaivos":

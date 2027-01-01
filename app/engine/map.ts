@@ -1,7 +1,7 @@
 import { type Earth, NX, NY, NZ } from "./matter";
 
 /** The colour of every matter, seen from very high up. */
-const INK = [
+export const INK = [
   [0, 0, 0],
   [132, 126, 122],
   [150, 112, 78],
@@ -44,6 +44,17 @@ const INK = [
   [246, 245, 241],
   [58, 58, 64],
   [206, 52, 44],
+  // What grows in the garlic land, and the ground it grows in.
+  [92, 64, 48],
+  [232, 124, 40],
+  [150, 32, 74],
+  [212, 160, 104],
+  [238, 228, 204],
+  [132, 182, 78],
+  [240, 196, 52],
+  [214, 58, 44],
+  [118, 58, 122],
+  [70, 48, 38],
 ];
 
 /**

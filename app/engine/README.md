@@ -61,7 +61,7 @@ requestAnimationFrame(function draw(ms) {
 | `link.ts`     | Brings two browsers together, directly                            |
 | `fingers.ts`  | What thumbs mean: walk, look, tap, dig, pinch                     |
 | `tilt.ts`     | The phone as a steering wheel, or as a window                     |
-| `bell.ts`     | A bell                                                            |
+| `bell.ts`     | A bell, and the click of a wheel                                  |
 | `profile.ts`  | Which part of a device is the slow one                            |
 
 ## What moves is a list of boxes

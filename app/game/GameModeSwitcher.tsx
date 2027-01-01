@@ -23,46 +23,101 @@ export type GameMode =
 interface GameModeSwitcherProps {
   mode: GameMode;
   onChange(mode: GameMode): void;
-  /** Inside of a game's own menu, instead of on top of everything. */
-  inline?: boolean;
   /** Only a small icon, for a world that has its own controls. */
   quiet?: boolean;
 }
 
-const modes: Array<{ id: GameMode; label: string; what: string }> = [
-  { id: "3d", label: "3D City", what: "Drive, and talk to the city" },
+export const MODES: Array<{
+  id: GameMode;
+  icon: string;
+  label: string;
+  what: string;
+}> = [
+  {
+    id: "3d",
+    icon: "🏙️",
+    label: "3D City",
+    what: "Drive, and talk to the city",
+  },
   {
     id: "earth",
+    icon: "🏰",
     label: "Earthworks",
     what: "An old town, a museum, a campus, friends",
   },
-  { id: "cave", label: "Undercity", what: "Dig down through falling sand" },
+  {
+    id: "cave",
+    icon: "🕳️",
+    label: "Undercity",
+    what: "Dig down through falling sand",
+  },
   {
     id: "ukraine",
+    icon: "🌻",
     label: "Under Ukraine",
     what: "Five towns, from below",
   },
   {
     id: "cosmos",
+    icon: "🪐",
     label: "Slingshot Cosmos",
     what: "Bend space, become a star",
   },
-  { id: "sort", label: "Sand Sort", what: "Race six ways to make order" },
-  { id: "vice", label: "Vice Mitte", what: "Neon night in Nürnberg" },
-  { id: "simcity", label: "Sim City", what: "Build it, then drive it" },
-  { id: "field", label: "Dig Lab", what: "Dig into an energy field" },
-  { id: "logistics", label: "Overclock", what: "Keep the heat balanced" },
-  { id: "bloom", label: "0D → 5D", what: "Grow from a single point" },
-  { id: "loop", label: "Play Loop", what: "Four tiny games in a row" },
-  { id: "kaivos", label: "Kaivos", what: "Slide between stacked worlds" },
-  { id: "2d", label: "2D", what: "The city from above" },
+  {
+    id: "sort",
+    icon: "⏳",
+    label: "Sand Sort",
+    what: "Race six ways to make order",
+  },
+  {
+    id: "vice",
+    icon: "🌴",
+    label: "Vice Mitte",
+    what: "Neon night in Nürnberg",
+  },
+  {
+    id: "simcity",
+    icon: "🏘️",
+    label: "Sim City",
+    what: "Build it, then drive it",
+  },
+  {
+    id: "field",
+    icon: "🧲",
+    label: "Dig Lab",
+    what: "Dig into an energy field",
+  },
+  {
+    id: "logistics",
+    icon: "🔥",
+    label: "Overclock",
+    what: "Keep the heat balanced",
+  },
+  {
+    id: "bloom",
+    icon: "🎈",
+    label: "0D → 5D",
+    what: "Grow from a single point",
+  },
+  {
+    id: "loop",
+    icon: "🎠",
+    label: "Play Loop",
+    what: "Four tiny games in a row",
+  },
+  {
+    id: "kaivos",
+    icon: "🧊",
+    label: "Kaivos",
+    what: "Slide between stacked worlds",
+  },
+  { id: "2d", icon: "🗺️", label: "2D", what: "The city from above" },
 ];
 
 /** One small button. The other games wait behind it. */
 export default function GameModeSwitcher({
   mode,
   onChange,
-  inline,
   quiet,
 }: GameModeSwitcherProps) {
   const [open, setOpen] = useState(false);
@@ -91,9 +146,7 @@ export default function GameModeSwitcher({
   return (
     <nav
       aria-label="Games"
-      className={`ui ${styles.bar} ${inline ? styles.inline : ""} ${
-        quiet ? styles.quiet : ""
-      }`}
+      className={`ui ${styles.bar} ${quiet ? styles.quiet : ""}`}
     >
       <div ref={box}>
         <button
@@ -117,14 +170,14 @@ export default function GameModeSwitcher({
             </svg>
           ) : (
             <>
-              {modes.find((m) => m.id === mode)?.label ?? "Games"}
+              {MODES.find((m) => m.id === mode)?.label ?? "Games"}
               <span aria-hidden="true">▾</span>
             </>
           )}
         </button>
         {open && (
           <ul>
-            {modes.map((item) => (
+            {MODES.map((item) => (
               <li key={item.id}>
                 <button
                   type="button"

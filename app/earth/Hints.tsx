@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import type { Skill } from "../engine/fingers";
 import type { Kind } from "../engine/machines";
 import styles from "./earth.module.scss";
@@ -7,16 +7,16 @@ import styles from "./earth.module.scss";
 const TOUCH: Array<[Skill, string]> = [
   ["walk", "Drag here to walk"],
   ["look", "Drag here to look around"],
+  ["pull", "Pull me up, as far as you like"],
   ["tap", "Tap whatever you want to use"],
   ["dig", "Hold still to dig, tap to build"],
-  ["menu", "Tap yourself for everything else"],
 ];
 const KEYS: Array<[Skill, string]> = [
   ["walk", "WASD to walk"],
   ["look", "Click into the picture to look with the mouse"],
+  ["pull", "Tab for the map, the levels and everything else"],
   ["tap", "E for whatever is next to you"],
   ["dig", "F to dig, X to build, Space to jump"],
-  ["menu", "Tab for everything else"],
 ];
 const STORE = "earth-can";
 
@@ -51,11 +51,14 @@ export function Hints({
   pass,
   touch,
   kind,
+  spot,
 }: {
   can: Skill[];
   pass(what: Skill): void;
   touch: boolean;
   kind: Kind;
+  /** Where the button is. */
+  spot: number;
 }) {
   const next =
     kind === "foot"
@@ -88,6 +91,7 @@ export function Hints({
       className={styles.hint}
       data-what={what}
       data-touch={touch || undefined}
+      style={{ "--spot": spot } as CSSProperties}
     >
       {touch && <i aria-hidden="true" />}
       <p>{next[1]}</p>

@@ -22,7 +22,7 @@ export interface Touched {
 }
 
 /** What somebody has found out already. The hints leave them out. */
-export type Skill = "walk" | "look" | "tap" | "dig" | "menu" | "drive";
+export type Skill = "walk" | "look" | "tap" | "dig" | "pull" | "drive";
 interface Finger {
   /** Where the stick has its middle. */
   x0: number;
@@ -181,7 +181,6 @@ export function createFingers(
       const what = s?.tap(f.x, f.y);
       if (what === "you") {
         buzz(8);
-        tell.can("menu");
         tell.you();
       } else if (what) {
         buzz(8);

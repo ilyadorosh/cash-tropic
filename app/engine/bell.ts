@@ -21,3 +21,28 @@ export function bell(low: number, loud = 0.1, after = 0) {
     // No sound here. The picture is enough.
   }
 }
+
+let before = 0;
+/** The small click of a wheel, every time it goes one further. */
+export function tick(high = 1) {
+  const now = performance.now();
+  if (now - before < 24) return;
+  before = now;
+  try {
+    air ??= new AudioContext();
+    if (air.state !== "running") return void air.resume();
+    const t = air.currentTime;
+    const tone = air.createOscillator();
+    const fade = air.createGain();
+    tone.type = "triangle";
+    tone.frequency.setValueAtTime(2600 * high, t);
+    tone.frequency.exponentialRampToValueAtTime(520 * high, t + 0.014);
+    fade.gain.setValueAtTime(0.035, t);
+    fade.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+    tone.connect(fade).connect(air.destination);
+    tone.start(t);
+    tone.stop(t + 0.03);
+  } catch {
+    // You can still see it.
+  }
+}

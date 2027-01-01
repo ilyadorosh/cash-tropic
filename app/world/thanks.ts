@@ -168,6 +168,18 @@ export const CREDITS: { title: string; who: Credit[] }[] = [
         gave: "The shelf and the verbs of the graph",
         url: "https://github.com/smurp/huviz",
       },
+      {
+        name: "Shawn Murphy",
+        gave: "The handle with five dots: pull it, and there is one more line",
+      },
+      {
+        name: "Will Wright and everybody at Maxis",
+        gave: "The panel in the corner that leaves the city free",
+      },
+      {
+        name: "The makers of the first iPod",
+        gave: "A small click for every step",
+      },
       { name: "The makers of React and Next.js", gave: "The frame around it" },
     ],
   },

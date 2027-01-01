@@ -1,22 +1,23 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   type PointerEvent,
-  type ReactNode,
   useEffect,
   useRef,
   useState,
 } from "react";
+import type { Pull } from "../components/shade/Shade";
 import { bell } from "../engine/bell";
-import { Bench } from "./Bench";
 import { type Grip, NOTHING } from "./build";
 import { visit } from "./city";
 import { buzz, createFingers } from "../engine/fingers";
 import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
 import { Credits } from "./Credits";
+import { Deck, type World } from "./Deck";
 import { Journey } from "./Journey";
 import { NoPicture } from "./NoPicture";
 import { LANDS, type Trip, TRIPS } from "./lands";
@@ -30,16 +31,7 @@ import { Speed } from "./Speed";
 import { Clock, Garage, Offer, Result } from "./Work";
 import type { Kind } from "../engine/machines";
 import { type Piece, STONE } from "../engine/matter";
-import {
-  Atlas,
-  Board,
-  Card,
-  Menu,
-  type Page,
-  Sheet,
-  Talking,
-  Write,
-} from "./Sheets";
+import { Call, Card, type Page, Sheet, Talking, Write } from "./Sheets";
 import {
   CALLS,
   type Chat,
@@ -50,14 +42,13 @@ import {
   type Payday,
   HAND,
   MACHINES,
-  machinesOf,
   steered,
   type Reading,
   type Site,
   type Talk,
 } from "./site";
 import { askTilt, compass, listen } from "../engine/tilt";
-import { Bar, type View } from "./Bar";
+import { wearing } from "../looks/Looks";
 import styles from "./earth.module.scss";
 
 /** Only whoever cooks needs a kitchen. */
@@ -113,9 +104,21 @@ const LEVERS: Record<Kind, Array<[string, string, string]>> = {
 };
 const SAID: Record<string, string> = { "▲": "Up", "▼": "Down" };
 /** How much of the display you see. Everybody likes that differently. */
-export const SEEN = ["Faint", "Soft", "Clear"];
+const SEEN = ["Faint", "Soft", "Clear"];
 const SEEN_AT = "earth-seen";
-const VIEW_AT = "earth-view";
+/** Where the button is, and how far it is out while you play. */
+const DECK_AT = "earth-deck";
+/** What was said lately. */
+const LOG_AT = "earth-log";
+/** From here on it is a menu, and work has to wait. */
+const OUT = 3;
+const store = (at: string, what: unknown) => {
+  try {
+    localStorage.setItem(at, JSON.stringify(what));
+  } catch {
+    // Only for now, then.
+  }
+};
 
 /** Whoever copies the address wants to share this very city. */
 function address(id: Trip["id"]) {
@@ -128,8 +131,20 @@ function address(id: Trip["id"]) {
   );
 }
 
-export default function Earthworks({ games }: { games?: ReactNode }) {
+/** Pages of this site that are worlds of their own. */
+const PAGES: Array<[icon: string, name: string, what: string, to: string]> = [
+  ["💬", "Chat", "Think out loud", "/chat"],
+  ["❤️", "Act in Love", "Where all of this begins", "/"],
+  ["🥣", "Soup", "Five plants, a pot, and what a cell needs", "/soup"],
+  ["🦎", "Gecko", "It grows back when you hurt it", "/nca/player"],
+  ["🏝️", "Island", "Everything here as a place", "/world"],
+];
+
+export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
+  const router = useRouter();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<HTMLDivElement>(null);
+  const deck = useRef<Pull>(null);
   const over = useRef<HTMLCanvasElement>(null);
   const ring = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -178,8 +193,14 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   /** Nothing new for a while: the display steps back. */
   const [quiet, setQuiet] = useState(false);
   const [seen, setSeen] = useState(1);
-  /** The buttons are there until you put them away. */
-  const [view, setView] = useState<View>("all");
+  /** Nothing but the picture. */
+  const [bare, setBare] = useState(false);
+  /** How far the deck is out, and where it goes back to: here, and building. */
+  const [step, setStep] = useState(1);
+  const [rest, setRest] = useState([1, 2]);
+  const [spot, setSpot] = useState(0.5);
+  const [log, setLog] = useState<string[]>([]);
+  const [look, setLook] = useState("");
   const { can, learn, pass } = useSkills();
   const [facts, setFacts] = useState<Facts>({
     load: 0,
@@ -199,14 +220,17 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   /** What the phone does when you move it: steer and look, or show the way. */
   const [tilt, setTilt] = useState<"" | "lean" | "north">("");
   const building = grip.on;
-  const open = !!(page || reading || chat || door);
+  const back = rest[building ? 1 : 0];
+  const out = step >= OUT;
+  const open = !!(page || reading || chat || door || out);
   /** The same, for handlers that were made long ago. */
-  const opened = useRef(open);
-  opened.current = open;
+  const opened = useRef({ open, out, back });
+  opened.current = { open, out, back };
 
   function shut() {
     setPage(null);
     setDoor("");
+    setStep((old) => Math.min(old, opened.current.back));
     site.current?.close();
     site.current?.bye();
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -216,7 +240,24 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     site.current?.close();
     site.current?.bye();
     setDoor("");
+    setStep((old) => Math.min(old, opened.current.back));
     setPage(next);
+  }
+  /** As far as you pulled it. The first two steps don't cover anything. */
+  function pull(to: number) {
+    setStep(to);
+    learn("pull");
+    if (to >= OUT) return document.exitPointerLock?.();
+    setRest((old) => {
+      const now = building ? [old[0], to] : [to, old[1]];
+      store(DECK_AT, { rest: now, spot });
+      return now;
+    });
+  }
+  function unfold(to = OUT) {
+    shut();
+    setStep(to);
+    document.exitPointerLock?.();
   }
   /** Along the signpost, or straight there from the list. */
   function visitFile(path: string) {
@@ -228,10 +269,16 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
 
   useEffect(() => {
     setTouch(matchMedia("(pointer: coarse)").matches);
+    setLook(wearing());
     try {
       setSeen(Number(localStorage.getItem(SEEN_AT) ?? 1));
-      // Full screen needs a finger, so it never starts by itself.
-      if (localStorage.getItem(VIEW_AT) === "less") setView("less");
+      setLog(JSON.parse(localStorage.getItem(LOG_AT) ?? "[]"));
+      const was = JSON.parse(localStorage.getItem(DECK_AT) ?? "{}");
+      if (Array.isArray(was.rest)) {
+        setRest(was.rest);
+        setStep(was.rest[0]);
+      }
+      if (was.spot >= 0) setSpot(was.spot);
     } catch {
       // Then it stays in the middle.
     }
@@ -282,7 +329,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         },
         build: setGrip,
         kept: setKept,
-        leave: () => show("trip"),
+        leave: () => unfold(),
         cook: () => show("soup"),
         kind: (k) => {
           setKind(k);
@@ -351,11 +398,11 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       () => site.current,
       {
         away() {
-          const was = opened.current;
+          const was = opened.current.open;
           if (was) shut();
           return was;
         },
-        you: () => show("menu"),
+        you: () => unfold(),
         can: learn,
       },
     );
@@ -365,6 +412,17 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       if (e.key === "Escape") return shut();
       if (typing(e)) return;
       const key = e.key.toLowerCase();
+      // While it is open, the keys go through it, and not through the city.
+      if (opened.current.out) {
+        const way = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[
+          KEYS[key]
+        ];
+        if (way) {
+          e.preventDefault();
+          return deck.current?.move(way[0], way[1]);
+        }
+        if (key === " " || key === "enter") return;
+      }
       if (s.build.on && !e.altKey) {
         const far = e.metaKey || e.ctrlKey;
         const does = {
@@ -403,9 +461,9 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
         learn("tap");
       } else if (key === "tab" || key === "m") {
         e.preventDefault();
-        learn("menu");
-        if (opened.current) shut();
-        else show(key === "m" ? "map" : "menu");
+        learn("pull");
+        if (opened.current.open) shut();
+        else unfold();
       } else if (key === "b") {
         shut();
         document.exitPointerLock?.();
@@ -538,12 +596,22 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   useEffect(() => {
     if (company) setPage((p) => (p === "friends" ? null : p));
   }, [company]);
-  useEffect(() => site.current?.wait(!!page), [page]);
+  useEffect(() => site.current?.wait(!!page || out), [page, out]);
+  /** You can read it again in the Brief. */
+  const note = useCallback((text: string) => {
+    setLog((old) => {
+      if (old[0] === text) return old;
+      const now = [text, ...old].slice(0, 40);
+      store(LOG_AT, now);
+      return now;
+    });
+  }, []);
   useEffect(() => {
     if (!said) return;
-    const t = setTimeout(() => setSaid(""), 4000);
+    note(said);
+    const t = setTimeout(() => setSaid(""), 4000 + said.length * 20);
     return () => clearTimeout(t);
-  }, [said]);
+  }, [said, note]);
   useEffect(() => {
     if (!here) return;
     const t = setTimeout(() => setHere(""), 3600);
@@ -551,9 +619,10 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   }, [here]);
   useEffect(() => {
     if (!won) return;
+    note(`✓ ${won.title}: ${won.after}`);
     const t = setTimeout(() => setWon(null), 5000);
     return () => clearTimeout(t);
-  }, [won]);
+  }, [won, note]);
 
   const meter = useCallback(() => site.current?.meter(), []);
   const race = useCallback(() => site.current?.race(), []);
@@ -594,28 +663,25 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       if (code && trouble()) show("repo");
     }, 620);
   }
-  function see(next: View) {
-    setView(next);
-    try {
-      localStorage.setItem(VIEW_AT, next);
-    } catch {
-      // Only for now, then.
-    }
+  function clear(on: boolean) {
+    setBare(on);
     // An iPhone can't do this. There the buttons are gone all the same.
-    if (next === "none")
-      void root.current?.requestFullscreen?.().catch(() => {});
+    if (on) void root.current?.requestFullscreen?.().catch(() => {});
     else if (document.fullscreenElement)
       void document.exitFullscreen().catch(() => {});
   }
   useEffect(() => {
     // Whoever leaves the full screen with Escape wants the buttons back.
     const left = () => {
-      if (!document.fullscreenElement)
-        setView((old) => (old === "none" ? "all" : old));
+      if (!document.fullscreenElement) setBare(false);
     };
     document.addEventListener("fullscreenchange", left);
     return () => document.removeEventListener("fullscreenchange", left);
   }, []);
+  // Whoever builds needs more of it.
+  useEffect(() => {
+    setStep(opened.current.back);
+  }, [building]);
   function choose(next: Kind) {
     site.current?.use(next);
     setKind(next);
@@ -749,42 +815,56 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
   const heard = plan?.all.filter((w) => w.heard).length ?? 0;
   const glad = plan?.all.filter((w) => w.happy).length ?? 0;
   /** A city of files, and nobody has said yet which ones. */
-  const bare = goal.trip === "repo" && !repo().files.length;
+  const bareRepo = goal.trip === "repo" && !repo().files.length;
   // One line at the top: what just worked, or what there is to do.
   const now = won
     ? { icon: "✓", text: won.after }
-    : plan
+    : building
       ? {
-          icon: "📣",
-          text:
-            heard < plan.all.length
-              ? `Listen to everybody: ${heard} of ${plan.all.length}`
-              : `${glad} of ${plan.all.length} have their wish`,
+          icon: grip.icon || "🏗️",
+          text: grip.name
+            ? [grip.name, grip.text].filter(Boolean).join(" · ")
+            : touch
+              ? "Add something, or touch a house and pull"
+              : "Add something, or drag a house",
         }
-      : kind === "borer" && !facts.closed
+      : plan
         ? {
-            icon: "🌀",
-            text: facts.parts
-              ? `The ring is ${Math.floor((facts.parts / RING.parts) * 100)}% dug`
-              : "Dive to the lights, and follow them",
+            icon: "📣",
+            text:
+              heard < plan.all.length
+                ? `Listen to everybody: ${heard} of ${plan.all.length}`
+                : `${glad} of ${plan.all.length} have their wish`,
           }
-        : goal.level
+        : kind === "borer" && !facts.closed
           ? {
-              icon: goal.level.icon,
-              text:
-                goal.step && goal.level.points
-                  ? `${goal.level.title} · ${goal.step}/${goal.level.points.length}`
-                  : goal.level.title,
+              icon: "🌀",
+              text: facts.parts
+                ? `The ring is ${Math.floor((facts.parts / RING.parts) * 100)}% dug`
+                : "Dive to the lights, and follow them",
             }
-          : bare
-            ? { icon: "🐙", text: "Choose a repository" }
-            : { icon: "🚆", text: "Everything done here. Where to next?" };
+          : goal.level
+            ? {
+                icon: goal.level.icon,
+                text:
+                  goal.step && goal.level.points
+                    ? `${goal.level.title} · ${goal.step}/${goal.level.points.length}`
+                    : goal.level.title,
+              }
+            : bareRepo
+              ? { icon: "🐙", text: "Choose a repository" }
+              : { icon: "🚆", text: "Everything done here. Where to next?" };
   useEffect(() => {
     setQuiet(false);
     const t = setTimeout(() => setQuiet(true), 5000);
     return () => clearTimeout(t);
   }, [now.text, kind, open]);
   const away = !!journey || credits;
+  /** Somebody has work for you, or says how it went. */
+  const asked =
+    !!goal.level?.job &&
+    !building &&
+    (!!payday || (!goal.busy && later !== goal.level.id));
   const roll = () => {
     shut();
     // The flight goes over the old town, so that has to be there.
@@ -794,6 +874,134 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     setCredits(true);
   };
   const act = foot ? facts.near : kind === "drone" ? "Land" : "Get out";
+  /** A place on this map. Whoever goes there wants to do what there is to do. */
+  const travel = (id: string) => {
+    const l = TRIPS.find((t) => t.id === goal.trip)!.levels.find(
+      (q) => q.start === id && !goal.done.includes(q.id) && !q.side,
+    );
+    if (l && goal.level?.start !== id) site.current?.start(l.id);
+    else site.current?.travel(id);
+    setKind(site.current?.mode() ?? "foot");
+    shut();
+  };
+  const here2 = async () => {
+    const stop = site.current!.nearest();
+    const url = `${location.origin}/game?mode=earth&at=${stop.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setSaid(`Copied: a link straight to ${stop.name}.`);
+    } catch {
+      setSaid(url);
+    }
+  };
+  const whose =
+    goal.trip === "city" && facts.role === "alone"
+      ? site.current?.whose()
+      : undefined;
+  const belong = (to: "ours" | "mine") => {
+    shut();
+    setSaid(
+      to === "ours"
+        ? "🌍 Everybody's city. What you change here stays, for everybody."
+        : "👤 Only yours. Nobody else can change this one.",
+    );
+    setKind("foot");
+    void site.current?.choose(to);
+  };
+  const again = () => {
+    if (
+      !window.confirm(
+        goal.trip === "city"
+          ? "Load the map from /editor again? What you built here is gone then."
+          : "Start over with fresh land? This one is gone then.",
+      )
+    )
+      return;
+    shut();
+    void site.current?.again();
+    setMine(null);
+  };
+  /** What you rarely need, and how it all looks. */
+  const extras: World[] = [
+    {
+      icon: "🪟",
+      name: `Glass: ${SEEN[seen]?.toLowerCase()}`,
+      what: "",
+      go() {
+        const next = (seen + 1) % SEEN.length;
+        setSeen(next);
+        store(SEEN_AT, next);
+      },
+    },
+    {
+      icon: "👔",
+      name: `Look: ${look}`,
+      what: "",
+      go: () => setLook(wearing("next")),
+    },
+    ...(goal.trip === "repo"
+      ? [
+          {
+            icon: "🐙",
+            name: "Town hall",
+            what: "Any other repository",
+            go: () => show("repo"),
+          },
+        ]
+      : []),
+    ...(whose
+      ? [
+          {
+            icon: whose === "ours" ? "👤" : "🌍",
+            name: whose === "ours" ? "To my own city" : "To everybody's city",
+            what:
+              whose === "ours"
+                ? "Nobody else can change it"
+                : "What you build there stays, for everybody",
+            go: () => belong(whose === "ours" ? "mine" : "ours"),
+          },
+          {
+            icon: "🔗",
+            name: whose === "ours" ? "Link to this city" : "On another device",
+            what: "Copies a link",
+            go: () => void carry(),
+          },
+        ]
+      : []),
+    {
+      icon: "📍",
+      name: "Link to this place",
+      what: "Copies it",
+      go: () => void here2(),
+    },
+    {
+      icon: "📊",
+      name: "Speed",
+      what: "What slows this device down",
+      go: () => show("speed"),
+    },
+    ...(goal.busy
+      ? []
+      : [
+          {
+            icon: "🎬",
+            name: "Credits",
+            what: "Everybody this stands on",
+            go: roll,
+          },
+        ]),
+    ...(facts.role === "alone" && whose !== "ours"
+      ? [
+          {
+            icon: "🌱",
+            name: goal.trip === "city" ? "Load the map again" : "New land",
+            what:
+              goal.trip === "city" ? "The one from /editor" : "From the start",
+            go: again,
+          },
+        ]
+      : []),
+  ];
 
   const sheet = door ? (
     <Sheet
@@ -834,101 +1042,6 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     <Sheet title={chat.name} close={shut} size="talk" key={`chat${chat.who}`}>
       <Talking chat={chat} site={site.current!} />
     </Sheet>
-  ) : page === "menu" ? (
-    <Sheet
-      title={
-        plan ? "What the neighbours wish" : (goal.level?.title ?? "Your land")
-      }
-      close={shut}
-      key="menu"
-    >
-      <Menu
-        goal={goal}
-        start={(id) => {
-          setWon(null);
-          shut();
-          work(id);
-        }}
-        dusk={(on) => {
-          site.current?.dusk(on);
-          shut();
-        }}
-        open={show}
-        roll={goal.busy ? undefined : roll}
-        ask={ask}
-        copy={copy}
-        kind={kind}
-        choose={choose}
-        block={block}
-        lay={(m) => {
-          lay(m);
-          shut();
-        }}
-        piece={chosen}
-        mine={mine}
-        take={(name, p) => {
-          site.current?.piece(p);
-          setChosen(name);
-          shut();
-        }}
-        turn={() => site.current?.turn()}
-        build={table}
-        link={
-          goal.trip === "city" && facts.role === "alone"
-            ? () => void carry()
-            : undefined
-        }
-        whose={
-          goal.trip === "city" && facts.role === "alone"
-            ? site.current!.whose()
-            : undefined
-        }
-        belong={(to) => {
-          shut();
-          setSaid(
-            to === "ours"
-              ? "🌍 Everybody's city. What you change here stays, for everybody."
-              : "👤 Only yours. Nobody else can change this one.",
-          );
-          setKind("foot");
-          void site.current?.choose(to);
-        }}
-        plan={plan}
-        drop={() => site.current?.drop()}
-        games={games}
-        seen={seen}
-        see={(k) => {
-          setSeen(k);
-          try {
-            localStorage.setItem(SEEN_AT, String(k));
-          } catch {
-            // Only for now, then.
-          }
-        }}
-        fresh={
-          facts.role === "alone" &&
-          !(goal.trip === "city" && site.current?.whose() === "ours")
-            ? () => {
-                if (
-                  !window.confirm(
-                    goal.trip === "city"
-                      ? "Load the map from /editor again? What you built here is gone then."
-                      : "Start over with fresh land? This one is gone then.",
-                  )
-                )
-                  return;
-                shut();
-                void site.current?.again();
-                setMine(null);
-              }
-            : undefined
-        }
-      />
-    </Sheet>
-  ) : page === "trip" ? (
-    <Sheet title="Where to?" close={shut} key="trip">
-      <Board goal={goal} go={(id) => void leave(id)} />
-    </Sheet>
   ) : page === "speed" ? (
     <Sheet title="Speed" close={shut} key="speed">
       <Speed read={meter} race={race} />
@@ -937,22 +1050,14 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
     <Sheet title="Garage" close={shut} key="garage">
       <Garage purse={goal.purse} buy={(id) => void site.current?.buy(id)} />
     </Sheet>
-  ) : page === "map" ? (
-    <Sheet title="Where to?" close={shut} size="tall" key="map">
-      <Atlas
-        site={site.current!}
-        trip={goal.trip}
-        go={(id) => {
-          // Whoever goes somewhere wants to do what there is to do there.
-          const l = TRIPS.find((t) => t.id === goal.trip)!.levels.find(
-            (q) => q.start === id && !goal.done.includes(q.id) && !q.side,
-          );
-          if (l && goal.level?.start !== id) site.current?.start(l.id);
-          else site.current?.travel(id);
-          setKind(site.current?.mode() ?? "foot");
+  ) : page === "name" ? (
+    <Sheet title="What is it called?" close={shut} key="name">
+      <Call
+        grip={grip}
+        save={(name, text) => {
+          site.current?.build.call(name, text);
           shut();
         }}
-        say={setSaid}
       />
     </Sheet>
   ) : page === "sign" ? (
@@ -1042,13 +1147,12 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       data-open={sheet ? "" : undefined}
       data-touch={touch || undefined}
       data-seen={SEEN[seen]?.toLowerCase()}
-      data-view={view}
-      data-rows={
-        view === "all" && (touch || !/car|wheel|borer/.test(kind)) ? 2 : 1
-      }
-      data-table={building ? (grip.name ? 2 : 1) : undefined}
+      data-out={out || undefined}
+      data-brief={step === 5 || undefined}
+      data-bare={bare || undefined}
+      data-asked={asked || undefined}
     >
-      <div className={styles.scene}>
+      <div ref={scene} className={styles.scene}>
         <canvas
           ref={canvas}
           className={styles.world}
@@ -1069,25 +1173,31 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
       {page === "soup" && <Kitchen back={shut} />}
       {!ready && !broken && <p className={styles.wait}>Shaping the land…</p>}
       {broken && <NoPicture why={broken} />}
-      {ready && !sheet && !away && building && (
-        <Bench
-          key={`${grip.name}${grip.own}`}
+      {ready && !sheet && !away && (
+        <Deck
+          ref={deck}
           site={site.current!}
-          grip={grip}
-          tilt={!!tilt}
-          lean={() => void lean()}
-          kept={kept}
-          mapped={goal.trip === "city"}
-          ours={goal.trip === "city" && site.current!.whose() === "ours"}
           touch={touch}
-        />
-      )}
-      {ready && !sheet && !away && !building && (
-        <Bar
-          view={view}
-          see={see}
+          step={bare ? 0 : step}
+          set={pull}
+          rest={bare ? 0 : back}
+          at={spot}
+          place={(at) => {
+            setSpot(at);
+            store(DECK_AT, { rest, spot: at });
+          }}
+          high={(px) => root.current!.style.setProperty("--bar", `${px}px`)}
+          push={(px, held) => {
+            if (!scene.current) return;
+            // The city makes room, and comes along with your finger.
+            const { style } = scene.current;
+            style.transition = held ? "none" : "";
+            style.transform = px ? `translateY(${-px * 0.3}px)` : "";
+            root.current!.toggleAttribute("data-held", held && px > 4);
+          }}
+          bare={bare}
+          clear={clear}
           kind={kind}
-          rides={machinesOf(goal.trip)}
           choose={choose}
           block={block}
           lay={lay}
@@ -1097,15 +1207,39 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
             site.current?.piece(p);
             setChosen(name);
           }}
-          turn={() => site.current?.turn()}
-          copy={copy}
           razed={facts.razed}
-          build={table}
+          grip={grip}
+          build={(on) => (on ? table() : site.current?.building(false))}
+          ours={whose === "ours"}
+          ask={ask}
+          copy={copy}
+          dusk={(on) => site.current?.dusk(on)}
           tilt={tilt}
-          lean={touch ? (how) => void lean(how) : undefined}
+          lean={(how) => void lean(how)}
+          open={show}
+          goal={goal}
+          start={(id) => {
+            setWon(null);
+            shut();
+            work(id);
+          }}
+          travel={travel}
+          leave={(id) => void leave(id)}
+          plan={plan}
+          worlds={[
+            ...PAGES.map(([icon, name, what, to]) => ({
+              icon,
+              name,
+              what,
+              go: () => router.push(to),
+            })),
+            ...worlds,
+          ]}
+          extras={extras}
+          log={log}
         />
       )}
-      {ready && !sheet && !away && view !== "none" && (
+      {ready && !sheet && !away && !bare && (
         <>
           <div className={styles.top} data-quiet={quiet || undefined}>
             <button
@@ -1113,7 +1247,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
               className={styles.radar}
               data-far={!foot || undefined}
               aria-label="Open the map"
-              onClick={() => show("map")}
+              onClick={() => (out ? shut() : unfold())}
             >
               <canvas ref={(c) => site.current?.radar(c)} />
             </button>
@@ -1121,15 +1255,22 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
               type="button"
               className={styles.goal}
               data-won={!!won || undefined}
-              aria-label={`${now.text}. Open the menu`}
-              onClick={() => {
-                learn("menu");
-                const busy = goal.level || plan || won;
-                show(busy ? "menu" : bare ? "repo" : "trip");
-              }}
+              aria-label={`${now.text}. Open the Brief`}
+              onClick={() => (bareRepo ? show("repo") : unfold(5))}
             >
               <span aria-hidden="true">{now.icon}</span>
               <b key={now.text}>{now.text}</b>
+              {building && goal.trip === "city" && (
+                <small data-kept={kept || undefined}>
+                  {kept === "there"
+                    ? whose === "ours"
+                      ? "Saved, everybody sees it"
+                      : "Saved in the database"
+                    : kept === "here"
+                      ? "Saved on this device only"
+                      : "Saves by itself"}
+                </small>
+              )}
             </button>
             {facts.role !== "alone" && (
               <button
@@ -1141,43 +1282,22 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
                 👥 {facts.others + 1}
               </button>
             )}
-            {!building && (
-              <button
-                type="button"
-                className={styles.dot}
-                aria-label="Change the camera"
-                title="Change the camera (V)"
-                onClick={() => site.current?.camera()}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-                  <circle cx="12" cy="13" r="3.4" />
-                </svg>
-              </button>
-            )}
-            <button
-              type="button"
-              className={styles.dot}
-              aria-label="Menu"
-              onClick={() => {
-                learn("menu");
-                show("menu");
-              }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 9h12M6 15h12" />
-              </svg>
-            </button>
           </div>
-          {here && (
+          {here && !out && (
             <p className={styles.here} key={here} aria-live="polite">
               {here}
             </p>
           )}
-          {!building && (
-            <Hints can={can} pass={pass} touch={touch} kind={kind} />
+          {!building && !out && (
+            <Hints
+              can={can}
+              pass={pass}
+              touch={touch}
+              kind={kind}
+              spot={spot}
+            />
           )}
-          {!building && (
+          {!building && !out && (
             <div className={styles.side}>
               <div className={styles.act}>
                 {act && (
@@ -1215,17 +1335,6 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
                     onClick={another}
                   >
                     {HAND.find((h) => h.m === block)!.name}
-                    <small>{cubic(facts.load)}</small>
-                  </button>
-                )}
-                {kind === "lifter" && (
-                  <button
-                    type="button"
-                    className={styles.hand}
-                    title="Another piece"
-                    onClick={() => show("menu")}
-                  >
-                    {chosen}
                     <small>{cubic(facts.load)}</small>
                   </button>
                 )}
@@ -1272,7 +1381,7 @@ export default function Earthworks({ games }: { games?: ReactNode }) {
           )}
         </>
       )}
-      {ready && !sheet && !away && !building && goal.level?.job && (
+      {ready && !sheet && !away && !building && !out && goal.level?.job && (
         <>
           {goal.busy && facts.left >= 0 && (
             <Clock

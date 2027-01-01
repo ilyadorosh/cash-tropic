@@ -21,6 +21,21 @@ const root = () => document.documentElement;
 // Runs while the page is still arriving, so the saved look never flashes in.
 const EARLY = `try{var l=localStorage.getItem("${KEY}");if(l)document.documentElement.dataset.look=l}catch(e){}`;
 
+/** What the site wears now, or the next thing in the wardrobe. */
+export function wearing(next?: "next") {
+  const i = LOOKS.findIndex((l) => l.id === root().dataset.look);
+  const look = LOOKS[(Math.max(0, i) + (next ? 1 : 0)) % LOOKS.length];
+  if (next) {
+    root().dataset.look = look.id;
+    try {
+      localStorage.setItem(KEY, look.id);
+    } catch {
+      // Private browsing: it lasts for this visit.
+    }
+  }
+  return look.name;
+}
+
 /** The button that dresses the whole site. */
 export function Looks({ onWear }: { onWear?(): void }) {
   const [look, setLook] = useState<Look>("aqua");

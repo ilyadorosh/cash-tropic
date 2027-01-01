@@ -1,0 +1,488 @@
+// One button, and what comes out when you pull it up. Dark glass, small type,
+// and nothing ever changes its place, so your thumb learns where things are.
+$ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+.shade {
+  --knob: 60px;
+  --foot: 50px;
+  --line: 34px;
+  --floor: env(safe-area-inset-bottom, 0px);
+  // The line with the button: how wide it is, and where it begins.
+  --base: 100%;
+  --from: 0px;
+  --spot: calc(var(--from) + (var(--base) - var(--knob)) * var(--at));
+
+  position: absolute;
+  right: 0;
+  bottom: var(--floor);
+  left: 0;
+  z-index: 3;
+  height: 0;
+  color: #fff;
+  font-size: 11.5px;
+  line-height: 1.3;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+
+  button {
+    color: inherit;
+    font: inherit;
+    touch-action: none;
+    cursor: pointer;
+  }
+}
+
+.glass {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 130vh;
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(
+    rgba(20, 23, 30, var(--dark, 0.66)),
+    rgba(13, 15, 20, calc(var(--dark, 0.66) + 0.12)) 420px
+  );
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.13);
+  pointer-events: auto;
+  transition: transform 0.3s $ease;
+}
+
+.box {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column-reverse;
+
+  // Out of sight is out of reach, for fingers and for keys.
+  > [data-step] {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(9px);
+    transition:
+      opacity 0.16s,
+      transform 0.22s $ease,
+      visibility 0s 0.16s;
+  }
+
+  > [data-step][data-on] {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition-delay: 0s;
+  }
+}
+
+.shade [data-pick] {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  min-width: 0;
+  height: var(--line);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 17px;
+  line-height: 1;
+  pointer-events: auto;
+  transform: scale(var(--k, 1));
+  transition:
+    transform 0.11s ease-out,
+    background 0.12s;
+
+  &[aria-pressed="true"],
+  &[aria-current] {
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+  }
+
+  &[data-hot] {
+    z-index: 2;
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  &:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 1.5px solid #fff;
+    outline-offset: -1px;
+  }
+}
+
+// ── The line at the bottom, with the button in it ───────────────────────────
+
+.foot {
+  display: flex;
+  height: var(--foot);
+  padding: 0;
+
+  > div {
+    display: flex;
+    align-items: center;
+    flex: none;
+    width: calc((var(--base) - var(--knob)) * var(--at));
+    padding-left: 6px;
+
+    + div {
+      width: calc((var(--base) - var(--knob)) * (1 - var(--at)));
+      margin-left: var(--knob);
+      padding: 0 6px 0 0;
+    }
+  }
+
+  [data-pick] {
+    height: 40px;
+    max-width: 58px;
+    font-size: 19px;
+  }
+}
+
+.knob {
+  position: absolute;
+  bottom: 3px;
+  left: calc(var(--spot) + 8px);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 23, 30, 0.5);
+  pointer-events: auto;
+  transition:
+    transform 0.16s $ease,
+    left 0.24s $ease;
+
+  // The finger needs more room than the eye.
+  &::before {
+    position: absolute;
+    inset: -12px -8px -6px;
+    content: "";
+  }
+
+  // How much is done here.
+  &::after {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+      #fff calc(var(--part) * 1turn),
+      rgba(255, 255, 255, 0.32) 0
+    );
+    content: "";
+    -webkit-mask: radial-gradient(
+      closest-side,
+      transparent calc(100% - 2.2px),
+      #000 calc(100% - 1.6px)
+    );
+    mask: radial-gradient(
+      closest-side,
+      transparent calc(100% - 2.2px),
+      #000 calc(100% - 1.6px)
+    );
+  }
+
+  b {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    font-size: 21px;
+    font-weight: 600;
+    line-height: 1;
+    animation: pop 0.28s $ease;
+  }
+
+  &:active {
+    transform: scale(0.93);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+// It clicked in. Now the finger chooses.
+.shade[data-still] .glass {
+  box-shadow: inset 0 1.5px rgba(255, 255, 255, 0.5);
+}
+
+.shade[data-carry] .knob {
+  background: rgba(255, 255, 255, 0.34);
+  transform: scale(1.22);
+  transition: transform 0.16s $ease;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.5);
+  }
+
+  60% {
+    transform: scale(1.14);
+  }
+}
+
+// Five dots, as on a handle. Each of them is a line that is out.
+.grip {
+  position: absolute;
+  top: -9px;
+  right: 0;
+  left: 0;
+  height: 18px;
+  cursor: grab;
+  pointer-events: none;
+  transition: transform 0.3s $ease;
+
+  span {
+    position: absolute;
+    top: 0;
+    left: calc(var(--spot) + var(--knob) / 2);
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    height: 100%;
+    padding: 0 16px;
+    pointer-events: auto;
+    transform: translateX(-50%);
+
+    // A thumb finds it without looking.
+    &::before {
+      position: absolute;
+      inset: -14px -24px -6px;
+      content: "";
+    }
+  }
+
+  i {
+    width: 4.5px;
+    height: 4.5px;
+    border-radius: 50%;
+    background: rgba(20, 23, 30, 0.45);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+    transition: background 0.12s;
+  }
+
+  // Next to them: what is out now, and how much there still is.
+  em {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--spot) + var(--knob) / 2 + 36px);
+    color: #fff;
+    font-size: 10.5px;
+    font-style: normal;
+    font-weight: 600;
+    white-space: nowrap;
+    text-shadow:
+      0 0 3px rgba(13, 15, 20, 0.8),
+      0 1px 2px rgba(13, 15, 20, 0.8);
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity 0.2s;
+  }
+}
+
+@for $n from 1 through 5 {
+  .shade[data-lit="#{$n}"] .grip i:nth-child(-n + #{$n}) {
+    background: #fff;
+  }
+}
+
+.shade[data-held] {
+  .grip em {
+    opacity: 1;
+  }
+
+  .glass,
+  .grip {
+    transition: none;
+  }
+
+  .knob {
+    transform: scale(0.93);
+  }
+}
+
+// ── A line ──────────────────────────────────────────────────────────────────
+
+.row {
+  display: flex;
+  align-items: stretch;
+  padding: 0 6px 0 0;
+
+  > em {
+    flex: none;
+    align-self: center;
+    width: 42px;
+    padding-left: 9px;
+    color: rgba(255, 255, 255, 0.66);
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 600;
+
+    small {
+      display: block;
+      font-size: 9.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+}
+
+.line {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+
+  // A few of them don't spread out, so everything keeps its place.
+  [data-pick] {
+    max-width: 46px;
+  }
+}
+
+// ── The name above your finger ──────────────────────────────────────────────
+
+.tip {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  display: grid;
+  justify-items: center;
+  max-width: min(270px, calc(100vw - 16px));
+  padding: 5px 10px 6px;
+  border-radius: 11px;
+  background: rgba(10, 12, 16, 0.93);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: center;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    0 4px 14px rgba(10, 12, 16, 0.4);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.09s;
+
+  &[data-on] {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  b {
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  small {
+    color: rgba(255, 255, 255, 0.74);
+    font-size: 11px;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  canvas {
+    display: none;
+    width: 96px;
+    height: 96px;
+    margin: 1px -4px 4px;
+    border-radius: 8px;
+  }
+
+  &[data-lens] canvas {
+    display: block;
+  }
+}
+
+// The button sits far on the right, so the words go to its left.
+.shade[data-side="right"] .grip em {
+  right: calc(100% - var(--spot) - var(--knob) / 2 + 36px);
+  left: auto;
+}
+
+// Where there is more width than height it grows to the side, like the panel in
+// an old city game, and the picture stays free. The button is in a corner then.
+@media (min-width: 700px) {
+  .shade {
+    --base: 380px;
+
+    right: auto;
+    left: env(safe-area-inset-left, 0px);
+    width: min(100%, 1080px);
+
+    &[data-side="right"] {
+      --from: calc(100% - var(--base));
+
+      right: env(safe-area-inset-right, 0px);
+      left: auto;
+    }
+  }
+
+  .foot,
+  .row {
+    width: var(--base);
+  }
+
+  // What stands beside the lines is as high as all of them.
+  .box {
+    min-height: 254px;
+  }
+
+  .glass {
+    right: auto;
+    width: var(--base);
+    border-radius: 0 18px 0 0;
+    transition:
+      transform 0.3s $ease,
+      width 0.3s $ease;
+  }
+
+  .shade[data-side="right"] {
+    .foot,
+    .row {
+      margin-left: calc(100% - var(--base));
+    }
+
+    .glass {
+      right: 0;
+      left: auto;
+      border-radius: 18px 0 0;
+    }
+  }
+
+  .shade:is([data-lit="3"], [data-lit="4"], [data-lit="5"]) .glass {
+    width: 100%;
+  }
+}
+
+@media (min-width: 1080px) {
+  .shade {
+    --base: 420px;
+
+    width: min(100%, 1160px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass,
+  .grip,
+  .knob,
+  .knob b,
+  .box > [data-step],
+  .shade [data-pick] {
+    animation: none;
+    transition: none;
+  }
+}

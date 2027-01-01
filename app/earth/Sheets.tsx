@@ -5,21 +5,9 @@ import { plant } from "../soup/plants";
 import { recordTopic } from "../game/NpcMemory";
 import type { NPCDialogue } from "../game/types";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { LANDS, type Trip, TRIPS } from "./lands";
-import { type Kind } from "../engine/machines";
-import { NX, NZ, type Piece } from "../engine/matter";
+import type { Grip } from "./build";
 import { WISHES } from "./plan";
-import {
-  type Chat,
-  cubic,
-  type Goal,
-  HAND,
-  machinesOf,
-  type Reading,
-  type Site,
-  type Talk,
-} from "./site";
-import { ALL_PIECES } from "./town";
+import { type Chat, cubic, type Reading, type Site, type Talk } from "./site";
 import styles from "./earth.module.scss";
 
 /** Everything that opens comes from below, and the world moves out of its way. */
@@ -59,320 +47,18 @@ export function Sheet({
 }
 
 export type Page =
-  | "menu"
-  | "map"
   | "sign"
+  | "name"
   | "friends"
-  | "trip"
   | "garage"
   | "speed"
   | "soup"
   | "repo";
 
-/** The board on the platform: where the S-Bahn goes, and what is left there. */
-export function Board({ goal, go }: { goal: Goal; go(id: Trip["id"]): void }) {
-  return (
-    <ul className={styles.board}>
-      {TRIPS.map((t) => {
-        const main = t.levels.filter((l) => !l.side);
-        const done = main.filter((l) => goal.done.includes(l.id)).length;
-        const here = goal.trip === t.id;
-        return (
-          <li key={t.id}>
-            <button
-              type="button"
-              data-trip={t.id}
-              aria-current={here || undefined}
-              onClick={() => go(t.id)}
-            >
-              <span aria-hidden="true">{t.icon}</span>
-              <b>{t.name}</b>
-              <small>{here ? "You are here" : t.line}</small>
-              {!!main.length && (
-                <em aria-label={`${done} of ${main.length} done`}>
-                  {done === main.length ? "✓" : `${done}/${main.length}`}
-                </em>
-              )}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-export function Menu({
-  goal,
-  start,
-  open,
-  roll,
-  ask,
-  copy,
-  kind,
-  choose,
-  block,
-  lay,
-  piece,
-  mine,
-  take,
-  turn,
-  plan,
-  drop,
-  games,
-  seen,
-  see,
-  dusk,
-  fresh,
-  build,
-  link,
-  whose,
-  belong,
-}: {
-  goal: Goal;
-  start(id: string): void;
-  /** The end credits. Not in the middle of a job. */
-  roll?: () => void;
-  open(page: Page): void;
-  ask(): void;
-  copy(): void;
-  kind: Kind;
-  choose(kind: Kind): void;
-  block: number;
-  lay(m: number): void;
-  piece: string;
-  mine: Piece | null;
-  take(name: string, p: Piece): void;
-  turn(): void;
-  plan: Talk | null;
-  drop(): void;
-  games?: ReactNode;
-  /** How clear the display is: 0, 1 or 2. */
-  seen: number;
-  see(k: number): void;
-  /** Night, or day. */
-  dusk(on: boolean): void;
-  fresh?: () => void;
-  build(): void;
-  /** The city on another device, or for a friend. */
-  link?: () => void;
-  /** Everybody's city, or your own. Only where there are both. */
-  whose?: "ours" | "mine";
-  belong(to: "ours" | "mine"): void;
-}) {
-  const now = goal.level;
-  const trip = TRIPS.find((t) => t.id === goal.trip)!;
-  const tools: Array<[string, string, () => void]> = [
-    ...(goal.trip === "repo"
-      ? [
-          ["🐙", "Town hall", () => open("repo")] as [
-            string,
-            string,
-            () => void,
-          ],
-        ]
-      : []),
-    ["🏗️", "Build", build],
-    ["🚆", "S-Bahn", () => open("trip")],
-    ["🗺️", "Map", () => open("map")],
-    [
-      goal.night ? "☀️" : "🌙",
-      goal.night ? "Day" : "Night",
-      () => dusk(!goal.night),
-    ],
-    ["🔧", "Garage", () => open("garage")],
-    ["📣", "Ask", ask],
-    ["✍️", "Sign", () => open("sign")],
-    ["👥", "Together", () => open("friends")],
-    ["📋", "Copy", copy],
-    ["📊", "Speed", () => open("speed")],
-    ...(roll ? [["🎬", "Credits", roll] as [string, string, () => void]] : []),
-    ...(link
-      ? [
-          ["🔗", whose === "ours" ? "Link" : "Other device", link] as [
-            string,
-            string,
-            () => void,
-          ],
-        ]
-      : []),
-  ];
-  return (
-    <>
-      {plan ? (
-        <Agree plan={plan} drop={drop} />
-      ) : (
-        (now && (
-          <div className={styles.now}>
-            <p className={styles.german} lang="de">
-              {now.de}
-            </p>
-            <p>{now.how}</p>
-            <button
-              type="button"
-              className="ui-btn ui-go"
-              onClick={() => start(now.id)}
-            >
-              {now.job ? `Start · ${now.job.pay} €` : "Take me there"}
-            </button>
-          </div>
-        )) || (
-          <div className={styles.now}>
-            <p>You have done everything here. The S-Bahn goes on.</p>
-            <button
-              type="button"
-              className="ui-btn ui-go"
-              onClick={() => open("trip")}
-            >
-              Where to next?
-            </button>
-          </div>
-        )
-      )}
-      <div className={styles.tools}>
-        {tools.map(([icon, name, go]) => (
-          <button key={name} type="button" onClick={go}>
-            <span aria-hidden="true">{icon}</span>
-            {name}
-          </button>
-        ))}
-      </div>
-      {whose && (
-        <>
-          <h3>Whose city?</h3>
-          <div className={styles.row} role="group" aria-label="Whose city">
-            <button
-              type="button"
-              className="ui-btn"
-              aria-pressed={whose === "ours"}
-              onClick={() => whose !== "ours" && belong("ours")}
-            >
-              🌍 Everybody&apos;s
-            </button>
-            <button
-              type="button"
-              className="ui-btn"
-              aria-pressed={whose === "mine"}
-              onClick={() => whose !== "mine" && belong("mine")}
-            >
-              👤 Only mine
-            </button>
-          </div>
-        </>
-      )}
-      <h3>Drive</h3>
-      <div className={styles.row} role="group" aria-label="Machines">
-        {machinesOf(goal.trip).map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className="ui-btn"
-            aria-pressed={kind === m.id}
-            onClick={() => choose(m.id)}
-          >
-            {m.icon} {m.name}
-          </button>
-        ))}
-      </div>
-      {kind === "lifter" ? (
-        <>
-          <h3>Place</h3>
-          <div className={styles.row} role="group" aria-label="Pieces">
-            <button type="button" className="ui-btn" onClick={turn}>
-              ⟳ Turn
-            </button>
-            {[
-              ...(mine ? [{ name: "Your copy", piece: mine }] : []),
-              ...ALL_PIECES,
-            ].map((p) => (
-              <button
-                key={p.name}
-                type="button"
-                className="ui-btn"
-                aria-pressed={piece === p.name}
-                onClick={() => take(p.name, p.piece)}
-              >
-                {p.name}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : (
-        <>
-          <h3>Build with</h3>
-          <div className={styles.row} role="group" aria-label="Material">
-            {HAND.map((h) => (
-              <button
-                key={h.name}
-                type="button"
-                className="ui-btn"
-                aria-pressed={block === h.m}
-                onClick={() => lay(h.m)}
-              >
-                {h.name}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <h3>
-        {trip.name}{" "}
-        <small>
-          {trip.levels.filter((l) => goal.done.includes(l.id)).length} of{" "}
-          {trip.levels.length}
-        </small>
-      </h3>
-      <ul className={styles.levels}>
-        {trip.levels.map((l) => (
-          <li key={l.id}>
-            <button
-              type="button"
-              aria-current={now?.id === l.id || undefined}
-              onClick={() => start(l.id)}
-            >
-              <span aria-hidden="true">
-                {goal.done.includes(l.id) ? "✓" : l.icon}
-              </span>
-              <b>{l.title}</b>
-              <small>
-                {l.place}
-                {goal.done.includes(l.id) && ", done"}
-              </small>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <h3>Display</h3>
-      <div className={styles.row} role="group" aria-label="Display">
-        {["Faint", "Soft", "Clear"].map((name, k) => (
-          <button
-            key={name}
-            type="button"
-            className="ui-btn"
-            aria-pressed={seen === k}
-            onClick={() => see(k)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <footer>
-        {games}
-        {fresh && (
-          <button type="button" className="ui-link" onClick={fresh}>
-            {goal.trip === "city"
-              ? "Load the map from /editor again"
-              : "New land"}
-          </button>
-        )}
-      </footer>
-    </>
-  );
-}
-
 /** Who wants what, and how much of it is there. */
-function Agree({ plan, drop }: { plan: Talk; drop(): void }) {
+export function Agree({ plan, drop }: { plan: Talk; drop(): void }) {
   return (
-    <div className={styles.now}>
+    <div>
       <p>
         {plan.all.some((w) => !w.heard)
           ? "Walk up to everybody with a question mark, and listen."
@@ -713,84 +399,48 @@ function Asking({ chat, site }: { chat: Chat; site: Site }) {
   );
 }
 
-export function Atlas({
-  site,
-  trip,
-  go,
-  say,
+/** What it is called, and what it is for. */
+export function Call({
+  grip,
+  save,
 }: {
-  site: Site;
-  trip: Trip["id"];
-  go(id: string): void;
-  say(text: string): void;
+  grip: Grip;
+  save(name: string, text: string): void;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const { stops } = LANDS[TRIPS.find((t) => t.id === trip)!.land];
-  const [who, setWho] = useState<ReturnType<Site["map"]>>([]);
-  useEffect(() => setWho(site.map(canvas.current!)), [site]);
-  const at = (x: number, z: number) => ({
-    left: `${(x / NX) * 100}%`,
-    top: `${(z / NZ) * 100}%`,
-  });
-  const here = async () => {
-    const me = who.find((w) => w.you)!;
-    const far = (s: { x: number; z: number }) =>
-      Math.hypot(s.x - me.x, s.z - me.z);
-    const stop = [...stops].sort((a, b) => far(a) - far(b))[0];
-    const url = `${location.origin}/game?mode=earth&at=${stop.id}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      say(`Copied: a link straight to ${stop.name}.`);
-    } catch {
-      say(url);
-    }
-  };
   return (
-    <>
-      <div className={styles.paper}>
-        <canvas ref={canvas} />
-        {stops.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            style={at(...(s.pin ?? ([s.x, s.z] as const)))}
-            title={s.name}
-            aria-label={`Go to ${s.name}`}
-            onClick={() => go(s.id)}
-          >
-            {s.icon}
-          </button>
-        ))}
-        {who.map((w, i) => (
-          <i
-            key={i}
-            data-you={w.you || undefined}
-            style={{
-              ...at(w.x, w.z),
-              transform: `translate(-50%, -50%) rotate(${Math.PI - w.yaw}rad)`,
-            }}
-          />
-        ))}
-      </div>
-      <div className={styles.row} role="group" aria-label="U-Bahn stops">
-        {stops.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            className="ui-btn"
-            onClick={() => go(s.id)}
-          >
-            {s.icon} {s.name}
-          </button>
-        ))}
-      </div>
-      <p className={styles.small}>
-        You are there at once.{" "}
-        <button type="button" className="ui-link" onClick={() => void here()}>
-          Copy a link to this place
-        </button>
-      </p>
-    </>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const all = new FormData(e.currentTarget);
+        const said = (what: string, most: number) =>
+          String(all.get(what) ?? "")
+            .trim()
+            .slice(0, most);
+        save(said("name", 60) || grip.name, said("text", 200));
+      }}
+    >
+      <input
+        className={styles.link}
+        name="name"
+        aria-label="Name"
+        maxLength={60}
+        defaultValue={grip.name}
+        autoFocus
+      />
+      {grip.own && (
+        <input
+          className={styles.link}
+          name="text"
+          aria-label="What is it?"
+          placeholder="What is it?"
+          maxLength={200}
+          defaultValue={grip.text}
+        />
+      )}
+      <button type="submit" className="ui-btn ui-go">
+        Save
+      </button>
+    </form>
   );
 }
 
