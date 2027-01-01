@@ -5,6 +5,7 @@ import {
   createTurn,
   heavy,
   lefts,
+  meant,
   settle,
   type Spot,
   swell,
@@ -80,6 +81,16 @@ test("your finger finds what it points at, and nothing far away", () => {
   ];
   assert.equal(under(pins, 101, 100), 0);
   assert.equal(under(pins, 107, 100), 1);
+});
+
+test("held, and then: sideways you carry the button, up you pull", () => {
+  assert.equal(meant(3, 4), "");
+  assert.equal(meant(4, 30), "pull");
+  assert.equal(meant(-20, 24), "pull");
+  assert.equal(meant(-30, 5), "carry");
+  assert.equal(meant(30, -8), "carry");
+  // Down is no way to open it.
+  assert.equal(meant(2, -30), "carry");
 });
 
 test("what is under your finger is the largest", () => {

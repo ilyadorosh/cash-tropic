@@ -70,6 +70,10 @@ export function under(spots: Spot[], x: number, y: number, slack = 20) {
   return best;
 }
 
+/** You held the button, and now you move: sideways you carry it, up you pull. */
+export const meant = (right: number, up: number) =>
+  Math.hypot(right, up) < 7 ? "" : up > Math.abs(right) ? "pull" : "carry";
+
 /** They grow under the finger, and the ones next to it a little. */
 export const swell = (far: number) => 1 + 0.5 * Math.exp(-((far / 30) ** 2));
 

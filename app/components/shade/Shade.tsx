@@ -17,6 +17,7 @@ import {
   createTurn,
   heavy,
   lefts,
+  meant,
   settle,
   type Spot,
   swell,
@@ -124,6 +125,8 @@ interface Hand {
   timer: number;
   /** Where it clicked in. Nothing is chosen until you move on from there. */
   stop?: { x: number; y: number };
+  /** It really goes sideways, so you carry the button. */
+  sure?: boolean;
 }
 
 /**
@@ -361,6 +364,19 @@ export const Shade = forwardRef<
       el.toggleAttribute("data-held", on);
     };
     const wide = () => el.getBoundingClientRect();
+    /** When the finger rests so long. On a busy phone, moves that wait are first. */
+    const rests = (f: () => void, ms: number) => {
+      const was = one!;
+      clearTimeout(was.timer);
+      was.timer = window.setTimeout(() => {
+        was.timer = window.setTimeout(f, 40);
+      }, ms - 40);
+    };
+    const pull = () => {
+      one!.role = "pull";
+      one!.h0 = Math.max(s.current.h, stops.current[1]);
+      hold(true);
+    };
 
     /** From now on the finger chooses, in every direction. */
     function choosing(still: boolean) {
@@ -401,7 +417,7 @@ export const Shade = forwardRef<
         timer: 0,
       };
       if (from === "knob")
-        one.timer = window.setTimeout(() => {
+        rests(() => {
           if (!one || one.role) return;
           one.role = "carry";
           el.setPointerCapture(one.id);
@@ -432,11 +448,18 @@ export const Shade = forwardRef<
         if (Math.hypot(one.x - one.x0, one.y - one.y0) < 7) return;
         clearTimeout(one.timer);
         el.setPointerCapture(one.id);
-        one.role = one.from === "knob" || one.from === "grip" ? "pull" : "pick";
-        if (one.role === "pull") {
-          one.h0 = Math.max(s.current.h, stops.current[1]);
-          hold(true);
-        } else all ??= picks();
+        if (one.from === "knob" || one.from === "grip") pull();
+        else {
+          one.role = "pick";
+          all ??= picks();
+        }
+      }
+      if (one.role === "carry" && !one.sure) {
+        const so = meant(one.x - one.x0, one.y0 - one.y);
+        if (!so) return;
+        one.sure = so === "carry";
+        el.toggleAttribute("data-carry", one.sure);
+        if (!one.sure) pull();
       }
       if (one.role === "carry") {
         const r = wide();
@@ -448,10 +471,7 @@ export const Shade = forwardRef<
       if (one.role === "pull") {
         const turned = one.turn(dx, dy);
         show(heavy(one.h0 + one.y0 - one.y, top));
-        if (Math.hypot(dx, dy) > 1.5) {
-          clearTimeout(one.timer);
-          one.timer = window.setTimeout(choosing, PAUSE, true);
-        }
+        if (Math.hypot(dx, dy) > 1.5) rests(() => choosing(true), PAUSE);
         if (!turned) return;
         choosing(false);
       }
