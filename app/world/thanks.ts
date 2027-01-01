@@ -94,6 +94,34 @@ export const CREDITS: { title: string; who: Credit[] }[] = [
     ],
   },
   {
+    title: "What a body needs",
+    who: [
+      {
+        name: "Michael Brown, Joseph Goldstein",
+        gave: "How a cell asks for what it needs",
+      },
+      {
+        name: "Roderick MacKinnon",
+        gave: "The door that only potassium fits through",
+      },
+      { name: "Gregor Mendel", gave: "Peas, counted, and how we inherit" },
+      {
+        name: "U.S. Department of Agriculture",
+        gave: "What is in a hundred grams of everything",
+        url: "https://fdc.nal.usda.gov/",
+      },
+      {
+        name: "T. Longvah and colleagues, National Institute of Nutrition, Hyderabad",
+        gave: "The Indian Food Composition Tables",
+      },
+      {
+        name: "Subhajit Sahu",
+        gave: "Those tables, open for everybody",
+        url: "https://github.com/ifct2017",
+      },
+    ],
+  },
+  {
     title: "Cascading and stylish",
     who: [
       {
