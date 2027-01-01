@@ -9,6 +9,7 @@ import {
   landauerLimit,
 } from "@/app/constants";
 import { Path } from "@/app/constant";
+import { isNested, stepOut } from "@/app/world/nested";
 import styles from "./front-page.module.scss";
 
 /* Lazy-loaded panels: only fetched when the user opens the tab. */
@@ -42,7 +43,7 @@ type Props = {
 };
 
 const NAV_LINKS: { label: string; href: string }[] = [
-  { label: "🏝️ The Island", href: "/" },
+  { label: "🏝️ The Island", href: "/world" },
   { label: "💬 Chat", href: Path.Chat },
   { label: "📄 CV", href: "/cv" },
   { label: "🌀 4D Spacetime", href: "/4d" },
@@ -86,6 +87,8 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
   }, []);
 
   useEffect(() => {
+    // A place in the island led home: step out of its frame.
+    if (isNested()) return stepOut();
     loadConversations();
   }, [loadConversations]);
 
@@ -135,6 +138,38 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
           />
         </section>
       )}
+
+      <section className={styles.letters}>
+        <div className={styles.messagesBlock}>
+          <div className={styles.messagesHeader}>
+            <h3>Her messages</h3>
+            <Link href="/conversations">See all</Link>
+          </div>
+          {messagesLoading ? (
+            <p className={styles.messagesState}>Loading messages…</p>
+          ) : conversations.length === 0 ? (
+            <p className={styles.messagesState}>No messages yet.</p>
+          ) : (
+            <div className={styles.messagesList}>
+              {conversations.map((conversation) => (
+                <Link
+                  key={conversation.id}
+                  href={`/from/${encodeURIComponent(conversation.fromUsername)}/to/${encodeURIComponent(conversation.toUsername)}`}
+                  className={styles.messageCard}
+                >
+                  <div className={styles.messageMeta}>
+                    {conversation.fromUsername} → {conversation.toUsername}
+                  </div>
+                  <p>{conversation.latestResponse}</p>
+                  <div className={styles.messageTime}>
+                    {new Date(conversation.lastResponseDate).toLocaleString()}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
 
       <section className={styles.section} aria-labelledby="toybox-title">
         <div className={styles.launcherCard}>
@@ -231,36 +266,6 @@ export default function FrontPage({ trendingPages, trendingProfiles }: Props) {
                 Black Hole Slingshot
               </Link>
             </div>
-          </div>
-
-          <div className={styles.messagesBlock}>
-            <div className={styles.messagesHeader}>
-              <h3>Her messages</h3>
-              <Link href="/conversations">See all</Link>
-            </div>
-            {messagesLoading ? (
-              <p className={styles.messagesState}>Loading messages…</p>
-            ) : conversations.length === 0 ? (
-              <p className={styles.messagesState}>No messages yet.</p>
-            ) : (
-              <div className={styles.messagesList}>
-                {conversations.map((conversation) => (
-                  <Link
-                    key={conversation.id}
-                    href={`/from/${conversation.fromUsername}/to/${conversation.toUsername}`}
-                    className={styles.messageCard}
-                  >
-                    <div className={styles.messageMeta}>
-                      {conversation.fromUsername} → {conversation.toUsername}
-                    </div>
-                    <p>{conversation.latestResponse}</p>
-                    <div className={styles.messageTime}>
-                      {new Date(conversation.lastResponseDate).toLocaleString()}
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       </section>

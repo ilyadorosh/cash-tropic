@@ -6,7 +6,7 @@ export interface Place {
 
 /** Twelve to a page, like the menu of a good phone. */
 export const PLAY: Place[] = [
-  { href: "/", icon: "🏝️", name: "Island" },
+  { href: "/world", icon: "🏝️", name: "Island" },
   { href: "/game?mode=3d", icon: "🏙️", name: "3D City" },
   { href: "/twice-around", icon: "🚪", name: "Twice Around" },
   { href: "/foundry", icon: "🏭", name: "Foundry" },

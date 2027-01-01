@@ -442,7 +442,7 @@ export default function Graph({
   return (
     <div className={`ui ${styles.root}`} ref={root}>
       <nav className={`ui-bar ${styles.bar}`}>
-        <Link href="/">Island</Link>
+        <Link href="/world">Island</Link>
         <h1>{title}</h1>
         <Looks />
       </nav>

@@ -11,7 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
     },
     {
-      url: `${BASE_URL}/about`,
+      url: `${BASE_URL}/world`,
       lastModified: new Date(),
       changeFrequency: "weekly",
       priority: 0.8,

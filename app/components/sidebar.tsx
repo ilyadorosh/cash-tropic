@@ -303,7 +303,7 @@ export function SideBar(props: { className?: string }) {
             <Link to={Path.Experimental}>Experiments</Link>
             {/* These are outside the chat's own router. */}
             <a href="/dashboard">Dashboard</a>
-            <a href="/">Island</a>
+            <a href="/world">Island</a>
           </nav>
         )}
       </div>

@@ -1,12 +1,16 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import WorldClient from "./WorldClient";
 
-/** The island is the home page now; old links still find their place. */
-export default function WorldPage({
-  searchParams,
-}: {
-  searchParams: { at?: string };
-}) {
-  redirect(
-    searchParams.at ? `/?at=${encodeURIComponent(searchParams.at)}` : "/",
-  );
+const title = "The Island — Action in Love";
+const description =
+  "One small world holding every game, instrument and idea. Drive it, build its roads and light every place.";
+
+export const metadata: Metadata = {
+  title: { absolute: title },
+  description,
+  openGraph: { title, description, url: "/world", type: "website" },
+};
+
+export default function WorldPage() {
+  return <WorldClient />;
 }

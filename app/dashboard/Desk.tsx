@@ -21,7 +21,7 @@ export default function Desk() {
     <div className={`ui ${styles.root}`}>
       <nav className="ui-bar">
         <h1>Desk</h1>
-        <Link href="/">Island</Link>
+        <Link href="/world">Island</Link>
         <Link href="/cv">CV</Link>
         <Looks />
       </nav>

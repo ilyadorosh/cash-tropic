@@ -86,7 +86,7 @@ export default function InteractiveCV({ cv }: { cv: CV }) {
   return (
     <div className={`ui ${styles.root}`}>
       <nav className="ui-bar">
-        <Link href="/">Island</Link>
+        <Link href="/world">Island</Link>
         <Link href="/dashboard">Desk</Link>
         <Looks />
       </nav>

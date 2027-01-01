@@ -5,24 +5,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { START } from "./car";
 import type { IslandActions, Mode } from "./Island";
+import { LEAVE, isNested, stepOut } from "./nested";
 import { PLACES, loadLit, placeBySlug, saveLit } from "./places";
 import { THANKS } from "./thanks";
 import { Looks } from "@/app/looks/Looks";
 import styles from "./world.module.scss";
 
 const Island = dynamic(() => import("./Island"), { ssr: false });
-
-const LEAVE = "island:leave";
-const isNested = () => {
-  try {
-    return (
-      window.parent !== window &&
-      window.parent.location.origin === window.location.origin
-    );
-  } catch {
-    return false;
-  }
-};
 
 // A record only counts for the places there were at the time.
 const BEST = `world:best:${PLACES.length}`;
@@ -89,7 +78,7 @@ export default function WorldClient() {
     // A place's own "home" link opened the island inside the island: step out.
     if (isNested()) {
       setNested(true);
-      window.parent.postMessage(LEAVE, window.location.origin);
+      stepOut();
       return;
     }
     setTouch(matchMedia("(pointer: coarse)").matches);
@@ -101,7 +90,7 @@ export default function WorldClient() {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== window.location.origin || e.data !== LEAVE) return;
       if (!here.current) return;
-      window.history.pushState(null, "", "/");
+      window.history.pushState(null, "", "/world");
       show(undefined);
     };
     window.addEventListener("message", onMessage);
@@ -122,11 +111,11 @@ export default function WorldClient() {
   }, []);
 
   const enter = (slug: string) => {
-    window.history.pushState(null, "", `/?at=${slug}`);
+    window.history.pushState(null, "", `/world?at=${slug}`);
     show(slug);
   };
   const leave = () => {
-    window.history.pushState(null, "", "/");
+    window.history.pushState(null, "", "/world");
     show(undefined);
   };
 
@@ -213,7 +202,7 @@ export default function WorldClient() {
         <p data-busy={mode !== "look"}>{status()}</p>
       </header>
       <nav className={`ui-bar ${styles.links}`}>
-        <Link href="/about">About</Link>
+        <Link href="/">Home</Link>
         <Link href="/play">List</Link>
         <button type="button" onClick={openThanks}>
           Thanks

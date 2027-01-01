@@ -40,7 +40,7 @@ export default async function UserPage(props: Props) {
   return (
     <div className={`ui ${styles.root}`}>
       <nav className="ui-bar">
-        <Link href="/">Island</Link>
+        <Link href="/world">Island</Link>
         <Link href="/chat">Chat</Link>
         <Looks />
       </nav>

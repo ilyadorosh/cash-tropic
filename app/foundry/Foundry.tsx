@@ -260,7 +260,7 @@ export default function Foundry() {
     <main className={`ui ${styles.root}`}>
       <header className="ui-bar">
         <h1>Foundry</h1>
-        <Link href="/">Island</Link>
+        <Link href="/world">Island</Link>
         <Link href="/dashboard">Dashboard</Link>
         <Looks />
       </header>
