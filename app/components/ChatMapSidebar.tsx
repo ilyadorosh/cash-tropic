@@ -1,11 +1,9 @@
 "use client";
 
-/* The Chat Map — the memory of your life with the models.
-   Timeline of every conversation as dots on a line, coupled to the list:
-   hover a dot, the chat lights up; hover a chat, the dot lights up.
+/* Every conversation you had with the models, the newest first.
    This IS the session list (ChatList is retired). */
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChatSession, useChatStore } from "@/app/store";
 import { Path } from "@/app/constant";
@@ -13,8 +11,6 @@ import { showConfirm } from "./ui-lib";
 import Locale from "../locales";
 import SidebarPlaza from "./sidebar-plaza";
 import { KNOWN } from "./chat-start";
-
-const DAY = 24 * 3600 * 1000;
 
 type ChatId = string;
 interface ChatMeta {
@@ -24,12 +20,6 @@ interface ChatMeta {
   snippet: string;
   model: string;
   count: number;
-}
-
-function cssVar(name: string, fallback: string) {
-  if (typeof window === "undefined") return fallback;
-  const v = getComputedStyle(document.body).getPropertyValue(name).trim();
-  return v || fallback;
 }
 
 export default function ChatMapSidebar(): JSX.Element {
@@ -49,19 +39,6 @@ export default function ChatMapSidebar(): JSX.Element {
         `${s.id} ${s.topic} ${s.lastUpdate} ${s.messages?.length} ${s.mask?.modelConfig?.model}`,
     )
     .join();
-  const [dress, setDress] = useState("");
-  useEffect(() => {
-    const read = () =>
-      setDress(
-        `${document.documentElement.dataset.look} ${document.body.className}`,
-      );
-    read();
-    const watch = new MutationObserver(read);
-    watch.observe(document.documentElement, { attributeFilter: ["data-look"] });
-    watch.observe(document.body, { attributeFilter: ["class"] });
-    return () => watch.disconnect();
-  }, []);
-
   const chats = useMemo<ChatMeta[]>(() => {
     return (sessions ?? []).map((s: ChatSession, idx) => {
       const messages = Array.isArray(s.messages) ? s.messages : [];
@@ -101,160 +78,13 @@ export default function ChatMapSidebar(): JSX.Element {
     [sessions, currentSessionIndex],
   );
 
-  // A line of time says something once there is some time on it.
-  const isLine = useMemo(() => {
-    const times = chats.map((c) => c.lastUpdate);
-    return times.length > 2 && Math.max(...times) - Math.min(...times) > DAY;
-  }, [chats]);
-
-  const [query, setQuery] = useState("");
   const [hoverId, setHoverId] = useState<ChatId | null>(null);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = chats.slice().sort((a, b) => b.lastUpdate - a.lastUpdate);
-    if (!q) return list;
-    return list.filter(
-      (c) =>
-        (c.title || "").toLowerCase().includes(q) ||
-        (c.snippet || "").toLowerCase().includes(q),
-    );
-  }, [chats, query]);
-
-  // ---------- timeline canvas ----------
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const dotMapRef = useRef<{ id: ChatId; x: number; y: number; r: number }[]>(
-    [],
+  const newest = useMemo(
+    () => chats.slice().sort((a, b) => b.lastUpdate - a.lastUpdate),
+    [chats],
   );
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    const width = Math.max(180, rect.width || 240);
-    const height = 64;
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, width, height);
-
-    const primary = cssVar("--primary", "#1d93ab");
-    const pad = 12;
-    const y = height / 2 - 6;
-    const radius = 5;
-    const hitR = 10;
-
-    const timeline = chats.slice().sort((a, b) => a.lastUpdate - b.lastUpdate);
-    dotMapRef.current = [];
-
-    ctx.strokeStyle = "rgba(128,128,128,0.35)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(pad, y);
-    ctx.lineTo(width - pad, y);
-    ctx.stroke();
-
-    if (timeline.length === 0) {
-      ctx.fillStyle = "rgba(128,128,128,0.8)";
-      ctx.font = "12px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("No chats yet", width / 2, y + 22);
-      return;
-    }
-
-    const times = timeline.map((t) => t.lastUpdate);
-    const minT = Math.min(...times);
-    const maxT = Math.max(...times);
-    const span = Math.max(1, maxT - minT);
-
-    timeline.forEach((c) => {
-      const ratio = (c.lastUpdate - minT) / span;
-      const x = pad + ratio * (width - pad * 2);
-      const isHover = hoverId === c.id;
-      const isActive = activeId === c.id;
-
-      if (isActive) {
-        ctx.beginPath();
-        ctx.arc(x, y, radius + 4, 0, Math.PI * 2);
-        ctx.strokeStyle = primary;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fillStyle = isHover || isActive ? primary : "rgba(128,128,128,0.75)";
-      ctx.fill();
-      if (isHover) {
-        ctx.beginPath();
-        ctx.arc(x, y, radius + 5, 0, Math.PI * 2);
-        ctx.globalAlpha = 0.15;
-        ctx.fillStyle = primary;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      }
-      dotMapRef.current.push({ id: c.id, x, y, r: hitR });
-    });
-
-    const fmt = (ts: number) => new Date(ts).toLocaleDateString();
-    ctx.fillStyle = "rgba(128,128,128,0.8)";
-    ctx.font = "12px system-ui, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText(fmt(timeline[0].lastUpdate), pad, y + 22);
-    ctx.textAlign = "right";
-    ctx.fillText(
-      fmt(timeline[timeline.length - 1].lastUpdate),
-      width - pad,
-      y + 22,
-    );
-  }, [chats, hoverId, activeId, dress, isLine]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const onPointerMove = (ev: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      const x = ev.clientX - rect.left;
-      const y = ev.clientY - rect.top;
-      const hit = dotMapRef.current.find((d) => {
-        const dx = d.x - x,
-          dy = d.y - y;
-        return dx * dx + dy * dy <= d.r * d.r;
-      });
-      setHoverId(hit ? hit.id : null);
-    };
-    const onPointerLeave = () => setHoverId(null);
-    const onClick = () => {
-      if (!hoverId) return;
-      const idx = idToIndex.get(String(hoverId));
-      if (idx == null) return;
-      selectSession(idx);
-      navigate(Path.Chat);
-    };
-    const onResize = () => setHoverId((h) => h);
-
-    canvas.addEventListener("pointermove", onPointerMove);
-    canvas.addEventListener("pointerleave", onPointerLeave);
-    canvas.addEventListener("click", onClick);
-    window.addEventListener("resize", onResize);
-    return () => {
-      canvas.removeEventListener("pointermove", onPointerMove);
-      canvas.removeEventListener("pointerleave", onPointerLeave);
-      canvas.removeEventListener("click", onClick);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [hoverId, idToIndex, selectSession, navigate, isLine]);
-
-  const formatDate = (ts: number) =>
-    new Date(ts).toLocaleDateString(undefined, {
-      month: "short",
-      day: "numeric",
-    });
   const truncate = (text: string, max = 64) => {
     if (!text) return "";
     const one = text.replace(/\s+/g, " ").trim();
@@ -282,54 +112,17 @@ export default function ChatMapSidebar(): JSX.Element {
     flex: 1,
     color: "var(--black)",
   };
-  const searchStyle: React.CSSProperties = {
-    padding: "7px 10px",
-    borderRadius: 8,
-    border: "var(--border-in-light)",
-    textAlign: "left",
-    maxWidth: "none",
-    minHeight: 40,
-    width: "100%",
-    boxSizing: "border-box",
-    background: "var(--white)",
-    color: "var(--black)",
-    fontSize: 16,
-  };
-
   return (
-    <aside aria-label="Chat map" style={containerStyle}>
-      {isLine && (
-        <canvas
-          ref={canvasRef}
-          role="img"
-          aria-label="Timeline of chats"
-          style={{
-            width: "100%",
-            height: 64,
-            borderRadius: 8,
-            background: "transparent",
-            cursor: "pointer",
-            flexShrink: 0,
-          }}
-        />
-      )}
-      <input
-        aria-label="Search chats by title or snippet"
-        placeholder="Search your chats"
-        style={searchStyle}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-
+    <aside aria-label="Your chats" style={containerStyle}>
       <div
         style={{ overflowY: "auto", flex: 1, paddingRight: 2, minHeight: 130 }}
       >
-        {filtered.length === 0 ? (
+        {newest.length === 0 ? (
           <div style={{ opacity: 0.6, padding: 12, fontSize: 13 }}>
             No chats yet — start a new conversation.
           </div>
         ) : (
-          filtered.map((c) => {
+          newest.map((c) => {
             const idx = idToIndex.get(c.id);
             const isHover = hoverId === c.id;
             const isActive = activeId === c.id;
@@ -454,7 +247,6 @@ export default function ChatMapSidebar(): JSX.Element {
                   <span>
                     {c.count === 1 ? "1 message" : `${c.count} messages`}
                   </span>
-                  <span>{formatDate(c.lastUpdate)}</span>
                 </div>
               </div>
             );
