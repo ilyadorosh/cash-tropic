@@ -142,6 +142,9 @@ export function createPlayer(
   }
 
   let M: Meta | null = null;
+  let W0: WeightsJson | null = null;
+  /** For which creature the bias is right now. */
+  let bent = "";
   let GS = 0; // simulation grid size (may exceed the trained SIZE)
   let seedCount = 1;
   let readIdx = 0;
@@ -208,19 +211,60 @@ export function createPlayer(
     return t;
   }
 
-  function weightTex(W: number, H: number, arr: NumArray) {
+  /** One row for every neuron: twelve times four weights for what goes in, and
+   * four times four for what comes out. Half precision is enough: after 1,200
+   * steps the picture differs by 0.3 of 255, and every look costs half. */
+  function packed(m: Meta, w: WeightsJson) {
+    const out = new Float32Array(16 * m.HID * 4);
+    for (let o = 0; o < m.HID; o++)
+      for (let c = 0; c < m.C; c++) {
+        const g = c >> 2;
+        for (let k = 0; k < 3; k++)
+          out[(o * 16 + 3 * g + k) * 4 + (c & 3)] = w.w1[o * m.IN + 3 * c + k];
+        out[(o * 16 + 12 + g) * 4 + (c & 3)] = w.w2[c * m.HID + o];
+      }
+    return out;
+  }
+  /** Which creature it is meant to be is the same for all of its cells. So it
+   * goes into the bias, once, and not into the sum of every single cell. */
+  function bend() {
+    const { A, B, t } = params;
+    const key = `${A} ${B} ${t}`;
+    if (!M || !W0 || key === bent) return;
+    bent = key;
+    const { IN, HID, COND } = M;
+    const base = 3 * M.C;
+    const out = new Float32Array(HID);
+    for (let o = 0; o < HID; o++) {
+      out[o] = W0.b1[o];
+      for (let k = 0; k < COND; k++)
+        out[o] +=
+          W0.w1[o * IN + base + k] *
+          (W0.embed[A * COND + k] * (1 - t) + W0.embed[B * COND + k] * t);
+    }
+    gl!.activeTexture(gl!.TEXTURE5);
+    gl!.bindTexture(gl!.TEXTURE_2D, wtex.bias);
+    gl!.texSubImage2D(gl!.TEXTURE_2D, 0, 0, 0, HID, 1, gl!.RED, gl!.FLOAT, out);
+  }
+
+  function weightTex(
+    W: number,
+    H: number,
+    arr: Float32Array | null,
+    rgba = false,
+  ) {
     const t = gl!.createTexture()!;
     gl!.bindTexture(gl!.TEXTURE_2D, t);
     gl!.texImage2D(
       gl!.TEXTURE_2D,
       0,
-      gl!.R32F,
+      rgba ? gl!.RGBA16F : gl!.R32F,
       W,
       H,
       0,
-      gl!.RED,
+      rgba ? gl!.RGBA : gl!.RED,
       gl!.FLOAT,
-      new Float32Array(arr),
+      arr,
     );
     gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, gl!.NEAREST);
     gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MAG_FILTER, gl!.NEAREST);
@@ -274,32 +318,33 @@ layout(location=0) in vec2 pos;
 out vec2 uv;
 void main(){ uv = pos*0.5+0.5; gl_Position = vec4(pos,0.0,1.0); }`;
 
+  /** One step for one cell. Per neuron it is twelve looks for what goes in and
+   * four for what comes out, always four numbers at a time. */
   function updateFS(m: Meta, W: number) {
-    const { IN, HID, COND } = m;
-    const base = 3 * m.C;
-    const condFill = Array.from(
-      { length: COND },
-      (_, k) =>
-        `  inp[${base + k}] = mix(texelFetch(embt, ivec2(${k}, A),0).r, texelFetch(embt, ivec2(${k}, B),0).r, t);`,
-    ).join("\n");
-    const w2line = (g: number) =>
-      `h*vec4(texelFetch(w2t,ivec2(o,${4 * g}),0).r,texelFetch(w2t,ivec2(o,${4 * g + 1}),0).r,texelFetch(w2t,ivec2(o,${4 * g + 2}),0).r,texelFetch(w2t,ivec2(o,${4 * g + 3}),0).r)`;
-    const b2v = (g: number) =>
-      `vec4(texelFetch(b2t,ivec2(${4 * g},0),0).r,texelFetch(b2t,ivec2(${4 * g + 1},0),0).r,texelFetch(b2t,ivec2(${4 * g + 2},0),0).r,texelFetch(b2t,ivec2(${4 * g + 3},0),0).r)`;
+    const sums = Array.from(
+      { length: 12 },
+      (_, v) => `dot(texelFetch(net, ivec2(${v},o),0), v[${v}])`,
+    ).join("\n      + ");
+    const feel = ["a", "b", "c", "d"]
+      .map(
+        (s, g) => `  v[${3 * g}] = ${s}[4];
+  v[${3 * g + 1}] = (-(${s}[0])-2.0*${s}[3]-${s}[6]+${s}[2]+2.0*${s}[5]+${s}[8])*0.125;
+  v[${3 * g + 2}] = (-(${s}[0])-2.0*${s}[1]-${s}[2]+${s}[6]+2.0*${s}[7]+${s}[8])*0.125;`,
+      )
+      .join("\n");
     return `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D s0,s1,s2,s3;
-uniform sampler2D w1t,w2t,b1t,b2t,embt;
-uniform int A,B;
-uniform float t, fire, rndseed;
+uniform sampler2D net, bias;
+uniform vec4 rest[4];
+uniform float fire, rndseed;
 layout(location=0) out vec4 O0;
 layout(location=1) out vec4 O1;
 layout(location=2) out vec4 O2;
 layout(location=3) out vec4 O3;
 const int W=${W};
 const int H=${W};
-const int IN=${IN};
-const int HID=${HID};
+const int HID=${m.HID};
 float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898,78.233))) * 43758.5453); }
 void main(){
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -318,32 +363,19 @@ void main(){
   if (mx <= 0.1){ O0=vec4(0.0); O1=vec4(0.0); O2=vec4(0.0); O3=vec4(0.0); return; }
   if (rand(gl_FragCoord.xy + vec2(rndseed)) > fire){ O0=a[4]; O1=b[4]; O2=c[4]; O3=d[4]; return; }
 
-  float inp[IN];
-  vec4 sx, sy, id;
-  sx=(-(a[0])-2.0*a[3]-a[6]+a[2]+2.0*a[5]+a[8])*0.125; sy=(-(a[0])-2.0*a[1]-a[2]+a[6]+2.0*a[7]+a[8])*0.125; id=a[4];
-  inp[0]=id.x; inp[1]=sx.x; inp[2]=sy.x; inp[3]=id.y; inp[4]=sx.y; inp[5]=sy.y; inp[6]=id.z; inp[7]=sx.z; inp[8]=sy.z; inp[9]=id.w; inp[10]=sx.w; inp[11]=sy.w;
-  sx=(-(b[0])-2.0*b[3]-b[6]+b[2]+2.0*b[5]+b[8])*0.125; sy=(-(b[0])-2.0*b[1]-b[2]+b[6]+2.0*b[7]+b[8])*0.125; id=b[4];
-  inp[12]=id.x; inp[13]=sx.x; inp[14]=sy.x; inp[15]=id.y; inp[16]=sx.y; inp[17]=sy.y; inp[18]=id.z; inp[19]=sx.z; inp[20]=sy.z; inp[21]=id.w; inp[22]=sx.w; inp[23]=sy.w;
-  sx=(-(c[0])-2.0*c[3]-c[6]+c[2]+2.0*c[5]+c[8])*0.125; sy=(-(c[0])-2.0*c[1]-c[2]+c[6]+2.0*c[7]+c[8])*0.125; id=c[4];
-  inp[24]=id.x; inp[25]=sx.x; inp[26]=sy.x; inp[27]=id.y; inp[28]=sx.y; inp[29]=sy.y; inp[30]=id.z; inp[31]=sx.z; inp[32]=sy.z; inp[33]=id.w; inp[34]=sx.w; inp[35]=sy.w;
-  sx=(-(d[0])-2.0*d[3]-d[6]+d[2]+2.0*d[5]+d[8])*0.125; sy=(-(d[0])-2.0*d[1]-d[2]+d[6]+2.0*d[7]+d[8])*0.125; id=d[4];
-  inp[36]=id.x; inp[37]=sx.x; inp[38]=sy.x; inp[39]=id.y; inp[40]=sx.y; inp[41]=sy.y; inp[42]=id.z; inp[43]=sx.z; inp[44]=sy.z; inp[45]=id.w; inp[46]=sx.w; inp[47]=sy.w;
-${condFill}
+  // what it feels: itself, and how things change to the right and down
+  vec4 v[12];
+${feel}
 
-  vec4 dx0=vec4(0.0), dx1=vec4(0.0), dx2=vec4(0.0), dx3=vec4(0.0);
+  vec4 dx0=rest[0], dx1=rest[1], dx2=rest[2], dx3=rest[3];
   for (int o=0; o<HID; o++){
-    float h = texelFetch(b1t, ivec2(o,0),0).r;
-    for (int i=0; i<IN; i++) h += texelFetch(w1t, ivec2(i,o),0).r * inp[i];
-    h = max(h, 0.0);
-    dx0 += ${w2line(0)};
-    dx1 += ${w2line(1)};
-    dx2 += ${w2line(2)};
-    dx3 += ${w2line(3)};
+    float h = max(0.0, texelFetch(bias, ivec2(o,0),0).r
+      + ${sums});
+    dx0 += h*texelFetch(net, ivec2(12,o),0);
+    dx1 += h*texelFetch(net, ivec2(13,o),0);
+    dx2 += h*texelFetch(net, ivec2(14,o),0);
+    dx3 += h*texelFetch(net, ivec2(15,o),0);
   }
-  dx0 += ${b2v(0)};
-  dx1 += ${b2v(1)};
-  dx2 += ${b2v(2)};
-  dx3 += ${b2v(3)};
 
   O0 = a[4] + dx0;
   O1 = b[4] + dx1;
@@ -405,14 +437,9 @@ void main(){
     const u = prog.update;
     gl!.useProgram(u.p);
     ["s0", "s1", "s2", "s3"].forEach((n, i) => gl!.uniform1i(loc(u.p, n), i));
-    gl!.uniform1i(loc(u.p, "w1t"), 4);
-    gl!.uniform1i(loc(u.p, "w2t"), 5);
-    gl!.uniform1i(loc(u.p, "b1t"), 6);
-    gl!.uniform1i(loc(u.p, "b2t"), 7);
-    gl!.uniform1i(loc(u.p, "embt"), 8);
-    u.A = loc(u.p, "A");
-    u.B = loc(u.p, "B");
-    u.t = loc(u.p, "t");
+    gl!.uniform1i(loc(u.p, "net"), 4);
+    gl!.uniform1i(loc(u.p, "bias"), 5);
+    gl!.uniform4fv(loc(u.p, "rest"), new Float32Array(W0!.b2));
     u.fire = loc(u.p, "fire");
     u.rnd = loc(u.p, "rndseed");
 
@@ -484,18 +511,11 @@ void main(){
   }
 
   function bindWeights() {
-    (
-      [
-        ["w1", 4],
-        ["w2", 5],
-        ["b1", 6],
-        ["b2", 7],
-        ["emb", 8],
-      ] as const
-    ).forEach(([n, u]) => {
-      gl!.activeTexture(gl!.TEXTURE0 + u);
-      gl!.bindTexture(gl!.TEXTURE_2D, wtex[n]);
-    });
+    bend();
+    gl!.activeTexture(gl!.TEXTURE4);
+    gl!.bindTexture(gl!.TEXTURE_2D, wtex.net);
+    gl!.activeTexture(gl!.TEXTURE5);
+    gl!.bindTexture(gl!.TEXTURE_2D, wtex.bias);
   }
 
   function stepOnce() {
@@ -506,9 +526,6 @@ void main(){
     gl!.useProgram(prog.update.p);
     bindRead();
     bindWeights();
-    gl!.uniform1i(prog.update.A, params.A);
-    gl!.uniform1i(prog.update.B, params.B);
-    gl!.uniform1f(prog.update.t, params.t);
     gl!.uniform1f(prog.update.fire, params.fire);
     gl!.uniform1f(prog.update.rnd, Math.random() * 1000.0);
     gl!.bindVertexArray(quadVAO);
@@ -570,11 +587,10 @@ void main(){
         GS = Math.max(16, Math.floor(o?.gridSize ?? m.SIZE));
         seedCount = Math.max(1, Math.floor(o?.seeds ?? 1));
         onErr("");
-        wtex.w1 = weightTex(m.IN, m.HID, data.w1);
-        wtex.w2 = weightTex(m.HID, m.C, data.w2);
-        wtex.b1 = weightTex(m.HID, 1, data.b1);
-        wtex.b2 = weightTex(m.C, 1, data.b2);
-        wtex.emb = weightTex(m.COND, m.N, data.embed);
+        W0 = data;
+        bent = "";
+        wtex.net = weightTex(16, m.HID, packed(m, data), true);
+        wtex.bias = weightTex(m.HID, 1, null);
 
         const W = GS;
         texSets[0] = [
@@ -689,6 +705,7 @@ void main(){
       quadVAO = null;
       quadVBO = null;
       M = null;
+      W0 = null;
       GS = 0;
       readIdx = 0;
       frameCount = 0;

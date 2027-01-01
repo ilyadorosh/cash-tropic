@@ -421,6 +421,7 @@ export default function LoveUniverse({ letters, children }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const tamaCvRef = useRef<HTMLCanvasElement>(null);
   const tamaNcaRef = useRef<NcaPlayer | null>(null);
+  const tamaWake = useRef<(() => void) | null>(null);
   const wordRef = useRef<HTMLHeadingElement>(null);
   const fxRef = useRef<HTMLDivElement>(null);
   const starsRef = useRef<HTMLCanvasElement>(null);
@@ -756,18 +757,21 @@ export default function LoveUniverse({ letters, children }: Props) {
       setFace("\\(♥▽♥)/♪");
       // poke the creature — it heals, that's the whole point
       tamaNcaRef.current?.damageCenter();
+      tamaWake.current?.();
     },
     [ensure],
   );
 
   /* the tama IS a neural cellular automaton, if weights are shipped.
-     Deferred to idle time — fetching weights and compiling the shader must
-     never delay the first paint of the homepage. */
+     It comes when you come close, and then in idle time: fetching weights and
+     compiling the shader must never delay the first paint of the homepage.
+     It lives while it grows, changes or heals. When it is done, it sleeps. */
   useEffect(() => {
     const cv = tamaCvRef.current;
     if (!cv) return;
     let cancelled = false;
     let cycle: ReturnType<typeof setInterval> | null = null;
+    let rest: ReturnType<typeof setTimeout> | undefined;
     let seen: IntersectionObserver | undefined;
     let idleId: number | undefined;
     let timerId: ReturnType<typeof setTimeout> | undefined;
@@ -791,28 +795,49 @@ export default function LoveUniverse({ letters, children }: Props) {
           player.params.speed = 1;
           player.params.stepEvery = 2;
           setNcaAlive(true);
-          // It lives while you can see it.
-          seen = new IntersectionObserver((e) =>
-            player.setPlaying(e[e.length - 1].isIntersecting),
-          );
+          let inView = false;
+          // Long enough to grow or to heal.
+          const wake = (tamaWake.current = () => {
+            clearTimeout(rest);
+            player.setPlaying(inView);
+            rest = setTimeout(() => player.setPlaying(false), 9_000);
+          });
+          seen = new IntersectionObserver((e) => {
+            inView = e[e.length - 1].isIntersecting;
+            if (inView) wake();
+            else player.setPlaying(false);
+          });
           seen.observe(cv);
           // slow wander through its learned classes
           cycle = setInterval(() => {
+            if (!inView) return;
             player.params.A = (player.params.A + 1) % m.N;
-          }, 12_000);
+            wake();
+          }, 24_000);
         })
         .catch(() => {});
     };
 
-    if ("requestIdleCallback" in window) {
-      idleId = (window as any).requestIdleCallback(boot, { timeout: 6000 });
-    } else {
-      timerId = setTimeout(boot, 2500);
-    }
+    const near = new IntersectionObserver(
+      (e) => {
+        if (!e.some((x) => x.isIntersecting)) return;
+        near.disconnect();
+        if ("requestIdleCallback" in window) {
+          idleId = (window as any).requestIdleCallback(boot, { timeout: 6000 });
+        } else {
+          timerId = setTimeout(boot, 2500);
+        }
+      },
+      { rootMargin: "900px" },
+    );
+    near.observe(cv.parentElement!);
 
     return () => {
       cancelled = true;
+      near.disconnect();
       seen?.disconnect();
+      clearTimeout(rest);
+      tamaWake.current = null;
       if (idleId !== undefined) (window as any).cancelIdleCallback?.(idleId);
       if (timerId !== undefined) clearTimeout(timerId);
       if (cycle) clearInterval(cycle);
