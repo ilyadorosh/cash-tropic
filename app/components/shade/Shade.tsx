@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { tick } from "../../engine/bell";
-import { buzz } from "../../engine/fingers";
+import { buzz, still } from "../../engine/fingers";
 import {
   beside,
   createTurn,
@@ -122,7 +122,8 @@ interface Hand {
   role: "" | "pull" | "pick" | "carry";
   from: "knob" | "grip" | "pick" | "glass";
   turn: ReturnType<typeof createTurn>;
-  timer: number;
+  /** It no longer waits for the finger to hold still. */
+  stays(): void;
   /** Where it clicked in. Nothing is chosen until you move on from there. */
   stop?: { x: number; y: number };
   /** It really goes sideways, so you carry the button. */
@@ -364,13 +365,9 @@ export const Shade = forwardRef<
       el.toggleAttribute("data-held", on);
     };
     const wide = () => el.getBoundingClientRect();
-    /** When the finger rests so long. On a busy phone, moves that wait are first. */
-    const rests = (f: () => void, ms: number) => {
-      const was = one!;
-      clearTimeout(was.timer);
-      was.timer = window.setTimeout(() => {
-        was.timer = window.setTimeout(f, 40);
-      }, ms - 40);
+    const rests = (go: () => void, ms: number) => {
+      one!.stays();
+      one!.stays = still(ms, go);
     };
     const pull = () => {
       one!.role = "pull";
@@ -379,11 +376,11 @@ export const Shade = forwardRef<
     };
 
     /** From now on the finger chooses, in every direction. */
-    function choosing(still: boolean) {
+    function choosing(rested: boolean) {
       if (!one || one.role !== "pull" || s.current.lit < 1) return;
-      clearTimeout(one.timer);
+      one.stays();
       one.role = "pick";
-      if (still) {
+      if (rested) {
         one.stop = { x: one.x, y: one.y };
         tick(0.6);
         buzz(9);
@@ -414,7 +411,7 @@ export const Shade = forwardRef<
         role: "",
         from,
         turn: createTurn(),
-        timer: 0,
+        stays: () => {},
       };
       if (from === "knob")
         rests(() => {
@@ -446,7 +443,7 @@ export const Shade = forwardRef<
       Object.assign(one, { x: e.clientX, y: e.clientY, t: e.timeStamp });
       if (!one.role) {
         if (Math.hypot(one.x - one.x0, one.y - one.y0) < 7) return;
-        clearTimeout(one.timer);
+        one.stays();
         el.setPointerCapture(one.id);
         if (one.from === "knob" || one.from === "grip") pull();
         else {
@@ -492,7 +489,7 @@ export const Shade = forwardRef<
       if (!one || e.pointerId !== one.id) return;
       const was = one;
       one = null;
-      clearTimeout(was.timer);
+      was.stays();
       const el2 = hot.current;
       calm();
       all = null;
@@ -566,7 +563,7 @@ export const Shade = forwardRef<
     el.addEventListener("contextmenu", menu);
     el.addEventListener("focusout", blur);
     return () => {
-      clearTimeout(one?.timer);
+      one?.stays();
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);

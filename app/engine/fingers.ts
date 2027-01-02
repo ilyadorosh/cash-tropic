@@ -30,17 +30,40 @@ interface Finger {
   x: number;
   y: number;
   role: "" | "stick" | "look" | "pinch" | "dig";
-  left: boolean;
+  legs: boolean;
   /** It closed something. It can still walk or look, but it isn't a tap. */
   spent: boolean;
-  timer: number;
+  /** It no longer waits for the finger to hold still. */
+  stop(): void;
   /** When it came down. */
   at: number;
 }
+const NOT = () => {};
+/**
+ * Calls when a finger has held still for so long. On a busy phone, moves can be
+ * late. They come with the next picture, so that one comes first. Gives back how
+ * to stop it.
+ */
+export function still(ms: number, go: () => void) {
+  let frame = 0;
+  const timer = window.setTimeout(() => {
+    frame = requestAnimationFrame(go);
+  }, ms);
+  return () => {
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+  };
+}
 /** How far the thumb goes for full speed. */
 const REACH = 54;
-/** Two fingers that land together, both on the right, want to come closer. */
+/** Two fingers that land together, and neither walks, want to come closer. */
 const TOGETHER = 200;
+/**
+ * Where a thumb walks: on the left, and low enough to rest there. Above it you
+ * look around. A phone that lies on its side is not high, so there it is more.
+ */
+export const walks = (x: number, y: number, wide: number, high: number) =>
+  x < wide * 0.45 && y > Math.min(high * 0.5, high - 260);
 export const buzz = (how: number | number[]) => {
   try {
     navigator.vibrate?.(how);
@@ -51,9 +74,9 @@ export const buzz = (how: number | number[]) => {
 
 /**
  * What your thumbs mean. Nothing is drawn on the picture until one is there:
- * the left one walks, from wherever it lands. The right one looks around. A tap
- * is for whatever you tap on, and holding still digs right there. Two fingers
- * that land together on the right side come closer, or go further away.
+ * low on the left it walks, from wherever it lands, and everywhere else it looks
+ * around. A tap is for whatever you tap on, and holding still digs right there.
+ * Two fingers that land together there come closer, or go further away.
  */
 export function createFingers(
   world: HTMLElement,
@@ -107,26 +130,26 @@ export function createFingers(
       x,
       y,
       role: "",
-      left: x < world.clientWidth * 0.45,
+      legs: walks(x, y, world.clientWidth, world.clientHeight),
       spent,
-      timer: 0,
+      stop: NOT,
       at: e.timeStamp,
     };
     // One thumb walks and the other one looks around. That is never a pinch.
     const mate = Array.from(all.values()).find(
-      (o) => o.role === "" && !o.left && !f.left && f.at - o.at < TOGETHER,
+      (o) => o.role === "" && !o.legs && !f.legs && f.at - o.at < TOGETHER,
     );
     if (mate) {
-      clearTimeout(mate.timer);
+      mate.stop();
       f.role = mate.role = "pinch";
-    } else if (!f.left && !spent && site()?.mode() === "foot")
-      f.timer = window.setTimeout(() => {
+    } else if (!f.legs && !spent && site()?.mode() === "foot")
+      f.stop = still(300, () => {
         f.role = "dig";
         buzz(14);
         site()?.point({ x: f.x, y: f.y });
         site()?.hold("dig", true);
         tell.can("dig");
-      }, 300);
+      });
     all.set(e.pointerId, f);
   }
   function move(e: PointerEvent) {
@@ -140,8 +163,8 @@ export function createFingers(
     Object.assign(f, place(e));
     if (f.role === "") {
       if (Math.hypot(f.x - f.x0, f.y - f.y0) < 9) return;
-      clearTimeout(f.timer);
-      f.role = f.left && !has("stick") ? "stick" : "look";
+      f.stop();
+      f.role = f.legs && !has("stick") ? "stick" : "look";
     }
     const s = site();
     if (f.role === "stick") {
@@ -169,7 +192,7 @@ export function createFingers(
       return site()?.build.up(e.pointerId, x, y, e.type === "pointerup");
     }
     all.delete(e.pointerId);
-    clearTimeout(f.timer);
+    f.stop();
     const s = site();
     if (f.role === "stick") {
       delete ring.dataset.on;
@@ -197,6 +220,6 @@ export function createFingers(
     world.removeEventListener("pointermove", move);
     world.removeEventListener("pointerup", up);
     world.removeEventListener("pointercancel", up);
-    all.forEach((f) => clearTimeout(f.timer));
+    all.forEach((f) => f.stop());
   };
 }
