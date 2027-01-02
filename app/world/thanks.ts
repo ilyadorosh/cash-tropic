@@ -29,8 +29,13 @@ export const CREDITS: { title: string; who: Credit[] }[] = [
         gave: "Code for what Illia asked for",
       },
       {
-        name: "GitHub Copilot and Mistral Vibe",
+        name: "GitHub Copilot",
         gave: "Some of the code, too",
+      },
+      {
+        name: "Mistral Vibe — mistral-5-0-flash",
+        gave: "By Mistral AI: coding help with the play loop, city, map, dashboard, and scrolling",
+        url: "https://mistral.ai",
       },
     ],
   },
