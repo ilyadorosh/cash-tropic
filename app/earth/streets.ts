@@ -234,8 +234,9 @@ export function createNet() {
     for (const most of [50, 100, 300, 900]) {
       each(x - most, z - most, x + most, z + most, (k) =>
         squares.get(k)?.forEach(([p, i]) => {
-          if (p.kind === "bahn") return;
           const b = beside(p, i, x, z);
+          // Nobody gets onto a motorway from a field. But you may be on it.
+          if (p.kind === "bahn" && b.far > p.half + 7) return;
           if (b.far < (best.get(p)?.far ?? most)) best.set(p, b);
         }),
       );
@@ -324,10 +325,17 @@ export function createNet() {
         return g;
       };
       const links = new Map<Path, Array<{ s: number; to: Path; at: number }>>();
+      /** You can get on and off in the middle of a street, too. */
+      const stop = (p: Path, s: number) => {
+        const list = on(p);
+        if (list.some((n) => Math.abs(n.s - s) < 0.01)) return;
+        list.push({ p, s, cost: 1e9, from: null, done: false });
+        list.sort((a, b) => a.s - b.s);
+      };
       const link = (p: Path, s: number, q: Path, at: number) => {
         links.set(p, [...(links.get(p) ?? []), { s, to: q, at }]);
-        on(p).push({ p, s, cost: 1e9, from: null, done: false });
-        on(p).sort((a, b) => a.s - b.s);
+        stop(p, s);
+        stop(q, at);
       };
       const first = made(free, [
         [x, z],

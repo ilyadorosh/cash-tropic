@@ -56,6 +56,23 @@ test("the streets hang together, and lead from town to Berlin", async () => {
   });
 });
 
+test("whoever is on the motorway already just drives on", async () => {
+  const { net, mid } = await berlin;
+  const a73 = [...net.all()].find((p) => p.name === "A 73")!;
+  for (const s of [0.3, 0.5, 0.7]) {
+    const at = along(a73, a73.long * s);
+    const way = net.way(at.x + 4, at.z, mid[0], mid[1])!;
+    const names = way.map((l) => l.path.name || l.path.kind);
+    assert.deepEqual(names.slice(0, 2), ["gap", "A 73"], names.join(" > "));
+    // And it begins where you are, not at the next junction.
+    assert.ok(Math.abs(way[1].from - a73.long * s) < 6, `${way[1].from}`);
+  }
+  // From a field next to it you take the next road.
+  const at = along(a73, a73.long * 0.5);
+  const field = net.way(at.x - 60, at.z, mid[0], mid[1])!;
+  assert.notEqual(field[1].path.name, "A 73");
+});
+
 test("what is forgotten takes its streets along, and they come back", async () => {
   const { streets } = await berlin;
   const net = createNet();
