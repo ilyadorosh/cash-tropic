@@ -1,4 +1,4 @@
-import type { World } from "./Deck";
+import type { World } from "./Leave";
 
 /** Where the chat keeps your conversations. They never leave this device. */
 const KEY = "chat-next-web-store";

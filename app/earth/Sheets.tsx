@@ -6,6 +6,7 @@ import { recordTopic } from "../game/NpcMemory";
 import type { NPCDialogue } from "../game/types";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Grip } from "./build";
+import { Outside } from "./Leave";
 import { WISHES } from "./plan";
 import { type Chat, cubic, type Reading, type Site, type Talk } from "./site";
 import { aloud } from "./voices";
@@ -52,6 +53,11 @@ export type Page =
   | "name"
   | "friends"
   | "garage"
+  | "home"
+  | "settings"
+  | "train"
+  | "heart"
+  | "leave"
   | "speed"
   | "soup"
   | "repo";
@@ -187,21 +193,7 @@ export function Card({
             written down here.
           </p>
         ))}
-      {!sign.own && sign.links && (
-        <p className={styles.row}>
-          {sign.links.map(([name, url]) => (
-            <a
-              key={url}
-              className="ui-link"
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {name} ↗
-            </a>
-          ))}
-        </p>
-      )}
+      {!sign.own && sign.links && <Outside links={sign.links} />}
       {sign.own && (
         <button type="button" className="ui-link" onClick={erase}>
           Take it down

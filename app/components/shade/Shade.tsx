@@ -30,6 +30,8 @@ const KNOB = 60;
 const FOOT = 50;
 /** With that much room it is a panel in a corner. */
 const ROOM = "(min-width: 700px)";
+/** So much further than the last line, and all the rest comes out at once. */
+const SPRING = 40;
 /** So long you hold still before it clicks in, and before you can carry it. */
 const PAUSE = 230;
 const CARRY = 480;
@@ -81,20 +83,29 @@ export function Pick({
   );
 }
 
-/** A line that comes out when you have pulled this far. */
+/** A line that comes out when you have pulled this far, and no further. */
 export function Row({
   step,
+  until,
   name,
   count,
   children,
 }: {
   step: number;
+  /** Beyond this step something else takes its place. */
+  until?: number;
   name: string;
   count?: string;
   children: ReactNode;
 }) {
   return (
-    <div className={styles.row} data-step={step} role="group" aria-label={name}>
+    <div
+      className={styles.row}
+      data-step={step}
+      data-until={until}
+      role="group"
+      aria-label={name}
+    >
       <em aria-hidden="true">
         {name}
         {count && <small>{count}</small>}
@@ -155,13 +166,15 @@ export const Shade = forwardRef<
     place(at: number): void;
     /** What stands left and right of the button. */
     foot: ReactNode[];
+    /** And what stands there instead once it is all the way out. */
+    last?: ReactNode[];
     /** A tap does this instead. */
     press?: () => void;
     /** Draws what is under the finger, larger. Says if it did. */
     lens?: (to: HTMLCanvasElement, el: HTMLElement) => boolean;
-    /** How many pixels it takes while it rests. */
+    /** How many pixels it takes while you play. */
     high(px: number): void;
-    /** How much higher it is than that, right now. */
+    /** How much higher it is than it can be then, right now. */
     push?: (px: number, held: boolean) => void;
     children: ReactNode;
   }
@@ -187,7 +200,7 @@ export const Shade = forwardRef<
   const said = useRef<HTMLElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const stops = useRef<number[]>([0]);
-  const s = useRef({ h: -1, lit: -1, held: false, told: -1 });
+  const s = useRef({ h: -1, lit: -1, held: false, told: -1, sprung: false });
   const hot = useRef<HTMLElement | null>(null);
   const big = useRef(new Set<HTMLElement>());
 
@@ -195,6 +208,8 @@ export const Shade = forwardRef<
     Array.from(box.current!.children as HTMLCollectionOf<HTMLElement>).filter(
       (g) => g.dataset.step,
     );
+  /** The last step that leaves the picture free. */
+  const tall = () => live.current.names.length - 2;
   /** How high it has to be for every step, as the page is right now. */
   function measure() {
     const full = box.current!.offsetHeight;
@@ -207,8 +222,16 @@ export const Shade = forwardRef<
       need[k] = Math.max(need[k], need[k - 1]);
     stops.current = need;
   }
-  function show(h: number) {
+  function show(to: number) {
     const now = s.current;
+    // Before the last step there is nothing to see. So it springs open.
+    const [near, full] = [stops.current[tall()], stops.current[tall() + 1]];
+    const sprung = now.held && to > near + SPRING && to < full;
+    const h = sprung ? full : to;
+    if (sprung !== now.sprung) {
+      now.sprung = sprung;
+      root.current!.toggleAttribute("data-sprung", sprung || to <= near);
+    }
     now.h = h;
     glass.current!.style.transform = `translate3d(0, ${-h}px, 0)`;
     grip.current!.style.transform = `translate3d(0, ${-Math.max(h, FOOT)}px, 0)`;
@@ -217,9 +240,12 @@ export const Shade = forwardRef<
       if (k && h >= n - 12) lit = k;
     });
     for (const g of groups())
-      g.toggleAttribute("data-on", Number(g.dataset.step) <= lit);
-    const { rest, step, push } = live.current;
-    push?.(Math.max(0, h - stops.current[Math.min(step, rest)]), now.held);
+      g.toggleAttribute(
+        "data-on",
+        Number(g.dataset.step) <= lit && lit <= Number(g.dataset.until ?? 99),
+      );
+    // Only the last step takes so much room that the picture has to move.
+    live.current.push?.(Math.max(0, h - stops.current[tall()]), now.held);
     if (lit === now.lit) return;
     if (now.held) tick(0.8 + lit * 0.12);
     now.lit = lit;
@@ -235,7 +261,7 @@ export const Shade = forwardRef<
     measure();
     if (s.current.held) return show(s.current.h);
     show(stops.current[step]);
-    const high = stops.current[Math.min(step, rest)];
+    const high = stops.current[Math.min(step, tall())];
     if (high === s.current.told) return;
     s.current.told = high;
     live.current.high(high);
@@ -279,7 +305,9 @@ export const Shade = forwardRef<
   }
   /** The name, above the finger or above the thing itself. */
   function tell(el: HTMLElement | null, x = 0, y = 0) {
-    const t = tip.current!;
+    const t = tip.current;
+    // The last thing it hears, when it is taken away, is that nobody is there.
+    if (!t) return;
     if (hot.current !== el) {
       hot.current?.removeAttribute("data-hot");
       el?.setAttribute("data-hot", "");
@@ -578,7 +606,16 @@ export const Shade = forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const left = lefts(foot.length, at);
+  const row = (all: ReactNode[]) => {
+    const left = lefts(all.length, at);
+    return (
+      <>
+        <div>{all.slice(0, left)}</div>
+        <div>{all.slice(left)}</div>
+      </>
+    );
+  };
+  const end = names.length - 1;
   return (
     <div
       ref={root}
@@ -592,11 +629,25 @@ export const Shade = forwardRef<
     >
       <div ref={glass} className={styles.glass} />
       <div ref={box} className={styles.box}>
-        <div className={styles.foot} data-step={1} role="group">
-          <div>{foot.slice(0, left)}</div>
-          <div>{foot.slice(left)}</div>
+        <div
+          className={styles.foot}
+          data-step={1}
+          data-until={props.last && end - 1}
+          role="group"
+        >
+          {row(foot)}
         </div>
         {props.children}
+        {props.last && (
+          <div
+            className={styles.foot}
+            data-step={end}
+            data-last=""
+            role="group"
+          >
+            {row(props.last)}
+          </div>
+        )}
       </div>
       <div ref={grip} className={styles.grip} data-grip="" aria-hidden="true">
         <span>

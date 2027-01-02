@@ -1,0 +1,410 @@
+// The map, and above it what there is to do. It looks like a map, and not like
+// a field of buttons: places are words, doors are yellow, and what you can do
+// is pink. The same colours stand over the same things in the city.
+.atlas {
+  --rails: #4fb45f;
+  --gate: #ffc21a;
+  --todo: #ff3f80;
+
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px 8px 54px;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.map {
+  position: relative;
+  justify-self: center;
+  width: min(100%, calc((100dvh - 300px) * 576 / 464));
+  aspect-ratio: 576 / 464;
+  cursor: crosshair;
+
+  > canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+}
+
+// A place is a dot and its name, as on any map.
+.map button.place {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  background: none;
+  transform: none;
+
+  i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 1.5px rgba(16, 20, 18, 0.8);
+  }
+
+  span {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 650;
+    line-height: 12px;
+    white-space: nowrap;
+    text-shadow:
+      0 0 2px #10180f,
+      0 0 2px #10180f,
+      0 0 3px #10180f,
+      0 1px 3px #10180f;
+    pointer-events: none;
+  }
+
+  &.right span {
+    transform: translate(6px, -50%);
+  }
+
+  &.left span {
+    transform: translate(calc(-100% - 6px), -50%);
+  }
+
+  &.below span {
+    transform: translate(-50%, 4px);
+  }
+
+  &.above span {
+    transform: translate(-50%, calc(-100% - 4px));
+  }
+
+  &[data-hot] i {
+    box-shadow:
+      0 0 0 1.5px rgba(16, 20, 18, 0.8),
+      0 0 0 5px rgba(255, 255, 255, 0.55);
+  }
+}
+
+.map button.pin {
+  position: absolute;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: rgba(16, 19, 25, 0.86);
+  box-shadow: 0 1px 3px rgba(10, 12, 16, 0.6);
+  font-size: 11px;
+
+  &[aria-pressed="true"] {
+    background: rgba(16, 19, 25, 0.86);
+    box-shadow: 0 1px 3px rgba(10, 12, 16, 0.6);
+  }
+
+  &[data-hot] {
+    background: var(--ink);
+  }
+}
+
+.map .gate {
+  --ink: var(--gate);
+}
+
+.map .todo {
+  --ink: var(--todo);
+}
+
+// Where you go now.
+.aim {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border: 2.5px solid var(--todo);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: aim 1.7s ease-out infinite;
+
+  &[data-want] {
+    border-color: #b79eff;
+  }
+}
+
+@keyframes aim {
+  from {
+    opacity: 1;
+    transform: scale(0.72);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+// An arrow, pointing where they look.
+.who {
+  position: absolute;
+  z-index: 2;
+  border: 6px solid transparent;
+  border-top: 0;
+  border-bottom: 14px solid #7cc4ff;
+  filter: drop-shadow(0 0 1.5px #10131a) drop-shadow(0 0 1px #10131a);
+  pointer-events: none;
+
+  &[data-you] {
+    border-bottom-color: #fff;
+  }
+}
+
+// ── The S-Bahn: one line, and a name under every stop ───────────────────────
+
+.train {
+  position: relative;
+  display: flex;
+
+  &::before {
+    position: absolute;
+    top: 9px;
+    right: 10%;
+    left: 10%;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--rails);
+    content: "";
+  }
+}
+
+.train button.stop {
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  height: 36px;
+  padding: 2px 0 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  transform: none;
+
+  i {
+    box-sizing: border-box;
+    width: 11px;
+    height: 11px;
+    border: 2.5px solid var(--rails);
+    border-radius: 50%;
+    background: #14171d;
+
+    &[data-here] {
+      width: 15px;
+      height: 15px;
+      margin: -2px 0;
+      background: #fff;
+    }
+  }
+
+  span {
+    white-space: nowrap;
+  }
+}
+
+// ── What there is to do ─────────────────────────────────────────────────────
+
+.brief {
+  max-height: clamp(86px, 20dvh, 152px);
+  padding: 0 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 12.5px;
+  line-height: 1.4;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  // It goes on below.
+  -webkit-mask: linear-gradient(#000 calc(100% - 16px), transparent);
+  mask: linear-gradient(#000 calc(100% - 16px), transparent);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  p {
+    margin: 1px 0;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+
+  section > button {
+    float: right;
+    min-height: 32px;
+    margin: 0 0 4px 10px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 16px;
+    background: #fff;
+    color: #14171d;
+    font-size: 12.5px;
+    font-weight: 650;
+  }
+
+  .word {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.4);
+    text-underline-offset: 3px;
+  }
+
+  ol {
+    clear: both;
+    margin: 7px 0 0;
+    padding: 6px 0 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.72);
+    list-style: none;
+  }
+
+  li + li {
+    margin-top: 2px;
+  }
+}
+
+.brief .stories {
+  clear: both;
+  margin: 8px -5px 0;
+  padding: 0;
+  list-style: none;
+
+  button {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+    width: 100%;
+    min-height: 30px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font-size: 12.5px;
+    text-align: left;
+
+    &:active {
+      background: rgba(255, 255, 255, 0.16);
+    }
+  }
+
+  b {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    color: rgba(255, 255, 255, 0.66);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.check {
+  margin: 6px 0 0;
+  padding-bottom: 12px;
+  color: rgba(255, 255, 255, 0.78);
+
+  summary {
+    padding: 4px 0;
+    cursor: pointer;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  button {
+    width: 100%;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 12.5px;
+    text-align: left;
+  }
+
+  span {
+    display: inline-block;
+    width: 20px;
+  }
+}
+
+// ── Next to each other, where there is room for it ──────────────────────────
+
+@media (min-width: 700px) {
+  .atlas {
+    --map: min(250px, calc(100dvh - 132px));
+
+    grid-template-rows: auto auto;
+    grid-template-columns: auto minmax(0, 1fr);
+    right: auto;
+    width: var(--full);
+    padding: 12px 12px 56px;
+    gap: 8px 14px;
+  }
+
+  .map {
+    grid-row: 1;
+    width: calc(var(--map) * 576 / 464);
+  }
+
+  .train {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .brief {
+    grid-row: 1 / 3;
+    grid-column: 2;
+    max-height: calc(var(--map) + 46px);
+  }
+
+  // The button is on the right, and so is what belongs to it.
+  [data-side="right"] .atlas {
+    right: 0;
+    left: auto;
+  }
+}
+
+@media (min-width: 1080px) {
+  .atlas {
+    --map: min(330px, calc(100dvh - 132px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aim {
+    animation: none;
+  }
+}

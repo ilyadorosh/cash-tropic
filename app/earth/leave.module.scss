@@ -1,0 +1,152 @@
+// The picture loses its colour, and then there are only words. Nothing in here
+// looks like a button of the game, because none of it is part of the game.
+.leave {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(28px + env(safe-area-inset-top)) 26px
+    calc(28px + env(safe-area-inset-bottom));
+  background: rgba(8, 9, 12, 0.62);
+  color: #f4efe6;
+  place-items: center;
+  animation: dark 0.5s both;
+
+  > div {
+    width: min(100%, 430px);
+    animation: words 0.6s 0.16s both cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: clamp(30px, 9vw, 42px);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+  }
+
+  p {
+    margin: 8px 0 0;
+    color: rgba(244, 239, 230, 0.7);
+    font-size: 15px;
+  }
+
+  button {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 3px;
+    }
+  }
+
+  .back {
+    margin-top: 20px;
+    padding: 11px 26px;
+    border-radius: 99px;
+    background: #f4efe6;
+    color: #14120f;
+    font-size: 16px;
+    font-weight: 650;
+  }
+
+  .or {
+    margin: 30px 0 4px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(244, 239, 230, 0.2);
+    font-size: 13px;
+  }
+
+  nav {
+    display: grid;
+    grid-template-columns: 74px minmax(0, 1fr);
+    align-items: baseline;
+    margin-top: 10px;
+  }
+
+  h3 {
+    margin: 0;
+    color: rgba(244, 239, 230, 0.55);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li button {
+    max-width: 260px;
+    padding: 6px 0;
+    overflow: hidden;
+    font-size: 14.5px;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: rgba(244, 239, 230, 0.35);
+    text-decoration-thickness: 1px;
+    text-overflow: ellipsis;
+    text-underline-offset: 4px;
+    white-space: nowrap;
+
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+}
+
+@keyframes dark {
+  from {
+    background: rgba(8, 9, 12, 0);
+  }
+}
+
+@keyframes words {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leave,
+  .leave > div {
+    animation: none;
+  }
+}
+
+// Small print. It is the way out, and not a button.
+.outside {
+  margin: 14px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid currentcolor;
+  border-image: linear-gradient(
+      to right,
+      color-mix(in srgb, currentcolor 26%, transparent),
+      transparent
+    )
+    1;
+  font-size: 12px;
+  line-height: 1.7;
+  opacity: 0.8;
+
+  a {
+    margin-right: 10px;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+  }
+}

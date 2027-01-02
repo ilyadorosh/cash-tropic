@@ -3,6 +3,7 @@ import test from "node:test";
 import { BRIDGE, CUT, FIELD, GLASSHOUSE, HILL, POT } from "../app/earth/field";
 import { merge } from "../app/earth/keep";
 import { shape, VERSION } from "../app/earth/land";
+import { QUARTER } from "../app/earth/quarter";
 import { LEVELS } from "../app/earth/levels";
 import { waysTo } from "../app/earth/plan";
 import { SIGNS, STOPS } from "../app/earth/signs";
@@ -39,7 +40,26 @@ test("whoever built in the second land finds all of it in the third", () => {
   let other = 0;
   e.cells.forEach((m, i) => (other += +(m !== land.cells[i])));
   assert.equal(other, 2, "and everything else is new");
-  assert.equal(VERSION, 3, "a new version needs a test like this one");
+});
+
+test("whoever dug in the third land gets the quarter that turns as well", () => {
+  const old = new Earth();
+  shape(old, 7, 3);
+  // A tower of theirs where the houses are now, and a hole next to it.
+  const mine = old.cells.slice();
+  const { x, z, y } = QUARTER;
+  for (let j = 0; j < 20; j++) mine[at(x, y + j, z)] = STEEL;
+  const hole = at(x + 80, y - 6, z + 30);
+  assert.notEqual(mine[hole], 0);
+  mine[hole] = 0;
+  const e = new Earth();
+  assert.ok(merge(e, mine, 3));
+  for (let j = 0; j < 20; j++) assert.equal(e.cells[at(x, y + j, z)], STEEL);
+  assert.equal(e.cells[hole], 0);
+  let other = 0;
+  e.cells.forEach((m, i) => (other += +(m !== land.cells[i])));
+  assert.equal(other, 21, "and everything else is new");
+  assert.equal(VERSION, 4, "a new version needs a test like this one");
 });
 
 test("everything in the field can go into the soup, and has a sign", () => {

@@ -63,7 +63,9 @@ $ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 .card {
   position: absolute;
   right: 10px;
-  bottom: calc(12px + var(--bar) + env(safe-area-inset-bottom));
+  bottom: calc(
+    8px + max(var(--bar), var(--knob)) + env(safe-area-inset-bottom)
+  );
   left: 10px;
   z-index: 2;
   max-width: 360px;

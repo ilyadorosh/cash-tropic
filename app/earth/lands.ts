@@ -516,3 +516,7 @@ export const TRIPS: Trip[] = [
   },
 ];
 export const ALL_LEVELS = TRIPS.flatMap((t) => t.levels);
+/** Where the S-Bahn stops: every land once, however many stories it has. */
+export const STATIONS = TRIPS.filter(
+  (t, i) => TRIPS.findIndex((o) => o.land === t.land) === i,
+);

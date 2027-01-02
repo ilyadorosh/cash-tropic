@@ -7,14 +7,14 @@ import styles from "./earth.module.scss";
 const TOUCH: Array<[Skill, string]> = [
   ["walk", "Drag here to walk"],
   ["look", "Drag here to look around"],
-  ["pull", "Pull me up, as far as you like"],
+  ["pull", "Pull me up: machines, hands, the map"],
   ["tap", "Tap whatever you want to use"],
   ["dig", "Hold still to dig, tap to build"],
 ];
 const KEYS: Array<[Skill, string]> = [
   ["walk", "WASD to walk"],
   ["look", "Click into the picture to look with the mouse"],
-  ["pull", "Tab for the map, the levels and everything else"],
+  ["pull", "Tab for the map, 1 to 8 for machines"],
   ["tap", "E for whatever is next to you"],
   ["dig", "F to dig, X to build, Space to jump"],
 ];

@@ -1,5 +1,18 @@
 import { createFlight } from "./flight";
+import {
+  arrow,
+  bigWheel,
+  circle,
+  frontDoor,
+  type Gate,
+  gatesOf,
+  HOME,
+  IN,
+  type Ink,
+  OUT,
+} from "./gates";
 import { PIECES } from "./pieces";
+import { createGrowth, type Places, QUARTER, type Wish } from "./quarter";
 import { BED } from "./campus";
 import { bell } from "../engine/bell";
 import { buzz } from "../engine/fingers";
@@ -209,6 +222,12 @@ const COATS: Array<[number, number, number]> = [
   [0.55, 0.35, 0.8],
   [0.9, 0.75, 0.15],
 ];
+/** The arrows, as they are drawn flat: on the small map and at the edges. */
+const PAINT: Record<Ink, string> = {
+  gate: "#ffc21a",
+  todo: "#ff3f80",
+  place: "#a98bff",
+};
 /** What you can call to each other. Only these, so nothing bad gets through. */
 export const CALLS = ["👋", "❤️", "😄", "👀"];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -257,6 +276,16 @@ export interface Goal {
   /** You are at work, and the clock is running. */
   busy: boolean;
   purse: purse.Purse;
+  /** Where you said on the map that you want to go. It comes first. */
+  want: Want | null;
+}
+/** A place you want to go to, by yourself. */
+export interface Want {
+  id: string;
+  icon: string;
+  name: string;
+  x: number;
+  z: number;
 }
 /** How a job ended. */
 export interface Payday {
@@ -312,9 +341,8 @@ export function createSite(
     place(name: string): void;
     /** You knocked at a door of this land. */
     door(id: string): void;
-    /** You stand on the platform, and want to know where it goes. */
-    leave(): void;
-    cook(): void;
+    /** You walked in under a yellow arrow. */
+    enter(id: Gate["id"]): void;
     broken(why: string): void;
   },
 ) {
@@ -370,6 +398,20 @@ export function createSite(
   let lapAt = 0;
   /** One thing to do at a time, and what is done already. */
   let level: Level | null = null;
+  /** Where you want to go, and the doors you can go in. */
+  let want: Want | null = null;
+  let gates: Gate[] = [];
+  /** The one you came out of. It lets you go before it takes you again. */
+  let porch: Gate | null = null;
+  /** You hold the wheel of the quarter by the station, and see it from above. */
+  let perch: {
+    step(dt: number): void;
+    /** From how high it looks best. null: you look around yourself. */
+    tilt: number | null;
+    grow: ReturnType<typeof createGrowth>;
+  } | null = null;
+  /** How far that wheel is turned. */
+  let wheelAt = 0;
   let done = new Set<string>();
   /** The job you are at. The clock starts with your first step. */
   let job: {
@@ -397,12 +439,7 @@ export function createSite(
   let beaconAt = 0;
   /** The way there: whose it is, how old it is, and its next steps. */
   const route = createRoute(e);
-  let routeTo: {
-    level: Level;
-    step: number;
-    at: number;
-    changes: number;
-  } | null = null;
+  let routeTo: { to: string; at: number; changes: number } | null = null;
   let trail: Array<[number, number, number]> = [];
   let lead: number | null = null;
   /** How fast the car has been lately. The camera stays further back. */
@@ -454,7 +491,8 @@ export function createSite(
   /** How far you turned the wheel by leaning the phone, if you do. */
   let helm: number | null = null;
   const hands = (): Hands => {
-    if (build.on) return { gas: 0, steer: 0, lift: 0, dig: false, dump: false };
+    if (build.on || perch)
+      return { gas: 0, steer: 0, lift: 0, dig: false, dump: false };
     const key = (a: string, b: string) =>
       (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0);
     const h: Hands = {
@@ -548,11 +586,29 @@ export function createSite(
       night: dark,
       busy: !!job,
       purse: money,
+      want,
     });
   }
   /** Where the light stands right now. */
   const goalAt = (l: Level) =>
     l.points ? l.points[Math.min(step, l.points.length - 1)] : l.at;
+  /** Where the arrows lead: to what you want, or to what there is to do. */
+  function aimed() {
+    if (want && !job) {
+      const ink: Ink = gates.some((g) => g.id === want!.id) ? "gate" : "place";
+      return { id: want.id, at: [want.x, want.z] as const, ink, under: roof() };
+    }
+    if (!level) return null;
+    const { id, under } = level;
+    return {
+      id: `${id} ${step}`,
+      at: goalAt(level),
+      ink: "todo" as Ink,
+      under,
+    };
+  }
+  /** Some land has a platform with a roof, and you go below it. */
+  const roof = () => (land.far ? land.far + 3 : undefined);
   /** This is what there is to do now. It may bring the night with it. */
   function pick(l: Level | null) {
     level = l;
@@ -562,14 +618,27 @@ export function createSite(
     dark = l?.night ?? chosen ?? trip.night;
   }
   /** What comes after this one, or the first that is left. */
-  const upcoming = (l?: Level) => {
+  const upcoming = (l?: Level): Level | null => {
     const i = l ? trip.levels.indexOf(l) : -1;
-    return (
-      [...trip.levels.slice(i + 1), ...trip.levels].find(
-        (q) => !done.has(q.id) && !q.side,
-      ) ?? (trip.id === "days" ? shift(money.jobs) : null)
+    const left = (q: Level) => !done.has(q.id) && !q.side;
+    const next = [...trip.levels.slice(i + 1), ...trip.levels].find(left);
+    if (next) return next;
+    if (trip.id === "days") return shift(money.jobs);
+    // The same streets have more than one story.
+    const more = TRIPS.find(
+      (t) => t.land === trip.land && t !== trip && t.levels.some(left),
     );
+    if (!more) return null;
+    turnTo(more);
+    return upcoming();
   };
+  /** Another story in the same place. Nobody has to go anywhere for it. */
+  function turnTo(t: Trip) {
+    trip = t;
+    chosen = null;
+    // A guest's own way home stays as it was.
+    if (role !== "guest") remember(t);
+  }
 
   // ── Work ──────────────────────────────────────────────────────────────────
 
@@ -1221,6 +1290,7 @@ export function createSite(
       if (people[who]) say(people[who], line, clock, 2.1);
     }
     life.tick(STEP, clock, me, me.kind === "car");
+    if (me === walker && !ride && !build.on && !job && !perch) doorstep();
     if (ride && me === walker) slideOn();
     else if (me.kind === "foot") {
       const deck = carried();
@@ -1255,6 +1325,42 @@ export function createSite(
     clock += STEP;
     if (e.load >= HOLD && (h.dig || me.kind === "borer") && count % 60 === 0)
       tell.say("Your load is full. It has to go somewhere.");
+  }
+
+  /** Under a yellow arrow you are in. Nobody has to press anything. */
+  function doorstep() {
+    const g = gates.find(
+      (q) =>
+        Math.hypot(q.x - me.x, q.z - me.z) < (q === porch ? OUT : IN) &&
+        Math.abs(me.y - e.top(q.x, q.z, roof())) < 2.5,
+    );
+    if (g === porch) return;
+    porch = g ?? null;
+    if (!g) return;
+    errand = null;
+    held.clear();
+    stick.x = stick.y = me.speed = 0;
+    if (want?.id === g.id) want = null;
+    bell(587, 0.05);
+    bell(880, 0.04, 0.09);
+    buzz(14);
+    if (g.id === "home") void save();
+    goal();
+    tell.enter(g.id);
+  }
+  /** Here you are, and this is what you see. */
+  function put2(at: { x: number; z: number; yaw: number; tilt?: number }) {
+    if (me !== walker) sit(walker);
+    ride = null;
+    errand = null;
+    const { x, z, yaw } = at;
+    const y = e.top(x, z, roof());
+    Object.assign(walker, { x, y, z, yaw, speed: 0, fall: 0 });
+    look.yaw = yaw;
+    look.tilt = at.tilt ?? 0.12;
+    seen = { x: me.x, y: me.y + 1, z: me.z };
+    // You don't walk straight back in again.
+    porch = gates.find((g) => Math.hypot(g.x - x, g.z - z) < OUT + 0.5) ?? null;
   }
 
   /** The wagon you stand on takes you along. Returns how high its floor is. */
@@ -1699,8 +1805,15 @@ export function createSite(
 
   function eyes(dt: number): View & { under: boolean; close: boolean } {
     // While you build you look down on it, like on a table.
-    const bird = build.on;
-    const far = bird ? 74 : MACHINES.find((k) => k.id === me.kind)!.far;
+    const bird = build.on || !!perch;
+    const upright = canvas.clientHeight / Math.max(1, canvas.clientWidth);
+    const far = perch
+      ? (QUARTER.r + 5) * LENS * Math.max(1, upright)
+      : bird
+        ? 74
+        : MACHINES.find((k) => k.id === me.kind)!.far;
+    if (perch?.tilt != null)
+      look.tilt += (perch.tilt - look.tilt) * (1 - Math.exp(-dt / 0.35));
     const thin = !bird && slim(me.kind);
     const foot = !bird && me.kind === "foot";
     const above = !bird && look.above;
@@ -1741,7 +1854,11 @@ export function createSite(
             : me.kind === "borer"
               ? BORE
               : 7;
-    const middle = bird ? build.focus : { x: me.x, y: me.y + high, z: me.z };
+    const middle = perch
+      ? QUARTER
+      : bird
+        ? build.focus
+        : { x: me.x, y: me.y + high, z: me.z };
     const near = 1 - Math.exp(-dt / (thin ? 0.035 : 0.06));
     // The road may be bumpy. The picture isn't.
     const car = !bird && me.kind === "car";
@@ -1772,7 +1889,7 @@ export function createSite(
         ? (thin ? 46 : 120) * look.zoom * (wide < 1 ? 1.2 : 1)
         : (far + fast * 0.07 + (thin || bird ? 0 : (me.y - below) * 0.9)) *
           look.zoom *
-          (wide < 1 && !foot ? 1.3 : 1);
+          (wide < 1 && !foot && !perch ? 1.3 : 1);
     apart += (want - apart) * (1 - Math.exp(-dt / 0.09));
     const low = !thin && !bird && !inside && buried();
     small = low;
@@ -1786,7 +1903,7 @@ export function createSite(
       from[1] + Math.sin(t) * d,
       from[2] - Math.cos(look.yaw) * Math.cos(t) * d,
     ];
-    if (!low && !above) {
+    if (!low && !above && !perch) {
       const step = thin ? 0.25 : 0.5;
       // Something is in the way: the eye rises over it, if that helps.
       const enough = apart * (thin ? 0.55 : 0.92);
@@ -1914,7 +2031,7 @@ export function createSite(
     const flat = onto(v);
     const step = me.kind === "car" ? 4 : 3;
     const low = Math.min(1, Math.abs(v.ahead[1]) + 0.3);
-    pen.fillStyle = "#fff";
+    pen.fillStyle = PAINT[aimed()?.ink ?? "place"];
     pen.strokeStyle = "rgba(20, 24, 40, 0.45)";
     for (let i = step - 1; i < trail.length; i += step) {
       const [x, y, z] = trail[i];
@@ -1972,7 +2089,7 @@ export function createSite(
       to.lineJoin = "round";
       for (const [wide, ink] of [
         [4.4, "#fff"],
-        [2.4, "#ff5a3c"],
+        [2.4, PAINT[aimed()?.ink ?? "todo"]],
       ] as const) {
         to.lineWidth = (wide * dpr) / k;
         to.strokeStyle = ink;
@@ -2006,9 +2123,11 @@ export function createSite(
       );
       dot(o.m.x, o.m.z, 3, `rgb(${a},${b},${d})`);
     });
-    const { x: sx, z: sz } = land.station;
-    if (Math.hypot(sx - me.x, sz - me.z) < reach) dot(sx, sz, 3, "#2fb56a");
-    if (level) dot(...goalAt(level), 4, "#ff5a3c");
+    for (const g of gates)
+      if (Math.hypot(g.x - me.x, g.z - me.z) < reach)
+        dot(g.x, g.z, 3, "#ffc21a");
+    const aim = aimed();
+    if (aim) dot(aim.at[0], aim.at[1], 4.2, PAINT[aim.ink]);
     to.beginPath();
     to.moveTo(r, r - 6 * dpr);
     to.lineTo(r + 4.5 * dpr, r + 5 * dpr);
@@ -2040,8 +2159,9 @@ export function createSite(
 
   /** The light over the place to go to, or an arrow at the edge. */
   function beacon(v: View) {
-    if (!level || ride) return;
-    const [x, z] = goalAt(level);
+    const aim = aimed();
+    if (!aim || ride) return;
+    const [x, z] = aim.at;
     const away = Math.hypot(x - me.x, z - me.z);
     if (away < 3) return;
     const w = over.clientWidth;
@@ -2051,6 +2171,7 @@ export function createSite(
     const edge = 34;
     const seen =
       q && q.x > edge && q.x < w - edge && q.y > 70 && q.y < h - edge;
+    const ink = PAINT[aim.ink];
     pen.fillStyle = "#fff";
     pen.strokeStyle = "rgba(20,16,14,.55)";
     pen.lineWidth = 3;
@@ -2067,16 +2188,24 @@ export function createSite(
     // Behind the small map. There you see where it is, anyway.
     if (seen && q.x < 128 && q.y < 142) return void (pen.globalAlpha = 1);
     if (seen) {
+      // The arrow itself stands in the world. In plain sight that is enough.
+      const to = [x, y + 3, z];
+      const far = Math.hypot(...to.map((c, i) => c - v.eye[i]));
+      if (free(v.eye, to, far > 120 ? 1 : 0.5) > far - 3) {
+        label(q.x, q.y + 15);
+        pen.globalAlpha = 1;
+        return;
+      }
       const top = onto(v)(x, y + 26, z, 0.5);
       if (top) {
         const glow = pen.createLinearGradient(0, q.y, 0, top.y);
-        glow.addColorStop(0, "rgba(255,255,255,.75)");
+        glow.addColorStop(0, ink);
         glow.addColorStop(1, "rgba(255,255,255,0)");
         pen.fillStyle = glow;
         const wide = clamp(q.s * 0.16, 1.5, 7);
         pen.fillRect(q.x - wide / 2, top.y, wide, q.y - top.y);
-        pen.fillStyle = "#fff";
       }
+      pen.fillStyle = ink;
       pen.beginPath();
       pen.moveTo(q.x - 7, q.y - 9);
       pen.lineTo(q.x + 7, q.y - 9);
@@ -2084,6 +2213,7 @@ export function createSite(
       pen.closePath();
       pen.stroke();
       pen.fill();
+      pen.fillStyle = "#fff";
       label(q.x, q.y - 23);
       pen.globalAlpha = 1;
       return;
@@ -2109,6 +2239,7 @@ export function createSite(
     pen.lineTo(-11, 8);
     pen.closePath();
     pen.stroke();
+    pen.fillStyle = ink;
     pen.fill();
     pen.restore();
     label(clamp(ax, 40, w - 40), ay + 24);
@@ -2288,8 +2419,8 @@ export function createSite(
         pen.fill();
       }
     }
-    if (!build.on) lights(v);
-    if (!build.on) beacon(v);
+    if (!build.on && !perch) lights(v);
+    if (!build.on && !perch) beacon(v);
     others.forEach((o) => {
       // Behind a hill you still see where your friends are.
       const high = o.m.kind === "wheel" ? 20 : slim(o.m.kind) ? 1.5 : 9;
@@ -2466,6 +2597,7 @@ export function createSite(
     if (home() && Math.hypot(WISH.x - v.eye[0], WISH.z - v.eye[2]) < 40)
       list.push(golden());
     if (clock - noonAt < 14) list.push(electors());
+    if (!build.on && !flight && !perch) list.push(...arrows(v));
     const away = (m: Machine) =>
       Math.hypot(m.x - v.eye[0], m.y - v.eye[1], m.z - v.eye[2]);
     const all: Array<[number, () => Box[]]> = [];
@@ -2490,6 +2622,28 @@ export function createSite(
     all
       .slice(0, (touch ? 14 : CROWD - 1) - others.size)
       .forEach(([, make]) => list.push(make()));
+    return list;
+  }
+  /** Over every door you can go in, and over what there is to do. */
+  function arrows(v: View) {
+    const list: Box[][] = [];
+    const away = (x: number, y: number, z: number) =>
+      Math.hypot(x - v.eye[0], y - v.eye[1], z - v.eye[2]);
+    for (const g of gates) {
+      const y = e.top(g.x, g.z, roof());
+      const far = away(g.x, y, g.z);
+      if (g.id === "home" && far < 150)
+        list.push(frontDoor(e.top(HOME.x, HOME.z - 1, 60), night));
+      if (g.id === "heart" && far < 190) list.push(bigWheel(wheelAt));
+      if (far < 320) list.push(arrow(g.x, y + g.up, g.z, far, clock, "gate"));
+    }
+    const aim = aimed();
+    if (!aim || aim.ink === "gate" || ride) return list;
+    const [x, z] = aim.at;
+    const y = routeTo ? beaconAt : e.top(x, z, aim.under);
+    const far = away(x, y, z);
+    list.push(arrow(x, y + 2.4, z, far, clock, aim.ink));
+    if (far < 110) list.push(circle(x, y, z, clock, aim.ink));
     return list;
   }
   /** The ring in the railing. It turns three times, and slows down. */
@@ -2632,6 +2786,7 @@ export function createSite(
     last = now;
     if (between) return;
     const t0 = performance.now();
+    if (perch) turning(dt);
     night += clamp(Number(dark) - night, -dt / 2.6, dt / 2.6);
     owed = Math.min(owed + dt, STEP * 4);
     for (; owed >= STEP; owed -= STEP) moment();
@@ -2656,7 +2811,8 @@ export function createSite(
     const t2 = performance.now();
     const v = flight ? flown(eyes(dt)) : eyes(dt);
     last3 = v;
-    if (!flight) target(v);
+    if (!flight && !perch) target(v);
+    else aim = null;
     light.draw(v, crowd(v));
     const t3 = performance.now();
     sketch(v);
@@ -2676,14 +2832,31 @@ export function createSite(
     }
   }
 
+  /** One number moves, and a whole quarter with it. */
+  function turning(dt: number) {
+    perch!.step(dt);
+    if (!perch!.grow.step(dt)) return;
+    // Nobody ends up in a wall. Whoever was there stands on the roof.
+    const near = (m: { x: number; z: number }) =>
+      Math.hypot(m.x - QUARTER.x, m.z - QUARTER.z) < QUARTER.r + 1;
+    for (const m of [...people.map((p) => p.m), ...fleet])
+      if (near(m) && e.solid(m.x, m.y + 0.5, m.z)) m.y = e.top(m.x, m.z);
+  }
+
   /** Keeps the way to the light up to date, a little in every frame. */
   function guide() {
-    if (!level || build.on || (me.kind !== "foot" && me.kind !== "car")) {
+    const aim = aimed();
+    if (
+      !aim ||
+      build.on ||
+      perch ||
+      (me.kind !== "foot" && me.kind !== "car")
+    ) {
       trail = [];
       lead = null;
       return;
     }
-    const old = routeTo && (routeTo.level !== level || routeTo.step !== step);
+    const old = routeTo && routeTo.to !== aim.id;
     // Somebody may have built a house in the middle of the street.
     const stale =
       routeTo &&
@@ -2695,10 +2868,10 @@ export function createSite(
         return Math.abs(t - y) < 2 && !e.solid(x, t + 1, z);
       });
     if (!routeTo || old || stale) {
-      const [x, z] = goalAt(level);
-      beaconAt = e.top(x, z, level.under);
+      const [x, z] = aim.at;
+      beaconAt = e.top(x, z, aim.under);
       route.aim(x, beaconAt, z);
-      routeTo = { level, step, at: clock, changes: e.changes };
+      routeTo = { to: aim.id, at: clock, changes: e.changes };
     }
     route.work(1.2, me.x, me.z);
     if (count % 5) return;
@@ -2722,6 +2895,15 @@ export function createSite(
       if (Math.hypot(x - me.x, z - me.z) < near) {
         if (level.job && step < level.points.length - 1) bell(660, 0.05);
         onward(level);
+      }
+    }
+    if (want) {
+      const near = Math.hypot(want.x - me.x, want.z - me.z);
+      const door = gates.some((g) => g.id === want!.id);
+      if (near < (me.kind !== "foot" ? 8 : door ? 0 : 3.5)) {
+        want = null;
+        bell(784, 0.05);
+        goal();
       }
     }
     for (const l of trip.levels)
@@ -2901,8 +3083,8 @@ export function createSite(
       {
         happened,
         say: tell.say,
-        leave: tell.leave,
-        cook: tell.cook,
+        leave: () => tell.enter("train"),
+        cook: () => tell.enter("soup"),
         lamp: light.lamp,
         guest: () => role === "guest",
       },
@@ -2912,6 +3094,10 @@ export function createSite(
     dust = [];
     ride = null;
     routeTo = null;
+    want = null;
+    perch = null;
+    gates = gatesOf(land);
+    porch = null;
     chart.whole();
     if (reading) read(null);
     if (role !== "guest" && home()) hill.again();
@@ -2933,7 +3119,9 @@ export function createSite(
     chosen = null;
     dark = t.night;
     night = Number(dark);
-    if (role === "guest") return;
+    if (role !== "guest") remember(t);
+  }
+  function remember(t: Trip) {
     try {
       localStorage.setItem("earth-trip", t.id);
     } catch {
@@ -3057,6 +3245,65 @@ export function createSite(
       held.clear();
       stick.x = stick.y = 0;
       flight = yes ? { way: createFlight(e), since: clock } : null;
+    },
+    /**
+     * The wheel by the station. While you hold it, step is called before every
+     * picture. Gives back what shows a figure, or null on a friend's land.
+     */
+    wheel(step: (dt: number) => void) {
+      if (role === "guest") return null;
+      if (me !== walker) sit(walker);
+      held.clear();
+      stick.x = stick.y = 0;
+      const grow = createGrowth((i, m) => {
+        const was = e.cells[i];
+        if (was === m) return;
+        e.paint(i, m);
+        if (role === "host") e.onPut?.(i, was, m);
+      });
+      grow.forget();
+      perch = { step, grow, tilt: 0.9 };
+      stood = look.zoom;
+      look.zoom = 1;
+      look.above = false;
+      // North is up, as on the map.
+      look.yaw = Math.PI;
+      const mine = perch;
+      return {
+        ask(fill: (to: Places, wish: Wish) => void, houses: boolean) {
+          grow.ask(fill, houses);
+        },
+        /** In degrees. 90 is from above. */
+        tilt(deg: number) {
+          mine.tilt = clamp((deg / 180) * Math.PI, 0.24, 1.46);
+        },
+        get tilted() {
+          return ((mine.tilt ?? look.tilt) / Math.PI) * 180;
+        },
+        /** How far the wheel is turned, so the big one turns along. */
+        mark(turns: number) {
+          wheelAt = turns * Math.PI * 2;
+        },
+        look(dx: number, dy: number) {
+          mine.tilt = null;
+          look.yaw -= dx * 0.006;
+          look.tilt = clamp(look.tilt + dy * 0.005, 0.14, 1.46);
+        },
+        zoom(by: number) {
+          look.zoom = clamp(look.zoom / by, 0.35, 1.6);
+        },
+        /** You let go of it, and it stays like that. */
+        leave() {
+          if (perch !== mine) return;
+          // Whatever still grows is there at once.
+          for (let i = 0; i < 40 && grow.step(1); i++);
+          perch = null;
+          look.zoom = stood;
+          look.tilt = 0.12;
+          look.yaw = walker.yaw;
+          void save();
+        },
+      };
     },
     /** The table for building: on, or back to where you stood. */
     building(yes: boolean) {
@@ -3183,12 +3430,7 @@ export function createSite(
         pick(upcoming());
       } else await restore();
       if (gone) return;
-      if (me !== walker) sit(walker);
-      const { x, z, yaw } = land.arrive;
-      Object.assign(walker, { x, z, speed: 0, fall: 0 });
-      walker.y = e.top(walker.x, walker.z, land.far ? land.far + 3 : undefined);
-      walker.yaw = look.yaw = yaw;
-      seen = { x: me.x, y: me.y + 1, z: me.z };
+      put2(land.arrive);
       tell.kind("foot");
       goal();
     },
@@ -3351,22 +3593,54 @@ export function createSite(
       if (!stop) return false;
       // Whoever takes the U-Bahn isn't at work.
       this.quit();
-      if (me !== walker) sit(walker);
-      ride = null;
-      errand = null;
-      Object.assign(walker, {
-        x: stop.x + 0.5,
-        z: stop.z + 0.5,
-        y: e.top(stop.x, stop.z, land.far ? land.far + 3 : undefined),
-        yaw: stop.yaw,
-        speed: 0,
-        fall: 0,
-      });
-      look.yaw = stop.yaw;
-      look.tilt = stop.tilt ?? 0.12;
-      seen = { x: me.x, y: me.y + 1, z: me.z };
+      put2({ ...stop, x: stop.x + 0.5, z: stop.z + 0.5 });
       return true;
     },
+    /** You want to go there. The arrow leads the way, and you go yourself. */
+    head(id: string, at?: { x: number; z: number }) {
+      const spot =
+        gates.find((g) => g.id === id) ?? land.stops.find((q) => q.id === id);
+      const to = spot ?? (at && { ...at, icon: "📍", name: "Your mark" });
+      want = null;
+      if (to) {
+        const { x, z, icon, name } = to;
+        want = { id, icon, name, x, z };
+        bell(740, 0.04);
+      }
+      goal();
+    },
+    /** Whoever is in a hurry takes a taxi: to what you want, or to work. */
+    taxi() {
+      build.close();
+      const to = want;
+      want = null;
+      if (!to) return level ? this.start(level.id) : undefined;
+      const g = gates.find((q) => q.id === to.id);
+      if (g) put2(g.out);
+      else if (!this.travel(to.id)) put2({ ...to, yaw: look.yaw });
+      goal();
+    },
+    /** That one next, from whichever story in this place. You go there. */
+    aim(id: string) {
+      const own = trip.levels.find((l) => l.id === id);
+      const t = own
+        ? trip
+        : TRIPS.find(
+            (q) => q.land === trip.land && q.levels.some((l) => l.id === id),
+          );
+      const l = own ?? t?.levels.find((q) => q.id === id);
+      if (!t || !l) return;
+      if (t !== trip) turnTo(t);
+      want = null;
+      pick(l);
+      goal();
+    },
+    /** How far it is to a yellow arrow, in cells. */
+    to(id: Gate["id"]) {
+      const g = gates.find((q) => q.id === id);
+      return g ? Math.hypot(g.x - me.x, g.z - me.z) : Infinity;
+    },
+    gates: () => gates,
     /** Draws the land, and says where you and your friends are. */
     /** The land from above, never older than a few seconds. */
     map(to: HTMLCanvasElement) {
@@ -3374,7 +3648,25 @@ export function createSite(
         to.width = NX;
         to.height = NZ;
       }
-      to.getContext("2d")!.drawImage(chart.canvas, 0, 0);
+      const pen = to.getContext("2d")!;
+      pen.drawImage(chart.canvas, 0, 0);
+      const aim = aimed();
+      // All of the way, as far as it is known by now.
+      const all = trail.length ? route.path(me.x, me.z, 1600) : [];
+      if (aim && all.length) {
+        pen.beginPath();
+        pen.moveTo(me.x, me.z);
+        all.forEach(([x, , z]) => pen.lineTo(x, z));
+        pen.lineJoin = pen.lineCap = "round";
+        for (const [wide, ink] of [
+          [6.5, "rgba(20,16,14,.55)"],
+          [3.6, PAINT[aim.ink]],
+        ] as const) {
+          pen.lineWidth = wide;
+          pen.strokeStyle = ink;
+          pen.stroke();
+        }
+      }
       return [
         { x: me.x, z: me.z, yaw: look.yaw, you: true },
         ...Array.from(others.values()).map(({ m }) => ({

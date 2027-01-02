@@ -1,6 +1,7 @@
 import dynamic from "next/dynamic";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { nameFrom, pageOf, pictureOf, textOf, ways } from "./github";
+import { Outside } from "./Leave";
 import {
   about,
   ask,
@@ -249,19 +250,18 @@ export function TownHall({
         Your browser asks GitHub directly. No account, and only public ones.
       </p>
       {!!files.length && (
-        <div className={earth.row}>
-          <button type="button" className="ui-btn" onClick={() => void link()}>
-            🔗 Copy the link to this city
-          </button>
-          <a
-            className="ui-btn"
-            href={pageOf(repo())}
-            target="_blank"
-            rel="noreferrer"
-          >
-            On GitHub
-          </a>
-        </div>
+        <>
+          <div className={earth.row}>
+            <button
+              type="button"
+              className="ui-btn"
+              onClick={() => void link()}
+            >
+              🔗 Copy the link to this city
+            </button>
+          </div>
+          <Outside links={[["GitHub", pageOf(repo())]]} />
+        </>
       )}
     </>
   );
@@ -464,8 +464,8 @@ export function Reader({
           </code>
         </pre>
       )}
-      <div className={earth.row}>
-        {!whole && lines.length > FIRST && (
+      {!whole && lines.length > FIRST && (
+        <div className={earth.row}>
           <button
             type="button"
             className="ui-btn"
@@ -473,26 +473,16 @@ export function Reader({
           >
             All {few(lines.length)} lines
           </button>
-        )}
-        <a
-          className="ui-btn"
-          href={pageOf(repo(), path)}
-          target="_blank"
-          rel="noreferrer"
-        >
-          On GitHub
-        </a>
-        {text && (
-          <a
-            className="ui-btn"
-            href={pageOf(repo(), path, "edit")}
-            target="_blank"
-            rel="noreferrer"
-          >
-            ✏️ Suggest a change
-          </a>
-        )}
-      </div>
+        </div>
+      )}
+      <Outside
+        links={[
+          ["GitHub", pageOf(repo(), path)],
+          ...(text
+            ? ([["Suggest a change", pageOf(repo(), path, "edit")]] as const)
+            : []),
+        ]}
+      />
     </>
   );
 }

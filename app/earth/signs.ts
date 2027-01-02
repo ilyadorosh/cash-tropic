@@ -513,7 +513,7 @@ export const STOPS: Stop[] = [
   },
   {
     id: "nuremberg",
-    name: "Nuremberg",
+    name: "University",
     icon: "🌿",
     x: 316,
     z: 386,

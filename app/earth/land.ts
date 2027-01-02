@@ -1,4 +1,3 @@
-import { PIECES } from "./pieces";
 import {
   at,
   type Earth,
@@ -15,6 +14,8 @@ import {
 } from "../engine/matter";
 import { campus, level, reserved } from "./campus";
 import { cliff, field, sown } from "./field";
+import { PIECES } from "./pieces";
+import { quarter } from "./quarter";
 import { beside, fuerth, plain, SIGHTS } from "./sights";
 import { hills as eastern, LAKE, OLD, OLD_Z, out, town, yard } from "./town";
 
@@ -53,9 +54,10 @@ const step = (from: number, to: number, v: number) =>
 /**
  * A meadow, a river from the mountains, a village, behind them the old town on
  * its hills, a campus in the south, and next to it Fürth. All from one number.
+ * And by the station is a quarter that hangs on a number of its own.
  * The older versions are still here, to tell what somebody changed in them.
  */
-export const VERSION = 3;
+export const VERSION = 4;
 export function shape(e: Earth, seed = 7, version = VERSION) {
   const now = version > 1;
   const fields = version > 2;
@@ -116,6 +118,7 @@ export function shape(e: Earth, seed = 7, version = VERSION) {
   campus(cells, high);
   if (now) fuerth(cells, high);
   if (fields) field(cells, high);
+  if (version > 3) quarter(e, high, NX);
 
   // Trees where the hills begin.
   for (let z = 6; z < NZ - 6; z += 5)

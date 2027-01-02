@@ -1,0 +1,89 @@
+// A list to choose from. Names on the left, how it stands on the right.
+.lines {
+  margin: 0 -6px;
+  padding: 0;
+  list-style: none;
+
+  li + li {
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
+  button {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    align-items: center;
+    width: 100%;
+    min-height: 42px;
+    padding: 5px 8px 5px 6px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    &:active {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: -2px;
+    }
+  }
+
+  i {
+    font-size: 17px;
+    font-style: normal;
+    line-height: 1;
+    text-align: center;
+  }
+
+  span {
+    min-width: 0;
+    padding-left: 6px;
+  }
+
+  b {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  small {
+    display: block;
+    color: var(--ui-soft);
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+
+  em {
+    padding-left: 10px;
+    color: var(--ui-soft);
+    font-size: 12.5px;
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    &::after {
+      margin-left: 7px;
+      opacity: 0.5;
+      content: "›";
+    }
+  }
+
+  [aria-current] em {
+    color: #7fd88f;
+
+    &::after {
+      content: none;
+    }
+  }
+}

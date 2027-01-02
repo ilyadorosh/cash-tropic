@@ -18,10 +18,13 @@ import { Hints, useSkills } from "./Hints";
 import { RING } from "./land";
 import { Credits } from "./Credits";
 import { chats } from "./chats";
-import { Deck, type World } from "./Deck";
+import type { Go } from "./Atlas";
+import { Deck } from "./Deck";
+import { Leave, type World } from "./Leave";
+import { type Line, Lines } from "./Lines";
 import { Journey } from "./Journey";
 import { NoPicture } from "./NoPicture";
-import { LANDS, type Trip, TRIPS } from "./lands";
+import { LANDS, STATIONS, type Trip, TRIPS } from "./lands";
 import type { Level } from "./levels";
 import { ahead, EMPTY, PARTS } from "./purse";
 import { ask as askFor, nameOf, part, repo, signed } from "./repo";
@@ -55,6 +58,7 @@ import styles from "./earth.module.scss";
 
 /** Only whoever cooks needs a kitchen. */
 const Kitchen = dynamic(() => import("../soup/Kitchen"), { ssr: false });
+const Quarter = dynamic(() => import("./Quarter"), { ssr: false });
 
 const KEYS: Record<string, string> = {
   w: "up",
@@ -108,11 +112,11 @@ const SAID: Record<string, string> = { "▲": "Up", "▼": "Down" };
 /** How much of the display you see. Everybody likes that differently. */
 const SEEN = ["Faint", "Soft", "Clear"];
 const SEEN_AT = "earth-seen";
-/** Where the button is, and how far it is out while you play. */
+/** Where the button is. */
 const DECK_AT = "earth-deck";
 /** What was said lately. */
 const LOG_AT = "earth-log";
-/** From here on it is a menu, and work has to wait. */
+/** This far out it is the map, and the city waits. */
 const OUT = 3;
 const store = (at: string, what: unknown) => {
   try {
@@ -133,14 +137,16 @@ function address(id: Trip["id"]) {
   );
 }
 
-/** Pages of this site that are worlds of their own. */
+/** Pages of this site. They are not part of the game, so you leave it first. */
 const PAGES: Array<[icon: string, name: string, what: string, to: string]> = [
-  ["❤️", "Act in Love", "Where all of this begins", "/"],
+  ["❤️", "Front page", "Where all of this begins", "/"],
   ["🥣", "Soup", "Five plants, a pot, and what a cell needs", "/soup"],
   ["💗", "One number", "A coin rolls around a coin, and draws a heart", "/t"],
   ["🦎", "Gecko", "It grows back when you hurt it", "/nca/player"],
   ["🏝️", "Island", "Everything here as a place", "/world"],
 ];
+
+const landOf = (id: Trip["id"]) => TRIPS.find((t) => t.id === id)!.land;
 
 export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   const router = useRouter();
@@ -177,6 +183,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     night: false,
     busy: false,
     purse: EMPTY,
+    want: null,
   });
   /** How the last job went, until you have read it. */
   const [payday, setPayday] = useState<Payday | null>(null);
@@ -198,10 +205,11 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   const [seen, setSeen] = useState(1);
   /** Nothing but the picture. */
   const [bare, setBare] = useState(false);
-  /** How far the deck is out, and where it goes back to: here, and building. */
-  const [step, setStep] = useState(1);
-  const [rest, setRest] = useState([1, 2]);
+  /** How far the deck is out. Nothing of it, unless you want something. */
+  const [step, setStep] = useState(0);
   const [spot, setSpot] = useState(0.5);
+  /** You are in bed, and the clock runs on. */
+  const [asleep, setAsleep] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const [talks, setTalks] = useState<World[]>([]);
   const [look, setLook] = useState("");
@@ -224,7 +232,8 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   /** What the phone does when you move it: steer and look, or show the way. */
   const [tilt, setTilt] = useState<"" | "lean" | "north">("");
   const building = grip.on;
-  const back = rest[building ? 1 : 0];
+  // Whoever builds needs the houses all the time.
+  const back = building ? 2 : 0;
   const out = step >= OUT;
   const open = !!(page || reading || chat || door || out);
   /** The same, for handlers that were made long ago. */
@@ -251,12 +260,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   function pull(to: number) {
     setStep(to);
     learn("pull");
-    if (to >= OUT) return document.exitPointerLock?.();
-    setRest((old) => {
-      const now = building ? [old[0], to] : [to, old[1]];
-      store(DECK_AT, { rest: now, spot });
-      return now;
-    });
+    if (to >= OUT) document.exitPointerLock?.();
   }
   function unfold(to = OUT) {
     shut();
@@ -286,10 +290,6 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
       setVoice(sound());
       setLog(JSON.parse(localStorage.getItem(LOG_AT) ?? "[]"));
       const was = JSON.parse(localStorage.getItem(DECK_AT) ?? "{}");
-      if (Array.isArray(was.rest)) {
-        setRest(was.rest);
-        setStep(was.rest[0]);
-      }
       if (was.spot >= 0) setSpot(was.spot);
     } catch {
       // Then it stays in the middle.
@@ -341,8 +341,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
         },
         build: setGrip,
         kept: setKept,
-        leave: () => unfold(),
-        cook: () => show("soup"),
+        enter: show,
         kind: (k) => {
           setKind(k);
           if (k !== "foot") document.exitPointerLock?.();
@@ -414,7 +413,8 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
           if (was) shut();
           return was;
         },
-        you: () => unfold(),
+        // Your own back is where your pockets are.
+        you: () => unfold(2),
         can: learn,
       },
     );
@@ -645,7 +645,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     setKind(site.current?.mode() ?? "foot");
   }
   /** By S-Bahn. The ride is as long as it takes, and never too short to see. */
-  async function leave(id: Trip["id"], again = false) {
+  async function rideTo(id: Trip["id"], again = false) {
     const trip = TRIPS.find((t) => t.id === id)!;
     const code = id === "repo";
     const to = code ? { ...trip, name: wanted() } : trip;
@@ -653,7 +653,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
       shut();
       return setSaid("You are together here. Go home first, then travel.");
     }
-    if (journey || (id === goal.trip && !again))
+    if (journey || (trip.land === landOf(goal.trip) && !again))
       return code && !journey ? show("repo") : shut();
     shut();
     setHere("");
@@ -675,6 +675,49 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
       if (code && trouble()) show("repo");
     }, 620);
   }
+  /** On the map you say where you want to go. Then you go there. */
+  const go: Go = {
+    head(id, at) {
+      // The same place once more: never mind.
+      const same = id !== "mark" && goal.want?.id === id;
+      site.current?.head(same ? "" : id, at);
+      if (!same) shut();
+    },
+    aim(id) {
+      setLater("");
+      setPayday(null);
+      site.current?.aim(id);
+      shut();
+    },
+    ride(id) {
+      const land = landOf(id);
+      if (land === landOf(goal.trip)) return shut();
+      if ((site.current?.to("train") ?? 99) < 7) return void rideTo(id);
+      site.current?.head("train");
+      shut();
+      const to = TRIPS.find((t) => t.id === id)!;
+      setSaid(
+        `🚆 ${to.name}: the S-Bahn goes there. This way to the platform.`,
+      );
+    },
+    taxi() {
+      site.current?.taxi();
+      setKind(site.current?.mode() ?? "foot");
+      shut();
+    },
+    work(id) {
+      setWon(null);
+      shut();
+      work(id);
+    },
+  };
+  /** Whoever sleeps wakes up when the light has changed. */
+  function sleep() {
+    shut();
+    setAsleep(true);
+    setTimeout(() => site.current?.dusk(!goal.night), 700);
+    setTimeout(() => setAsleep(false), 3200);
+  }
   function clear(on: boolean) {
     setBare(on);
     // An iPhone can't do this. There the buttons are gone all the same.
@@ -690,7 +733,6 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     document.addEventListener("fullscreenchange", left);
     return () => document.removeEventListener("fullscreenchange", left);
   }, []);
-  // Whoever builds needs more of it.
   useEffect(() => {
     setStep(opened.current.back);
   }, [building]);
@@ -831,47 +873,49 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   // One line at the top: what just worked, or what there is to do.
   const now = won
     ? { icon: "✓", text: won.after }
-    : building
-      ? {
-          icon: grip.icon || "🏗️",
-          text: grip.name
-            ? [grip.name, grip.text].filter(Boolean).join(" · ")
-            : touch
-              ? "Add something, or touch a house and pull"
-              : "Add something, or drag a house",
-        }
-      : plan
+    : goal.want && !building
+      ? { icon: goal.want.icon, text: goal.want.name }
+      : building
         ? {
-            icon: "📣",
-            text:
-              heard < plan.all.length
-                ? `Listen to everybody: ${heard} of ${plan.all.length}`
-                : `${glad} of ${plan.all.length} have their wish`,
+            icon: grip.icon || "🏗️",
+            text: grip.name
+              ? [grip.name, grip.text].filter(Boolean).join(" · ")
+              : touch
+                ? "Add something, or touch a house and pull"
+                : "Add something, or drag a house",
           }
-        : kind === "borer" && !facts.closed
+        : plan
           ? {
-              icon: "🌀",
-              text: facts.parts
-                ? `The ring is ${Math.floor((facts.parts / RING.parts) * 100)}% dug`
-                : "Dive to the lights, and follow them",
+              icon: "📣",
+              text:
+                heard < plan.all.length
+                  ? `Listen to everybody: ${heard} of ${plan.all.length}`
+                  : `${glad} of ${plan.all.length} have their wish`,
             }
-          : goal.level
+          : kind === "borer" && !facts.closed
             ? {
-                icon: goal.level.icon,
-                text:
-                  goal.step && goal.level.points
-                    ? `${goal.level.title} · ${goal.step}/${goal.level.points.length}`
-                    : goal.level.title,
+                icon: "🌀",
+                text: facts.parts
+                  ? `The ring is ${Math.floor((facts.parts / RING.parts) * 100)}% dug`
+                  : "Dive to the lights, and follow them",
               }
-            : bareRepo
-              ? { icon: "🐙", text: "Choose a repository" }
-              : { icon: "🚆", text: "Everything done here. Where to next?" };
+            : goal.level
+              ? {
+                  icon: goal.level.icon,
+                  text:
+                    goal.step && goal.level.points
+                      ? `${goal.level.title} · ${goal.step}/${goal.level.points.length}`
+                      : goal.level.title,
+                }
+              : bareRepo
+                ? { icon: "🐙", text: "Choose a repository" }
+                : { icon: "🚆", text: "Everything done here. Where to next?" };
   useEffect(() => {
     setQuiet(false);
     const t = setTimeout(() => setQuiet(true), 5000);
     return () => clearTimeout(t);
   }, [now.text, kind, open]);
-  const away = !!journey || credits;
+  const away = !!journey || credits || page === "leave" || page === "heart";
   /** Somebody has work for you, or says how it went. */
   const asked =
     !!goal.level?.job &&
@@ -886,16 +930,6 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     setCredits(true);
   };
   const act = foot ? facts.near : kind === "drone" ? "Land" : "Get out";
-  /** A place on this map. Whoever goes there wants to do what there is to do. */
-  const travel = (id: string) => {
-    const l = TRIPS.find((t) => t.id === goal.trip)!.levels.find(
-      (q) => q.start === id && !goal.done.includes(q.id) && !q.side,
-    );
-    if (l && goal.level?.start !== id) site.current?.start(l.id);
-    else site.current?.travel(id);
-    setKind(site.current?.mode() ?? "foot");
-    shut();
-  };
   const copyLink = async () => {
     const stop = site.current!.nearest();
     const url = `${location.origin}/game?mode=earth&at=${stop.id}`;
@@ -933,23 +967,79 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     void site.current?.again();
     setMine(null);
   };
+  const turn = (on: boolean) => (on ? "On" : "Off");
   /** What you rarely need, and how it all looks. */
-  const extras: World[] = [
+  const settings: Line[] = [
+    {
+      icon: goal.night ? "🌙" : "☀️",
+      name: "Time of day",
+      value: goal.night ? "Night" : "Day",
+      go: () => site.current?.dusk(!goal.night),
+    },
+    {
+      icon: ["🗣️", "💬", "🤫"][voice],
+      name: "Voices",
+      value: SOUND[voice],
+      go() {
+        const next = (voice + 1) % SOUND.length;
+        setVoice(next);
+        setSound(next);
+      },
+    },
+    {
+      icon: "👔",
+      name: "Look",
+      value: look,
+      go: () => setLook(wearing("next")),
+    },
     {
       icon: "🪟",
-      name: `Glass: ${SEEN[seen]?.toLowerCase()}`,
-      what: "",
+      name: "Glass",
+      value: SEEN[seen],
       go() {
         const next = (seen + 1) % SEEN.length;
         setSeen(next);
         store(SEEN_AT, next);
       },
     },
+    ...(touch
+      ? [
+          {
+            icon: "📱",
+            name: steered(kind) ? "Steer by tilting" : "Tilt to look",
+            value: turn(tilt === "lean"),
+            go: () => void lean("lean"),
+          },
+          {
+            icon: "🧭",
+            name: "Compass",
+            what: "Hold it up like a window",
+            value: turn(tilt === "north"),
+            go: () => void lean("north"),
+          },
+        ]
+      : []),
     {
-      icon: "👔",
-      name: `Look: ${look}`,
-      what: "",
-      go: () => setLook(wearing("next")),
+      icon: "🖼️",
+      name: "Only the picture",
+      what: "No buttons. Tap ⌃ to get them back",
+      go() {
+        shut();
+        clear(true);
+      },
+    },
+    {
+      icon: "🔧",
+      name: "Garage",
+      what: "Better parts for your machines",
+      value: `${goal.purse.money.toLocaleString("en")} €`,
+      go: () => show("garage"),
+    },
+    {
+      icon: "👥",
+      name: "Dig together",
+      what: "Friends come to your land",
+      go: () => show("friends"),
     },
     ...(goal.trip === "repo"
       ? [
@@ -981,20 +1071,13 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
         ]
       : []),
     {
-      icon: ["🗣️", "💬", "🤫"][voice],
-      name: `Voices: ${SOUND[voice].toLowerCase()}`,
-      what: "",
-      go() {
-        const next = (voice + 1) % SOUND.length;
-        setVoice(next);
-        setSound(next);
-      },
-    },
-    {
       icon: "📍",
       name: "Link to this place",
       what: "Copies it",
-      go: () => void copyLink(),
+      go() {
+        shut();
+        void copyLink();
+      },
     },
     {
       icon: "📊",
@@ -1024,6 +1107,43 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
         ]
       : []),
   ];
+  /** Behind your own front door. */
+  const rooms: Line[] = [
+    {
+      icon: "🛏️",
+      name: goal.night ? "Sleep until morning" : "Sleep until evening",
+      what: goal.night ? "The bakery opens early" : "Then the lanterns are out",
+      go: sleep,
+    },
+    ...settings.filter((l) => /^(Garage|Dig together|Look)$/.test(l.name)),
+    {
+      icon: "🎛️",
+      name: "Everything else",
+      what: "Voices, glass, speed, a new land",
+      go: () => show("settings"),
+    },
+  ];
+  /** What leaves from this platform. */
+  const trains: Line[] = STATIONS.map((t) => {
+    const here = t.land === landOf(goal.trip);
+    const main = TRIPS.filter((q) => q.land === t.land)
+      .flatMap((q) => q.levels)
+      .filter((l) => !l.side);
+    const done = main.filter((l) => goal.done.includes(l.id)).length;
+    return {
+      icon: t.icon,
+      name: t.name,
+      what: t.line,
+      value: here
+        ? "You are here"
+        : main.length
+          ? `${done}/${main.length}`
+          : "",
+      on: here,
+      go: () =>
+        here ? (t.id === "repo" ? show("repo") : shut()) : void rideTo(t.id),
+    };
+  });
 
   const sheet = door ? (
     <Sheet
@@ -1035,7 +1155,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
       <Reader
         path={door}
         go={visitFile}
-        visit={() => void leave("repo", true)}
+        visit={() => void rideTo("repo", true)}
       />
     </Sheet>
   ) : page === "repo" ? (
@@ -1047,7 +1167,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     >
       <TownHall
         go={visitFile}
-        visit={() => void leave("repo", true)}
+        visit={() => void rideTo("repo", true)}
         say={setSaid}
       />
     </Sheet>
@@ -1067,6 +1187,19 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   ) : page === "speed" ? (
     <Sheet title="Speed" close={shut} key="speed">
       <Speed read={meter} race={race} />
+    </Sheet>
+  ) : page === "train" ? (
+    <Sheet title="🚆 S-Bahn" close={shut} size="tall" key="train">
+      <Lines name="Where it goes" all={trains} />
+    </Sheet>
+  ) : page === "home" ? (
+    <Sheet title="🏠 Home" close={shut} key="home">
+      <p>Saved. It all stays the way you leave it.</p>
+      <Lines name="At home" all={rooms} />
+    </Sheet>
+  ) : page === "settings" ? (
+    <Sheet title="Settings" close={shut} size="tall" key="settings">
+      <Lines name="Settings" all={settings} />
     </Sheet>
   ) : page === "garage" ? (
     <Sheet title="Garage" close={shut} key="garage">
@@ -1170,9 +1303,10 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
       data-touch={touch || undefined}
       data-seen={SEEN[seen]?.toLowerCase()}
       data-out={out || undefined}
-      data-brief={step === 5 || undefined}
+      data-gone={page === "leave" || undefined}
       data-bare={bare || undefined}
       data-asked={asked || undefined}
+      data-knob={spot > 0.62 ? "right" : undefined}
     >
       <div ref={scene} className={styles.scene}>
         <canvas
@@ -1193,6 +1327,36 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
         </div>
       </div>
       {page === "soup" && <Kitchen back={shut} />}
+      {page === "heart" && ready && (
+        <Quarter
+          site={site.current!}
+          push={(x, y) => {
+            if (scene.current)
+              scene.current.style.transform =
+                x || y ? `translate(${-x}px, ${-y}px)` : "";
+          }}
+          back={shut}
+        />
+      )}
+      {page === "leave" && (
+        <Leave
+          back={shut}
+          groups={[
+            [
+              "Pages",
+              PAGES.map(([icon, name, what, to]) => ({
+                icon,
+                name,
+                what,
+                go: () => router.push(to),
+              })),
+            ],
+            ["Chats", talks],
+            ["Games", worlds],
+          ]}
+        />
+      )}
+      {asleep && <i className={styles.asleep} aria-hidden="true" />}
       {!ready && !broken && <p className={styles.wait}>Shaping the land…</p>}
       {broken && <NoPicture why={broken} />}
       {ready && !sheet && !away && (
@@ -1206,16 +1370,18 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
           at={spot}
           place={(at) => {
             setSpot(at);
-            store(DECK_AT, { rest, spot: at });
+            store(DECK_AT, { spot: at });
           }}
-          high={(px) => root.current!.style.setProperty("--bar", `${px}px`)}
+          high={(px) => root.current?.style.setProperty("--bar", `${px}px`)}
           push={(px, held) => {
             if (!scene.current) return;
-            // The city makes room, and comes along with your finger.
+            // The city makes room, and comes along with your finger. On a wide
+            // screen the map stands next to you, and nothing has to move.
+            if (innerWidth >= 700) px = 0;
             const { style } = scene.current;
             style.transition = held ? "none" : "";
             style.transform = px ? `translateY(${-px * 0.3}px)` : "";
-            root.current!.toggleAttribute("data-held", held && px > 4);
+            root.current?.toggleAttribute("data-held", held);
           }}
           bare={bare}
           clear={clear}
@@ -1235,30 +1401,12 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
           ours={whose === "ours"}
           ask={ask}
           copy={copy}
-          dusk={(on) => site.current?.dusk(on)}
           tilt={tilt}
           lean={(how) => void lean(how)}
           open={show}
           goal={goal}
-          start={(id) => {
-            setWon(null);
-            shut();
-            work(id);
-          }}
-          travel={travel}
-          leave={(id) => void leave(id)}
+          go={go}
           plan={plan}
-          worlds={[
-            ...PAGES.map(([icon, name, what, to]) => ({
-              icon,
-              name,
-              what,
-              go: () => router.push(to),
-            })),
-            ...worlds,
-          ]}
-          chats={talks}
-          extras={extras}
           log={log}
         />
       )}
@@ -1278,8 +1426,8 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
               type="button"
               className={styles.goal}
               data-won={!!won || undefined}
-              aria-label={`${now.text}. Open the Brief`}
-              onClick={() => (bareRepo ? show("repo") : unfold(5))}
+              aria-label={`${now.text}. Open the map`}
+              onClick={() => (bareRepo ? show("repo") : unfold())}
             >
               <span aria-hidden="true">{now.icon}</span>
               <b key={now.text}>{now.text}</b>

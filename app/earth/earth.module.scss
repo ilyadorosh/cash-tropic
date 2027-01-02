@@ -98,6 +98,41 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   pointer-events: none;
 }
 
+// Only if somebody put the button over there.
+.root[data-knob="right"] .side {
+  bottom: calc(
+    12px + max(var(--bar), var(--knob)) + env(safe-area-inset-bottom)
+  );
+}
+
+// The game is over for now: the picture loses its colour.
+.root[data-gone] .scene {
+  filter: grayscale(1) brightness(0.62);
+  transition: filter 0.5s;
+}
+
+// Good night.
+.asleep {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: #07080c;
+  animation: asleep 3.2s both;
+  pointer-events: none;
+}
+
+@keyframes asleep {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  22%,
+  66% {
+    opacity: 1;
+  }
+}
+
 .wait {
   position: absolute;
   inset: 0;
@@ -139,6 +174,14 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   --rest: 0.62;
   // The glass of everything that comes out at the bottom.
   --dark: 0.62;
+  // On wide screens the map is a panel, and this is how wide it is.
+  --full: min(620px, 100%);
+  // Nothing stands lower than the top of the button.
+  --knob: 66px;
+
+  @media (min-width: 1080px) {
+    --full: 730px;
+  }
   // How much room that takes while you play.
   --bar: 58px;
 
@@ -228,8 +271,8 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
     opacity: var(--rest);
   }
 
-  // It says the same, and more of it.
-  .root[data-brief] & > button {
+  // The map below says the same, and more of it.
+  .root[data-out] & > button {
     opacity: 0;
     pointer-events: none;
   }

@@ -151,7 +151,7 @@ test("floors stack, and a tower can be copied and pasted", () => {
   const e = world();
   e.load = 20_000;
   const all = e.matter();
-  const m = start("lifter", 185, 160, e);
+  const m = start("lifter", 150, 160, e);
   m.y = 90;
   const floor = PIECES[0].piece;
   for (let i = 0; i < 6; i++) {
@@ -159,10 +159,10 @@ test("floors stack, and a tower can be copied and pasted", () => {
     assert.ok(e.build(floor, s.x, s.y, s.z));
   }
   const base = spot(m, e, floor).y;
-  const tower = e.copy(185, base - 9, 160, 14)!;
+  const tower = e.copy(150, base - 9, 160, 14)!;
   assert.equal(tower.h, 36);
   assert.equal(tower.cost, floor.cost * 6);
-  m.x = 220;
+  m.x = 120;
   const s = spot(m, e, turned(tower));
   assert.ok(e.build(turned(tower), s.x, s.y, s.z));
   assert.equal(e.load, 20_000 - floor.cost * 12);
