@@ -1,0 +1,402 @@
+/* The paper and the colours of the front page. The figure stands directly on the
+   page, and the wheel lies under the thumb. */
+.root {
+  --page: #f7ecd8;
+  --paper: #fffaf0;
+  --ink: #181410;
+  --soft: #6d6255;
+  --coral: #ea4433;
+  --line: rgba(24, 20, 16, 0.14);
+  --lift:
+    0 1px 0 #fff inset, 0 10px 26px -10px rgba(70, 40, 10, 0.34),
+    0 1px 3px rgba(70, 40, 10, 0.16);
+
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  background: radial-gradient(
+    130% 80% at 50% 42%,
+    #fdf6e8,
+    var(--page) 62%,
+    #efe0c6
+  );
+  color: var(--ink);
+  font:
+    14px/1.35 "Helvetica Neue",
+    system-ui,
+    sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+
+  *,
+  *::before {
+    box-sizing: border-box;
+  }
+
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--coral);
+    outline-offset: 2px;
+  }
+}
+
+:global(html[data-night]) .root {
+  --page: #15110e;
+  --paper: #2a231c;
+  --ink: #efe2ca;
+  --soft: #a59783;
+  --coral: #ff7463;
+  --line: rgba(239, 226, 202, 0.16);
+  --lift:
+    0 1px 0 rgba(255, 240, 215, 0.09) inset, 0 12px 28px -8px rgba(0, 0, 0, 0.8);
+
+  background: radial-gradient(
+    130% 80% at 50% 42%,
+    #241d17,
+    var(--page) 66%,
+    #0e0b09
+  );
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  canvas {
+    display: block;
+  }
+}
+
+/* ── what it is, and what comes out ── */
+.head {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  gap: 3px 10px;
+  padding: max(12px, env(safe-area-inset-top)) 16px 6px 12px;
+  pointer-events: none;
+
+  a,
+  button {
+    pointer-events: auto;
+  }
+
+  h1 {
+    margin: 1px 0 0;
+    font-family: var(--syne), "Arial Black", system-ui, sans-serif;
+    font-size: 17px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+}
+
+.home {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-top: -5px;
+  border-radius: 50%;
+  color: var(--soft);
+  font-size: 25px;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.formula {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: var(--soft);
+  font:
+    12px/1.55 ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-line;
+
+  span {
+    white-space: pre-wrap;
+  }
+
+  button {
+    border-bottom: 1px dotted currentcolor;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+
+    &[aria-pressed="true"] {
+      border-bottom-style: solid;
+      color: var(--coral);
+      font-weight: 700;
+    }
+  }
+}
+
+.comes {
+  padding-top: 1px;
+  font-family: var(--syne), system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sorry {
+  position: absolute;
+  inset: 40% 24px auto;
+  text-align: center;
+}
+
+/* ── the wheel ── */
+.foot {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  width: min(100%, 400px);
+  padding: 0 18px max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.says {
+  min-height: 2.7em;
+  margin: 0 0 6px;
+  align-content: end;
+  color: var(--soft);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+
+.figures {
+  display: flex;
+  margin-bottom: 12px;
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 34px;
+    font-size: 19px;
+    opacity: 0.5;
+    transition:
+      transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1),
+      opacity 0.2s;
+
+    &[aria-current] {
+      opacity: 1;
+      transform: scale(1.3);
+    }
+  }
+}
+
+.wheel {
+  position: relative;
+  width: 172px;
+  height: 172px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: var(--lift);
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  /* Sixty fine lines, like around a lens. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: repeating-conic-gradient(
+      from -0.5deg,
+      var(--ink) 0 1deg,
+      transparent 0 6deg
+    );
+    opacity: 0.28;
+    mask: radial-gradient(
+      closest-side,
+      transparent calc(100% - 4.5px),
+      #000 calc(100% - 4px)
+    );
+  }
+
+  > i {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 50%;
+      width: 8px;
+      height: 8px;
+      margin-left: -4px;
+      border-radius: 50%;
+      background: var(--coral);
+      box-shadow: 0 0 0 2px var(--paper);
+    }
+  }
+
+  button {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 42px;
+    color: var(--soft);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  svg {
+    height: 10px;
+    fill: currentcolor;
+  }
+
+  [data-does="side"] {
+    top: 11px;
+    left: calc(50% - 27px);
+  }
+
+  [data-does="play"] {
+    bottom: 11px;
+    left: calc(50% - 27px);
+  }
+
+  [data-does="back"] {
+    top: calc(50% - 21px);
+    left: 6px;
+  }
+
+  [data-does="next"] {
+    top: calc(50% - 21px);
+    right: 6px;
+  }
+
+  [data-does="take"] {
+    inset: 53px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: auto;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--page);
+    color: var(--ink);
+    letter-spacing: 0;
+    line-height: 1.1;
+    text-transform: none;
+
+    small {
+      color: var(--soft);
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    b {
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+  }
+}
+
+/* A wide screen has the wheel next to the figure. */
+@media (min-aspect-ratio: 1 / 1) {
+  .head {
+    right: auto;
+    grid-template-columns: 30px auto auto;
+  }
+
+  .comes {
+    padding-left: 14px;
+  }
+
+  .foot {
+    top: 0;
+    right: 0;
+    left: auto;
+    align-content: center;
+    width: min(38vw, 360px);
+    padding: 12px 24px;
+    transform: none;
+  }
+
+  .figures button {
+    width: 36px;
+  }
+}
+@media (min-aspect-ratio: 1 / 1) and (max-height: 460px) {
+  .foot {
+    width: 300px;
+  }
+
+  .wheel {
+    transform: scale(0.9);
+  }
+
+  .says {
+    min-height: 0;
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .head {
+    padding: 26px 24px;
+
+    h1 {
+      font-size: 24px;
+    }
+  }
+
+  .comes {
+    font-size: 20px;
+  }
+}
+/* The smallest phones. */
+@media (max-width: 350px) {
+  .head h1,
+  .comes {
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .figures button {
+    transition: none;
+  }
+}
