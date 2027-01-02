@@ -3,13 +3,12 @@ import {
   at,
   type Earth,
   GLASS,
-  inside,
   isBuilt,
+  keyOf,
   LAMP,
   LEAF,
-  NX,
   NY,
-  NZ,
+  placeOf,
   ROAD,
   TIMBER,
   WATER,
@@ -157,7 +156,7 @@ function whole(e: Earth, x: number, y: number, z: number) {
   const list: number[] = [];
   const look = (a: number, b: number, c: number) => {
     if (Math.abs(a - x) > FAR || Math.abs(c - z) > FAR) return;
-    if (!inside(a, b, c) || list.length > 20_000) return;
+    if (!e.holds(a, b, c) || list.length > 20_000) return;
     const i = at(a, b, c);
     if (seen.has(i) || !isBuilt(e.cells[i])) return;
     seen.add(i);
@@ -165,7 +164,7 @@ function whole(e: Earth, x: number, y: number, z: number) {
   };
   look(x, y, z);
   for (let k = 0; k < list.length; k++) {
-    const [a, b, c] = place(list[k]);
+    const [a, b, c] = e.spot(list[k]);
     look(a + 1, b, c);
     look(a - 1, b, c);
     look(a, b + 1, c);
@@ -175,11 +174,6 @@ function whole(e: Earth, x: number, y: number, z: number) {
   }
   return list;
 }
-const place = (i: number) => [
-  i % NX,
-  Math.floor(i / NX) % NY,
-  Math.floor(i / (NX * NY)),
-];
 
 /** Counts what people care about, in and right around the box. */
 export function count(e: Earth, box: Plan["box"]): Counts {
@@ -193,12 +187,10 @@ export function count(e: Earth, box: Plan["box"]): Counts {
     top: 0,
     built: 0,
   };
-  for (let z = Math.max(0, z0 - ROUND); z <= Math.min(NZ - 1, z1 + ROUND); z++)
-    for (
-      let x = Math.max(0, x0 - ROUND);
-      x <= Math.min(NX - 1, x1 + ROUND);
-      x++
-    ) {
+  const [west, east] = [x0 - ROUND, x1 + ROUND];
+  const [north, south] = [z0 - ROUND, z1 + ROUND];
+  for (let z = Math.max(e.z0, north); z <= Math.min(e.z1 - 1, south); z++)
+    for (let x = Math.max(e.x0, west); x <= Math.min(e.x1 - 1, east); x++) {
       const within = x >= x0 && x <= x1 && z >= z0 && z <= z1;
       /** How many free cells since the last floor. */
       let free = -1;
@@ -241,10 +233,11 @@ export function ask(
 ): Plan {
   const list = isBuilt(e.get(x, y, z)) ? whole(e, x, y, z) : [];
   const house = list.length > 40;
-  const box: Plan["box"] = [NX, NY, NZ, 0, 0, 0];
+  const [far, low] = [Infinity, -Infinity];
+  const box: Plan["box"] = [far, far, far, low, low, low];
   if (house)
     list.forEach((i) =>
-      place(i).forEach((v, k) => {
+      e.spot(i).forEach((v, k) => {
         box[k] = Math.min(box[k], v);
         box[k + 3] = Math.max(box[k + 3], v);
       }),
@@ -252,10 +245,10 @@ export function ask(
   else {
     const g = e.top(x, z, y + 2);
     box.splice(0, 6, x - 7, g, z - 7, x + 7, Math.min(NY - 1, g + 12), z + 7);
-    box[0] = Math.max(0, box[0]);
-    box[2] = Math.max(0, box[2]);
-    box[3] = Math.min(NX - 1, box[3]);
-    box[5] = Math.min(NZ - 1, box[5]);
+    box[0] = Math.max(e.x0, box[0]);
+    box[2] = Math.max(e.z0, box[2]);
+    box[3] = Math.min(e.x1 - 1, box[3]);
+    box[5] = Math.min(e.z1 - 1, box[5]);
   }
   const luck = mix(box[0] * 7919 + box[2] * 104729 + e.changes);
   const some: Wish[] = ["light", "tree", "path", "window", "home"];
@@ -276,7 +269,9 @@ export function ask(
     at: meet,
     base: count(e, box),
     old: house
-      ? list.filter((_, k) => k % every === 0).flatMap((i) => [i, e.cells[i]])
+      ? list
+          .filter((_, k) => k % every === 0)
+          .flatMap((i) => [keyOf(...e.spot(i)), e.cells[i]])
       : [],
     have: [],
   };
@@ -293,7 +288,7 @@ export function measure(e: Earth, p: Plan): number[] {
     if (w === "keep") {
       let left = 0;
       for (let k = 0; k < p.old.length; k += 2)
-        if (e.cells[p.old[k]] === p.old[k + 1]) left++;
+        if (e.get(...placeOf(p.old[k])) === p.old[k + 1]) left++;
       return left * 10 >= p.old.length ? 1 : 0;
     }
     return Math.max(0, Math.min(need, now[w] - p.base[w]));
@@ -342,7 +337,7 @@ export function waysTo(
     const steps = far[key(x, z)];
     WAYS.forEach(([a, b], way) => {
       const k = key(x + a, z + b);
-      if (k < 0 || far[k] >= 0 || !inside(x + a, 0, z + b)) return;
+      if (k < 0 || far[k] >= 0 || !e.holds(x + a, 0, z + b)) return;
       const t = e.top(x + a, z + b, y + 2);
       // One step up or down, dry feet, and room for the head.
       if (Math.abs(t - y) > 1 || e.solid(x + a, t + 1, z + b)) return;

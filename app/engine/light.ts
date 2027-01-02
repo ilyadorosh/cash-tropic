@@ -1,9 +1,11 @@
 import {
+  at,
   B,
   BX,
   BY,
   type Earth,
   HOT,
+  keyOf,
   LAMP,
   NX,
   NY,
@@ -794,8 +796,10 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
   const shines = new Uint8Array(fx * fy * fz);
   const sum4 = new Float32Array(fx * fy * fz);
   const glow = new Uint8Array(fx * fy * fz);
-  /** Lights that are not made of cells. */
+  /** Lights that are not made of cells, wherever they are in the land. */
   const more = new Map<number, number>();
+  const block = (x: number, y: number, z: number) =>
+    keyOf(Math.floor(x / 4), Math.floor(y / 4), Math.floor(z / 4));
   const FAR = 5;
   const FALL: Array<[number, number, number, number]> = [];
   for (let c = -FAR; c <= FAR; c++)
@@ -853,7 +857,10 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
           hot += SHINE[m];
         }
       }
-    hot += more.get(x + fx * (y + fy * z)) ?? 0;
+    if (more.size) {
+      const [a, , c] = earth.spot(x * 4 + NX * NY * z * 4);
+      hot += more.get(block(a, y * 4, c)) ?? 0;
+    }
     shine(x, y, z, Math.min(255, hot));
     four[x + fx * (y + fy * z)] = n && Math.max(1, (n * 255) >> 6);
   }
@@ -1047,9 +1054,14 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
     ),
     /** Something that shines, without being part of the land. */
     lamp(x: number, y: number, z: number, n: number) {
-      const [a, b, c] = [x, y, z].map((v) => Math.floor(v / 4));
-      more.set(a + fx * (b + fy * c), n);
-      count(a, b, c);
+      more.set(block(x, y, z), n);
+      if (!earth.holds(Math.floor(x), Math.floor(y), Math.floor(z))) return;
+      const i = at(Math.floor(x), 0, Math.floor(z));
+      count(
+        Math.floor((i % NX) / 4),
+        Math.floor(y / 4),
+        Math.floor(i / (NX * NY * 4)),
+      );
     },
     dark() {
       more.clear();

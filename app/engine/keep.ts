@@ -26,7 +26,7 @@ export interface Grown {
   now(e: Earth): void;
   before(e: Earth, version: number): void;
   /** How wide and deep the very first one was. */
-  first: [w: number, d: number];
+  first: readonly [w: number, d: number];
 }
 
 const through = (data: BlobPart, by: any) =>

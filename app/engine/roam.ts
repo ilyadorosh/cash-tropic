@@ -133,7 +133,8 @@ export function createRoam(
   function away(px: number, pz: number) {
     if (lies.get(slot(px, pz)) !== key(px, pz)) return;
     const [x, z] = [(px - home.x) * P, (pz - home.z) * P];
-    if (!e.changed(x, z)) return;
+    // Whoever digs in a meadow that isn't real yet has dug in nothing.
+    if (!e.changed(x, z) || waits.has(key(px, pz))) return;
     world.keep(px, pz, pack(e, x, z));
     e.altered.delete(slot(px, pz));
     forget(px, pz);

@@ -9,8 +9,10 @@ import {
   CREAM,
   DIRT,
   type Earth,
+  EDGE,
   GLASS,
   GRASS,
+  isBuilt,
   LAMP,
   LANE,
   LEAF,
@@ -193,15 +195,28 @@ const isField = (m: number) =>
 
 function ground(b: Board) {
   const { cells, ox, oz, high, taken } = b;
-  const wet = waters(ox, oz, ox + NX, oz + NZ);
-  for (let z = 0; z < NZ; z++)
-    for (let x = 0; x < NX; x++) {
+  const wet = waters(ox - 1, oz - 1, ox + NX + 1, oz + NZ + 1);
+  // One more on every side, to see what is next to the last one.
+  const row1 = NX + 2;
+  const lies = new Uint8Array(row1 * (NZ + 2));
+  const shore = new Float32Array(lies.length);
+  for (let z = -1; z <= NZ; z++)
+    for (let x = -1; x <= NX; x++) {
       const [wx, wz] = [ox + x, oz + z];
       let h = height(wx, wz);
       const bank = wet(wx, wz);
       if (bank < 0) h = Math.max(BED, LEVEL - 0.6 + bank);
       else if (bank < 46) h = Math.min(h, FLAT + bank * 0.85);
-      h = Math.max(BED - 2, Math.min(NY - 8, Math.round(h)));
+      const q = x + 1 + row1 * (z + 1);
+      lies[q] = Math.max(BED - 2, Math.min(NY - 8, Math.round(h)));
+      shore[q] = bank;
+    }
+  for (let z = 0; z < NZ; z++)
+    for (let x = 0; x < NX; x++) {
+      const [wx, wz] = [ox + x, oz + z];
+      const q = x + 1 + row1 * (z + 1);
+      const h = lies[q];
+      const bank = shore[q];
       const k = x + NX * z;
       high[k] = h;
       if (bank < 3.5) taken[k] |= WET;
@@ -210,8 +225,16 @@ function ground(b: Board) {
       const { i, row, h: what, a, b: d } = crop(wx, wz);
       // Around the cities it is greener than out in the country.
       let top = GRASS;
-      if (bank < 1.5) top = DIRT;
-      else if (h > FLAT + 3 || wood > 0.5) top = GRASS;
+      if (bank < 1.5) {
+        // Loose ground would slide into the river, where it goes down steeply.
+        const low = Math.min(
+          lies[q - 1],
+          lies[q + 1],
+          lies[q - row1],
+          lies[q + row1],
+        );
+        top = low > h - 2 ? DIRT : SOIL;
+      } else if (h > FLAT + 3 || wood > 0.5) top = GRASS;
       else if (what >= 0.34 && what < 0.58) top = WHEAT;
       else if (what >= 0.76 && what < 0.9) top = PLOUGH;
       if (south > 0.5 && top === WHEAT && hash(i, row, 9) > 0.3) {
@@ -377,33 +400,27 @@ function ways(b: Board) {
         if (home && was > FLAT + 40) continue;
         let top = ROAD;
         if (on) {
-          const line =
-            kind === "bahn"
-              ? Math.abs(d - 4) < 0.72 || Math.abs(d - 1.9) < 0
-              : d < 0.72;
-          top =
-            line && !(near.on[k] & SIDE) && end > 9
-              ? LANE
-              : kind === "bahn" && d < 1.1 && !(near.on[k] & SIDE) && end > 12
-                ? GRASS
-                : ASPHALT;
+          // Grass between the two directions of an Autobahn.
+          const mid = kind === "bahn" && d < 1.1 && end > 12;
+          top = mid && !(near.on[k] & SIDE) ? GRASS : ASPHALT;
         } else if (kind === "bahn") top = GRASS;
         if (over) {
           // A bridge. The river goes on under it.
           for (let y = Math.max(h - 2, LEVEL - 1); y < h + 12; y++)
             cells[at(x, y, z)] = AIR;
           cells[at(x, h - 1, z)] = top === GRASS ? CONCRETE : top;
+          // Two thick, so it holds together where it goes up or down.
           cells[at(x, h - 2, z)] = CONCRETE;
+          cells[at(x, h - 3, z)] = CONCRETE;
           if (s % 18 < 2)
-            for (let y = was - 1; y < h - 2; y++) cells[at(x, y, z)] = CONCRETE;
+            for (let y = was - 1; y < h - 3; y++) cells[at(x, y, z)] = CONCRETE;
           high[k] = h;
         } else b.level(x, z, h, top);
         taken[k] |= on ? ON : SIDE;
       } else if (d <= walk + 1 && (over || Math.abs(was - h) > 2) && !home) {
         // Something to hold on to, where it goes down.
         if (over) {
-          cells[at(x, h - 1, z)] = CONCRETE;
-          cells[at(x, h - 2, z)] = CONCRETE;
+          for (let y = h - 3; y < h; y++) cells[at(x, y, z)] = CONCRETE;
           b.set(x, h, z, STEEL);
         } else {
           b.level(x, z, h, GRASS);
@@ -419,7 +436,53 @@ function ways(b: Board) {
         if (d < walk + 3) taken[k] |= NEAR;
       }
     }
+  for (const { way, x, z, long } of all)
+    for (const off of way.kind === "bahn" ? [-4, 4] : [0])
+      dashes(b, near, x, z, off, long);
   return near;
+}
+
+/**
+ * The white lines in the middle of a road, or between its lanes. Each one is
+ * three cells long and then there is room, all the way from where it begins.
+ */
+function dashes(
+  b: Board,
+  near: Near,
+  x: ArrayLike<number>,
+  z: ArrayLike<number>,
+  off: number,
+  long: number,
+) {
+  const { cells, high, ox, oz } = b;
+  let n = 0;
+  let run = 0;
+  let [la, lc] = [NaN, NaN];
+  const step = (a: number, c: number, s: number) => {
+    [la, lc] = [a, c];
+    if (n++ % 8 > 2 || s < 9 || s > long - 9) return;
+    if (a < 0 || c < 0 || a >= NX || c >= NZ) return;
+    const k = a + NX * c;
+    // Nobody paints lines where two roads meet.
+    if (near.on[k] !== ON) return;
+    const i = at(a, high[k] - 1, c);
+    if (cells[i] === ASPHALT) cells[i] = EDGE;
+  };
+  for (let i = 0; i + 1 < x.length; i++) {
+    const [dx, dz] = [x[i + 1] - x[i], z[i + 1] - z[i]];
+    const far = Math.hypot(dx, dz) || 1;
+    const px = x[i] - (dz / far) * off - ox;
+    const pz = z[i] + (dx / far) * off - oz;
+    for (let t = 0; t < far; t += 0.2) {
+      const a = Math.floor(px + (dx * t) / far);
+      const c = Math.floor(pz + (dz * t) / far);
+      if (a === la && c === lc) continue;
+      // Never over a corner, or the line would be torn there.
+      if (a !== la && c !== lc && !Number.isNaN(la)) step(a, lc, run + t);
+      step(a, c, run + t);
+    }
+    run += far;
+  }
 }
 
 const inTile = (b: Board, x: number, z: number) =>
@@ -450,13 +513,7 @@ function streets(b: Board, d: District, plan: Plan, outer: Near) {
         if (far < walk + 1.5) taken[k] |= NEAR;
         continue;
       }
-      const top = !on
-        ? ROAD
-        : t === "alley"
-          ? ROAD
-          : t === "main" && far < 0.72 && !(near.on[k] & SIDE)
-            ? LANE
-            : ASPHALT;
+      const top = !on ? ROAD : t === "alley" ? ROAD : ASPHALT;
       if (high[k] < LEVEL) {
         cells[at(x, FLAT - 1, z)] = top;
         cells[at(x, FLAT - 2, z)] = CONCRETE;
@@ -467,6 +524,12 @@ function streets(b: Board, d: District, plan: Plan, outer: Near) {
       } else cells[at(x, high[k] - 1, z)] = top;
       taken[k] = (taken[k] & ~WET) | (on && t !== "alley" ? ON : SIDE);
     }
+  all.forEach(({ pts, t }) => {
+    if (t !== "main") return;
+    const x = pts.map((p) => d.at[0] + p[0] / 2);
+    const z = pts.map((p) => d.at[1] + p[1] / 2);
+    dashes(b, near, x, z, 0, Infinity);
+  });
   // A street in a city stays as far from a house as any other.
   for (let k = 0; k < near.far.length; k++)
     if (outer.way[k] >= 0 && outer.far[k] < near.far[k])
@@ -542,6 +605,9 @@ const sortOf = ({ name = "", w, d }: Block) => {
   if (/turm/i.test(name) && Math.max(w, d) < 11) return "tower";
   return "house";
 };
+
+/** Large houses have pillars inside, two cells thick, every eight. */
+const pillar = (v: number) => ((v % 8) + 8) % 8 < 2;
 
 /**
  * One house, as it lies there, turned or not. Its walls follow whatever is left
@@ -659,7 +725,7 @@ function block(b: Board, it: Block, street?: Near) {
                     : pane(m)
                   : m,
             );
-          } else if (columns && (i + x0) % 9 === 0 && (j + z0) % 9 === 0)
+          } else if (columns && pillar(i + x0) && pillar(j + z0))
             set(x, floor + y, z, CONCRETE);
           else if (y && y % 2 === 0) set(x, floor + y, z, TIMBER);
         }
@@ -728,7 +794,7 @@ function block(b: Board, it: Block, street?: Near) {
               z,
               y > 1 && y % 6 > 1 && y < t - 1 && lit(q, 1, 3) ? GLASS : STONE,
             );
-          else if (columns && (i + x0) % 9 === 0 && (j + z0) % 9 === 0)
+          else if (columns && pillar(i + x0) && pillar(j + z0))
             set(x, floor + y, z, STONE);
         set(x, floor + t, z, STONE);
         const a = Math.hypot(us[q], vs[q]);
@@ -738,7 +804,7 @@ function block(b: Board, it: Block, street?: Near) {
           for (let y = 1; y <= drum; y++)
             set(x, floor + t + y, z, y % 4 > 1 && lit(q, 1, 3) ? GLASS : STONE);
         for (let y = 0; y <= big + 3; y++) {
-          const wide = y <= big ? Math.sqrt(big * big - y * y) : 0.8;
+          const wide = Math.max(0.8, Math.sqrt(Math.max(0, big * big - y * y)));
           const under = y + 1 <= big ? Math.sqrt(big * big - (y + 1) ** 2) : 0;
           if (a <= wide && a >= under - 1)
             set(x, floor + t + drum + y, z, COPPER);
@@ -757,6 +823,11 @@ function block(b: Board, it: Block, street?: Near) {
       // A house like most of them.
       const walls = Math.max(3, tall - (like.roof === "flat" ? 0 : 1));
       wall(0, walls);
+      /** Something has to hold a wide roof up, all the way under it. */
+      const post = (to: number) => {
+        if (edge || !columns || !pillar(i + x0) || !pillar(j + z0)) return;
+        for (let y = 0; y < to; y++) set(x, floor + walls + y, z, WOOD);
+      };
       if (like.roof === "flat") {
         set(x, floor + walls, z, like.top);
         if (edge) set(x, floor + walls + 1, z, like.wall);
@@ -765,6 +836,7 @@ function block(b: Board, it: Block, street?: Near) {
       } else if (like.roof === "gable") {
         const up = Math.floor(inS);
         const most = 9;
+        post(Math.min(up, most));
         for (let y = Math.max(0, up - 1); y <= up && y <= most; y++)
           set(x, floor + walls + y, z, ROOF);
         if (up > most) set(x, floor + walls + most, z, ROOF);
@@ -780,6 +852,7 @@ function block(b: Board, it: Block, street?: Near) {
         // All sides lean in. Some stop early and are flat on top.
         const most = like.roof === "steep" ? 2 : 6;
         const up = Math.floor(like.roof === "steep" ? inside * 1.6 : inside);
+        post(Math.min(up, most));
         for (
           let y = Math.max(0, Math.min(up, most) - 1);
           y <= Math.min(up, most);
@@ -860,7 +933,7 @@ function furnish(
   step: number,
   from = 8,
 ) {
-  const { ox, oz, taken, high } = b;
+  const { ox, oz, cells, taken, high } = b;
   let next = from;
   let run = 0;
   for (let i = 0; i + 1 < x.length; i++) {
@@ -868,16 +941,25 @@ function furnish(
     const long = Math.hypot(dx, dz) || 1;
     while (next < run + long) {
       const t = (next - run) / long;
-      for (const side of [-1, 1]) {
-        const a = Math.floor(x[i] + dx * t - (dz / long) * half * side) - ox;
-        const c = Math.floor(z[i] + dz * t + (dx / long) * half * side) - oz;
-        if (a < 0 || c < 0 || a >= NX || c >= NZ) continue;
-        const k = a + NX * c;
-        if (taken[k] & (ON | HOUSE) || high[k] < LEVEL) continue;
-        for (let y = 0; y < 4; y++) b.set(a, high[k] + y, c, STEEL);
-        b.set(a, high[k] + 4, c, LAMP);
-        taken[k] |= NEAR;
-      }
+      for (const side of [-1, 1])
+        for (let off = half, was = -1; off < half + 7; off += 0.5) {
+          const a = Math.floor(x[i] + dx * t - (dz / long) * off * side) - ox;
+          const c = Math.floor(z[i] + dz * t + (dx / long) * off * side) - oz;
+          if (a < 1 || c < 1 || a >= NX - 1 || c >= NZ - 1) break;
+          const k = a + NX * c;
+          if (k === was) continue;
+          if (taken[k] & HOUSE) {
+            // It hangs on the first house over there, over your head.
+            const y = was < 0 ? 0 : high[was] + 3;
+            const j = (was % NX) + NX * (y + NY * Math.floor(was / NX));
+            const wall = [1, -1, NX * NY, -NX * NY].some((o) =>
+              isBuilt(cells[j + o]),
+            );
+            if (y && wall && cells[j] === AIR) cells[j] = LAMP;
+            break;
+          }
+          was = k;
+        }
       next += step;
     }
     run += long;
@@ -921,11 +1003,12 @@ const PINE = [9, 12, 14].map((h) =>
 /** A windmill out of bricks, with a gallery around it and a dark cap. */
 const MILL = make(11, 17, 11, (x, y, z) => {
   const r = Math.hypot(x - 5, z - 5);
-  if (y === 5) return r <= 5.3 && r > 2.5 ? WOOD : r <= 2.5 ? TIMBER : AIR;
   if (y > 13) return r <= 2.9 - (y - 14) * 1.1 ? BLACK : AIR;
   const wide = 3.9 - y * 0.12;
+  if (y === 5 && r > wide - 0.75)
+    return r <= wide + 0.35 ? BRICK : r <= 5.3 ? WOOD : AIR;
   if (r > wide + 0.35) return AIR;
-  if (r <= wide - 0.75) return y % 4 === 3 ? TIMBER : AIR;
+  if (r <= wide - 0.75) return y % 4 === 3 || y === 5 ? TIMBER : AIR;
   if (x === 5 && z < 5 && y < 2) return AIR;
   const window = (x === 5 || z === 5) && y % 4 === 2;
   return y < 5 ? (window ? PANES : BRICK) : window ? GLASS : WHITE;
@@ -958,7 +1041,9 @@ const HOTHOUSE = make(34, 6, 15, (x, y, z) => {
   const edge = x === 0 || x === 33 || z === 0 || z === 14;
   const top = bay === 0 || bay === 4 ? 3 : 4;
   if (y > top) return AIR;
-  if (y === top) return x % 8 === 0 ? STEEL : GLASS;
+  // The panes of the gable hang on each other, edge to edge.
+  if (y === top || (y === 3 && (bay === 1 || bay === 3)))
+    return x % 8 === 0 ? STEEL : GLASS;
   if (edge) {
     if (x === 0 && z === 7 && y < 2) return AIR;
     return x % 8 === 0 || (z % 7 === 0 && x % 33 === 0) ? STEEL : GLASS;

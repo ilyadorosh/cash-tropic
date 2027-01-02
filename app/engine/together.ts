@@ -247,6 +247,8 @@ export function createVisit(
   pipe: Pipe,
   arrived: () => void,
   progress: (part: number) => void = () => {},
+  /** Your own land has to make room now. */
+  room: () => void = () => {},
 ): Visit {
   let land: Uint8Array | null = null;
   let filled = 0;
@@ -265,6 +267,7 @@ export function createVisit(
       ).arrayBuffer(),
     );
     if (cells.length !== e.cells.length) throw new Error("Not a land.");
+    room();
     e.cells.set(cells);
     e.load = 0;
     e.fresh();

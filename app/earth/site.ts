@@ -21,6 +21,7 @@ import { createBuild, type Grip } from "./build";
 import * as map from "./city";
 import { iconOf, type Place as Building } from "./houses";
 import { CARS } from "./works";
+import { createGlobe, type Here } from "./globe";
 import { createHill } from "./hill";
 import {
   forget,
@@ -42,6 +43,7 @@ import { createLife, type Life } from "./life";
 import { createRoute } from "../engine/trail";
 import { carry, type Stand, under } from "../engine/rails";
 import { NOON, WISH } from "./sights";
+import { FLAT, type Home, HOMES } from "./world";
 import {
   createLight,
   CROWD,
@@ -308,6 +310,8 @@ export interface Chat {
 }
 /** A sign, and the pages if it is the town's book. */
 export type Reading = Sign & { pages?: Page[] };
+/** What was left behind: where everybody stands, and whether the ring is done. */
+type Left = Omit<Here, "load">;
 /** Somebody else on this land, as their browser last told us. */
 interface Other {
   m: Machine;
@@ -456,6 +460,13 @@ export function createSite(
   let stood = 1;
   const hill = createHill(e);
   const chart = createChart(e);
+  /** The country around the town and the works. Other lands end at their edge. */
+  const globe = createGlobe(e);
+  /** What this land is called out there, if it lies in that country. */
+  const wide = () => (land.id in HOMES ? (land.id as Home) : null);
+  /** Inside of the land that was made by hand, or out in the country? */
+  const local = (x: number, z: number) =>
+    !globe.on || inside(Math.floor(x), 0, Math.floor(z));
   /** The small round map in the corner. */
   let radar: CanvasRenderingContext2D | null = null;
   let area2 = "";
@@ -596,7 +607,8 @@ export function createSite(
   function aimed() {
     if (want && !job) {
       const ink: Ink = gates.some((g) => g.id === want!.id) ? "gate" : "place";
-      return { id: want.id, at: [want.x, want.z] as const, ink, under: roof() };
+      const under = roof(want.x, want.z);
+      return { id: want.id, at: [want.x, want.z] as const, ink, under };
     }
     if (!level) return null;
     const { id, under } = level;
@@ -608,7 +620,8 @@ export function createSite(
     };
   }
   /** Some land has a platform with a roof, and you go below it. */
-  const roof = () => (land.far ? land.far + 3 : undefined);
+  const roof = (x: number, z: number) =>
+    land.far && local(x, z) ? land.far + 3 : undefined;
   /** This is what there is to do now. It may bring the night with it. */
   function pick(l: Level | null) {
     level = l;
@@ -817,7 +830,7 @@ export function createSite(
       const c = [0, 1, 2].map((i) => Math.floor(v.eye[i] + d[i] * t));
       const m = e.get(c[0], c[1], c[2]);
       if (m !== AIR && m !== WATER) {
-        if (inside(c[0], c[1], c[2])) aim = { hit: c, free };
+        if (e.holds(c[0], c[1], c[2])) aim = { hit: c, free };
         return;
       }
       if (!free || free.some((q, i) => q !== c[i])) free = c;
@@ -953,8 +966,8 @@ export function createSite(
     const wide = DOOR[me.kind] - 1;
     const under = over2(me);
     for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI, 0]) {
-      const x = clamp(me.x + Math.sin(me.yaw + a) * wide, 2, NX - 2);
-      const z = clamp(me.z + Math.cos(me.yaw + a) * wide, 2, NZ - 2);
+      const x = e.reachX(me.x + Math.sin(me.yaw + a) * wide, 2);
+      const z = e.reachZ(me.z + Math.cos(me.yaw + a) * wide, 2);
       const y = e.top(x, z, under ? me.y + 6 : NY);
       Object.assign(walker, { x, y, z, yaw: me.yaw, speed: 0, fall: 0 });
       if (me.kind === "lifter" || Math.abs(y - me.y) < 6) break;
@@ -1073,8 +1086,10 @@ export function createSite(
     show();
     if (role === "guest") return;
     host?.tell(town());
-    keepTown(slot(), { signs, book, plan }).catch(() => {});
+    publishTown();
   }
+  const publishTown = () =>
+    void keepTown(slot(), { signs, book, plan }).catch(() => {});
   const town = () => ({
     t: "town",
     signs,
@@ -1096,6 +1111,8 @@ export function createSite(
     );
     if (reading?.book) tell.read({ ...reading, pages: book });
   }
+  /** Have they been called? From too far away nobody hears you. */
+  let summoned = false;
   /** You tell the neighbours what you are up to, and they come. */
   function propose(hit: number[], from: Plan["at"]) {
     const [x, y, z] = from;
@@ -1128,6 +1145,9 @@ export function createSite(
   function gather() {
     people.forEach((p) => (p.goal = undefined));
     if (!plan) return;
+    const [ax, , az] = plan.at;
+    summoned = e.holds(ax, 0, az);
+    if (!summoned) return;
     const ways = waysTo(e, ...plan.at);
     plan.who.forEach((i, k) => {
       const p = people[i];
@@ -1283,7 +1303,13 @@ export function createSite(
       )
         hill.tick();
       else hill.rest();
-      if (plan && count % 40 === 0) check();
+      if (plan && count % 40 === 0) {
+        // Too far away to see it, so nothing can have changed there.
+        const [x0, , z0, x1, , z1] = plan.box;
+        if (!e.holds(x0, 0, z0) || !e.holds(x1, 0, z1)) summoned = false;
+        else if (!summoned) gather();
+        else check();
+      }
     }
     while (turns.length && turns[0].at <= clock) {
       const { who, line } = turns.shift()!;
@@ -1312,7 +1338,8 @@ export function createSite(
     if (count % 3 === 0)
       for (const m of [walker, ...fleet])
         if (m !== me && (m !== walker || me.kind === "drone"))
-          if (m.kind !== "drone" && m.kind !== "lifter") rest(m);
+          if (m.kind !== "drone" && m.kind !== "lifter")
+            if (e.holds(Math.floor(m.x), 0, Math.floor(m.z))) rest(m);
     // On somebody else's land the ground only moves in their browser.
     // Nothing falls while you hold it in your hand.
     if (role !== "guest" && !build.lifting) e.step();
@@ -1332,7 +1359,7 @@ export function createSite(
     const g = gates.find(
       (q) =>
         Math.hypot(q.x - me.x, q.z - me.z) < (q === porch ? OUT : IN) &&
-        Math.abs(me.y - e.top(q.x, q.z, roof())) < 2.5,
+        Math.abs(me.y - e.top(q.x, q.z, roof(q.x, q.z))) < 2.5,
     );
     if (g === porch) return;
     porch = g ?? null;
@@ -1354,7 +1381,10 @@ export function createSite(
     ride = null;
     errand = null;
     const { x, z, yaw } = at;
-    const y = e.top(x, z, roof());
+    // Further than you see from here: the land opens up around you there.
+    const [mx, mz] = [(e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2];
+    if (Math.abs(x - mx) > 48 || Math.abs(z - mz) > 48) globe.jump(x, z);
+    const y = e.top(x, z, roof(x, z));
     Object.assign(walker, { x, y, z, yaw, speed: 0, fall: 0 });
     look.yaw = yaw;
     look.tilt = at.tilt ?? 0.12;
@@ -1530,6 +1560,14 @@ export function createSite(
   /** Lets others onto your land. Returns the code for the link. */
   async function openUp() {
     if (door) return door.room;
+    if (globe.on) {
+      if (!local(me.x, me.z))
+        throw new Error(
+          "Friends meet in the town or at the works. Drive there first.",
+        );
+      // While you dig together the land ends at its edge.
+      globe.pin();
+    }
     host ??= createHost(
       e,
       () => closed,
@@ -1596,6 +1634,7 @@ export function createSite(
     lines.clear();
     others.clear();
     role = "alone";
+    if (globe.on) globe.jump(me.x, me.z);
   }
   /** Where you were before you visited somebody. */
   let back: Trip = TRIPS[0];
@@ -1624,6 +1663,7 @@ export function createSite(
           done();
         },
         progress,
+        globe.close,
       );
       visit = v;
       l.onclose = () => {
@@ -1719,9 +1759,9 @@ export function createSite(
     };
   }
   const tidy = (s: any): Sign => ({
-    x: clamp(Number(s.x) || 0, 1, NX - 1),
+    x: role === "alone" ? s.x : clamp(Number(s.x) || 0, 1, NX - 1),
     y: clamp(Number(s.y) || 0, 0, NY),
-    z: clamp(Number(s.z) || 0, 1, NZ - 1),
+    z: role === "alone" ? s.z : clamp(Number(s.z) || 0, 1, NZ - 1),
     title: String(s.title).slice(0, 60),
     de: String(s.de).slice(0, 600),
     en: "",
@@ -2004,13 +2044,22 @@ export function createSite(
         nose[1] * 0.99,
         car ? night : 0,
       ],
-      plain: land.far,
-      ring: land.ring,
-      rail: land.rail,
+      ...beyond(),
       close: !own,
       under: low,
     };
   }
+
+  /** What you see behind the edge. */
+  const beyond = () => {
+    const { x, z } = globe.corner();
+    return {
+      plain: globe.on ? FLAT : land.far,
+      home: (globe.on ? [x, z] : [0, 0]) as [number, number],
+      ring: land.ring,
+      rail: land.rail,
+    };
+  };
 
   /** Where something in the world is on the screen, and how large a cell is. */
   function onto(v: View) {
@@ -2081,7 +2130,12 @@ export function createSite(
     to.rotate(turn);
     to.scale(k, k);
     to.imageSmoothingEnabled = false;
-    to.drawImage(chart.canvas, -me.x, -me.z);
+    // It repeats, as the land does in memory. You never see as far as that.
+    to.translate(-me.x, -me.z);
+    to.fillStyle = to.createPattern(chart.canvas, "repeat")!;
+    const wide = reach * 1.1;
+    to.fillRect(me.x - wide, me.z - wide, wide * 2, wide * 2);
+    to.translate(me.x, me.z);
     if (trail.length) {
       to.beginPath();
       to.moveTo(0, 0);
@@ -2356,8 +2410,8 @@ export function createSite(
     const dusk = clamp((t - 30) / 40, night, 1);
     return {
       ...view(eye, to, clock),
-      ...{ dust: [...life.smoke(eye, clock), ...dust], plain: land.far },
-      ...{ ring: land.ring, rail: land.rail, night: dusk },
+      ...{ dust: [...life.smoke(eye, clock), ...dust], ...beyond() },
+      night: dusk,
       ...{ lit: life.lit(dusk > 0.4), close: false, under: false },
     };
   }
@@ -2505,13 +2559,13 @@ export function createSite(
       bubble(p, at.x, at.y);
       taken = at;
     }
-    if (me.kind === "borer" && !closed) {
+    if (me.kind === "borer" && !closed && home()) {
       // The circle to dig, seen through the ground.
       for (let i = 0; i < RING.parts; i++) {
         const p = ringAt(i);
         const q = flat(p.x, p.y, p.z);
         if (!q) continue;
-        const done = !e.solid(p.x, p.y, p.z);
+        const done = !!bored[i];
         pen.fillStyle = done ? "#7dffb0" : "#ffb25e";
         pen.globalAlpha = done ? 0.95 : 0.8;
         pen.beginPath();
@@ -2520,7 +2574,7 @@ export function createSite(
       }
       pen.globalAlpha = 1;
     }
-    if (closed) run2(flat, line);
+    if (closed && home()) run2(flat, line);
     if (me.kind === "lifter") {
       const s = spot(me, e, piece);
       const top = s.y + piece.h;
@@ -2630,7 +2684,8 @@ export function createSite(
     const away = (x: number, y: number, z: number) =>
       Math.hypot(x - v.eye[0], y - v.eye[1], z - v.eye[2]);
     for (const g of gates) {
-      const y = e.top(g.x, g.z, roof());
+      if (away(g.x, v.eye[1], g.z) > 320) continue;
+      const y = e.top(g.x, g.z, roof(g.x, g.z));
       const far = away(g.x, y, g.z);
       if (g.id === "home" && far < 150)
         list.push(frontDoor(e.top(HOME.x, HOME.z - 1, 60), night));
@@ -2813,12 +2868,27 @@ export function createSite(
     last3 = v;
     if (!flight && !perch) target(v);
     else aim = null;
+    // Wherever the picture is, the land comes along.
+    const mid = flight
+      ? { x: v.eye[0], z: v.eye[2] }
+      : build.on
+        ? build.focus
+        : me;
+    const ahead: [number, number] = [
+      Math.sin(me.yaw) * clamp(me.speed / 30, -1, 1),
+      Math.cos(me.yaw) * clamp(me.speed / 30, -1, 1),
+    ];
+    const some = clamp(Math.ceil(dt * 220), 2, 12);
+    globe.follow(mid.x, mid.z, some, count % 10 ? null : ahead);
+    if (e.came.size > 300) chart.whole();
+    else e.came.forEach(chart.piece);
     light.draw(v, crowd(v));
     const t3 = performance.now();
     sketch(v);
     chart.some(2);
     if (radar && count % 2) scan(radar);
     if (count % 12 === 0) survey();
+    if (count % 12 === 6) border();
     const t4 = performance.now();
     if (dt > 0.034) meter.slow++;
     meter.all++;
@@ -2879,12 +2949,26 @@ export function createSite(
     lead = route.way(me.x, me.y, me.z);
   }
 
-  function survey() {
-    parts = 0;
-    for (let i = 0; home() && i < RING.parts; i++) {
+  /** Which parts of the ring are dug. That only changes where you are. */
+  let bored: boolean[] = [];
+  function borings() {
+    let n = 0;
+    let more = true;
+    for (let i = 0; i < RING.parts; i++) {
       const p = ringAt(i);
-      if (!e.solid(p.x, p.y, p.z)) parts++;
+      if (
+        e.holds(Math.floor(p.x), 0, Math.floor(p.z)) ||
+        (more && !(i in bored))
+      ) {
+        more &&= i in bored;
+        bored[i] = !e.solid(p.x, p.y, p.z);
+      }
+      if (bored[i]) n++;
     }
+    return n;
+  }
+  function survey() {
+    parts = home() ? borings() : 0;
     if (level?.points && !level.verb && (!level.job || job)) {
       const [x, z] = goalAt(level);
       const near = !level.job
@@ -2962,6 +3046,23 @@ export function createSite(
     const mark = e.changes;
     const here = place(me);
     const rest = [walker, ...fleet].filter((m) => m !== me).map(place);
+    if (globe.on) {
+      // Out here only what you changed is written down.
+      const all = { me: here, rest, load: e.load, closed };
+      const spotted = JSON.stringify([here, e.load, closed]);
+      try {
+        if (spotted !== stayed) await globe.stay(all);
+        stayed = spotted;
+        if (saved !== mark) await globe.save();
+        localStorage.setItem(`earth-razed-${slot()}`, String(e.razed));
+        saved = mark;
+      } catch {
+        tell.say("This browser won't let me save your land.");
+        savedAt = Infinity;
+      }
+      saving = false;
+      return;
+    }
     const spotted = JSON.stringify(here);
     try {
       if (spotted !== stayed) await stay(slot(), here, rest);
@@ -3037,8 +3138,8 @@ export function createSite(
     yaw,
   });
 
-  /** Everything where it stands on the first day. */
-  function begin() {
+  /** Everything where it stands on the first day, and you in what you drive. */
+  function begin(mine?: Machine | null) {
     const at = (kind: Kind, x: number, z: number, yaw: number) => {
       const m = start(kind, x, z, e);
       m.yaw = yaw;
@@ -3064,15 +3165,25 @@ export function createSite(
           land.far + 3,
         ),
       );
-    const { x, z, yaw } = land.begin;
-    walker = at("foot", x, z, yaw);
-    // Under the roof of the platform, not on top of it.
-    walker.y = e.top(x, z, land.far ? land.far + 3 : undefined);
-    me = walker;
-    look.yaw = yaw;
-    look.tilt = 0.12;
-    look.zoom = 1;
-    seen = { x: me.x, y: me.y + 1, z: me.z };
+    if (mine === undefined) {
+      const { x, z, yaw } = land.begin;
+      walker = at("foot", x, z, yaw);
+      // Under the roof of the platform, not on top of it.
+      walker.y = e.top(x, z, land.far ? land.far + 3 : undefined);
+      me = walker;
+      look.yaw = yaw;
+      look.tilt = 0.12;
+      look.zoom = 1;
+      seen = { x: me.x, y: me.y + 1, z: me.z };
+      dust = [];
+      want = null;
+      chart.whole();
+    } else if (mine) {
+      // There is one of each kind, and this one is yours.
+      const i = fleet.findIndex((m) => m.kind === mine.kind);
+      if (i >= 0) fleet[i] = mine;
+      else fleet.push(mine);
+    }
     aboard = null;
     step = 0;
     area2 = "";
@@ -3091,16 +3202,14 @@ export function createSite(
       done,
     );
     aim = null;
-    dust = [];
     ride = null;
     routeTo = null;
-    want = null;
     perch = null;
     gates = gatesOf(land);
     porch = null;
-    chart.whole();
+    bored = [];
     if (reading) read(null);
-    if (role !== "guest" && home()) hill.again();
+    if (role !== "guest" && home() && mine === undefined) hill.again();
   }
 
   const hide = () => {
@@ -3139,31 +3248,18 @@ export function createSite(
     }
   }
   async function ground() {
-    e.cells.fill(0);
-    e.load = 0;
     closed = false;
-    let kept: Awaited<ReturnType<typeof load>> = null;
     tell.kept("");
-    let known = true;
-    if (land.open)
-      try {
-        const { same } = await land.open();
-        if (gone) return;
-        trip.levels = land.levels?.() ?? trip.levels;
-        // Somebody built on it with another device since.
-        if (!same) await forget(slot()).catch(() => {});
-      } catch (why) {
-        known = false;
-        tell.say(why instanceof Error ? why.message : "It can't be fetched.");
-      }
+    const h = wide();
+    let kept: (Left & { moved?: boolean }) | null = null;
+    if (h) {
+      const here = await globe.left(h);
+      const { x, z } = here?.me ?? land.begin;
+      if (!gone) await globe.open(h, x, z);
+      e.load = clamp(here?.load ?? 0, 0, HOLD);
+      kept = here;
+    } else kept = await closedLand();
     if (gone) return;
-    try {
-      if (known) kept = await load(slot(), e, land.shape);
-    } catch {
-      // Private browsing, or a damaged save: a new land.
-    }
-    if (gone) return;
-    if (!kept) land.shape(e);
     e.laid = land.id === "city" ? new Set() : null;
     e.guide = home() ? RING : null;
     heard = kept ? -1 : e.changes;
@@ -3179,29 +3275,147 @@ export function createSite(
     plan = agreed?.plan ?? null;
     gather();
     show();
-    if (kept) {
-      closed = kept.closed;
-      const left = [...fleet];
-      for (const p of [kept.me, ...kept.rest]) {
-        const m =
-          p.kind === "foot"
-            ? walker
-            : left.splice(
-                left.findIndex((f) => f.kind === p.kind),
-                1,
-              )[0];
-        if (!m) continue;
-        Object.assign(m, p);
-        if (p === kept.me) me = m;
-      }
-      look.yaw = me.yaw;
-      if (!slim(me.kind)) look.tilt = 0.42;
-      seen = { x: me.x, y: me.y + 1, z: me.z };
-    }
+    if (kept) settleIn(kept);
     // New places grew into your old land. Keep it like this from now on.
     saved = kept?.moved ? -1 : e.changes;
     stayed = "";
     goal();
+  }
+  /** Everything stands where you left it. */
+  function settleIn(kept: Left) {
+    closed = kept.closed;
+    const left = [...fleet];
+    for (const p of [kept.me, ...kept.rest]) {
+      const m =
+        p.kind === "foot"
+          ? walker
+          : left.splice(
+              left.findIndex((f) => f.kind === p.kind),
+              1,
+            )[0];
+      if (!m) continue;
+      Object.assign(m, p);
+      if (p === kept.me) me = m;
+    }
+    look.yaw = me.yaw;
+    if (!slim(me.kind)) look.tilt = 0.42;
+    seen = { x: me.x, y: me.y + 1, z: me.z };
+  }
+  /** One that ends at its edge, and fills the whole memory. */
+  async function closedLand() {
+    globe.close();
+    e.cells.fill(0);
+    e.load = 0;
+    let kept: Awaited<ReturnType<typeof load>> = null;
+    let known = true;
+    if (land.open)
+      try {
+        const { same } = await land.open();
+        if (gone) return null;
+        trip.levels = land.levels?.() ?? trip.levels;
+        // Somebody built on it with another device since.
+        if (!same) await forget(slot()).catch(() => {});
+      } catch (why) {
+        known = false;
+        tell.say(why instanceof Error ? why.message : "It can't be fetched.");
+      }
+    if (gone) return null;
+    try {
+      if (known) kept = await load(slot(), e, land.shape);
+    } catch {
+      // Private browsing, or a damaged save: a new land.
+    }
+    if (!kept && !gone) land.shape(e);
+    return kept;
+  }
+
+  // ── Out in the country ────────────────────────────────────────────────────
+
+  /** How far this place is from a land that was made by hand, in cells. */
+  function farFrom(h: Home, x: number, z: number) {
+    const [cx, cz] = [HOMES[h].c * NX, HOMES[h].r * NZ];
+    const dx = Math.max(cx - x, 0, x - cx - NX);
+    const dz = Math.max(cz - z, 0, z - cz - NZ);
+    return Math.hypot(dx, dz);
+  }
+  /** Is the other land closer by now? */
+  function border() {
+    const h = wide();
+    if (!h || !globe.on || role !== "alone") return;
+    if (build.on || perch || flight || ride || saving || !e.beyond) return;
+    const o = globe.corner();
+    const here = farFrom(h, o.x + me.x, o.z + me.z);
+    for (const other of Object.keys(HOMES) as Home[])
+      if (farFrom(other, o.x + me.x, o.z + me.z) < here - 40)
+        return void cross(other);
+  }
+  /**
+   * From here on everything counts from the corner of the other land, and what
+   * lives there wakes up. Both of them are too far away to be seen right now,
+   * so nobody notices. What you drive comes along.
+   */
+  async function cross(h: Home) {
+    const mine = me === walker ? null : me;
+    // The old land keeps its things. You will come back over its platform.
+    const { arrive: stop } = land;
+    const foot: Place = { kind: "foot", y: e.top(stop.x, stop.z), ...stop };
+    const rest = fleet.filter((m) => m !== me).map(place);
+    void globe.stay({ me: foot, rest, load: e.load, closed }).catch(() => {});
+    publishTown();
+    if (job) {
+      pick(level);
+      tell.say("You left town, so somebody else does the job.");
+    }
+    const by = globe.move(h);
+    const shift = (p: { x: number; z: number }) => {
+      p.x -= by.x;
+      p.z -= by.z;
+    };
+    [walker, mine, seen, build.focus, ...dust].forEach((p) => p && shift(p));
+    route.move(-by.x, -by.z);
+    routeTo = null;
+    trail = [];
+    lead = null;
+    aim = errand = reading = plan = null;
+    if (want) {
+      shift(want);
+      want.id = `over ${want.id}`;
+    }
+    const [was, sky, own] = [dark, night, chosen];
+    arrive(
+      TRIPS.find(
+        (t) => t.land === h && t.levels.some((l) => !done.has(l.id)),
+      ) ?? TRIPS.find((t) => t.land === h)!,
+    );
+    e.guide = home() ? RING : null;
+    closed = false;
+    signs = [];
+    book = [];
+    begin(mine);
+    // The sun doesn't jump because you crossed a line on the map.
+    chosen = own ?? was;
+    night = sky;
+    pick(upcoming());
+    goal();
+    show();
+    const [left, agreed] = await Promise.all([
+      globe.left(h),
+      loadTown(h).catch(() => undefined),
+    ]);
+    if (gone || land.id !== h || !globe.on) return;
+    if (left) {
+      closed = left.closed;
+      const free = fleet.filter((m) => m !== mine);
+      for (const p of left.rest) {
+        const i = free.findIndex((f) => f.kind === p.kind);
+        if (i >= 0) Object.assign(free.splice(i, 1)[0], p);
+      }
+    }
+    signs = agreed?.signs ?? [];
+    book = agreed?.book ?? [];
+    plan = agreed?.plan ?? null;
+    gather();
+    show();
   }
 
   // A friend is on your land while you look at another tab: it goes on, slowly.
@@ -3732,15 +3946,24 @@ export function createSite(
     async again() {
       if (role !== "alone") return;
       build.close();
+      if (globe.on && !local(me.x, me.z)) {
+        // Out in the country only this place starts over.
+        await globe.reset(me.x, me.z);
+        me.y = e.top(me.x, me.z);
+        return tell.say("This place is as it was on the first day.");
+      }
       // Your city starts over with whatever is in the editor right now.
       if (land.id === "city") {
         await map.open("editor");
         Object.assign(land, map.places());
       }
-      e.cells.fill(0);
+      if (globe.on) await globe.reset(me.x, me.z);
+      else {
+        e.cells.fill(0);
+        land.shape(e);
+      }
       e.load = 0;
       e.razed = 0;
-      land.shape(e);
       const mine = TRIPS.filter((t) => t.land === land.id);
       mine.forEach((t) => t.levels.forEach((l) => done.delete(l.id)));
       closed = false;
@@ -3753,8 +3976,11 @@ export function createSite(
       tell.kind("foot");
       pick(upcoming());
       goal();
+      // What was kept before there was a world around it goes as well.
       await forget(slot()).catch(() => {});
       await keepDone(Array.from(done)).catch(() => {});
+      saved = -1;
+      stayed = "";
     },
     /** For pictures: this many, however long it takes. */
     pixels(n: number) {
@@ -3834,6 +4060,7 @@ export function createSite(
       night,
       aboard,
       onto,
+      globe,
     }),
     free() {
       if (role === "host") closeUp();
@@ -3847,6 +4074,7 @@ export function createSite(
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("blur", hide);
       hill.free();
+      globe.free();
       light.free();
       light = null as unknown as Light;
     },

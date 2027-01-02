@@ -1,10 +1,10 @@
-import { type Earth, GRASS, NX, NZ, P, PX, PZ, SOIL } from "../engine/matter";
+import { type Earth, GRASS, NX, NZ, PX, PZ, SOIL } from "../engine/matter";
 import { createRoam } from "../engine/roam";
-import { shelf } from "./keep";
 import type { Place } from "../engine/keep";
-import type { Old, Packed } from "./make";
+import { shelf } from "./keep";
+import type { Made, Maker, Old, Tile } from "./make";
 import type { Mill } from "./tile";
-import { FLAT, type Home, homeAt, HOMES } from "./world";
+import { FLAT, type Home, homeAt, HOMES, WORLD } from "./world";
 
 /** Where you are, and what belongs to you, when you come back. */
 export interface Here {
@@ -13,32 +13,28 @@ export interface Here {
   load: number;
   closed: boolean;
 }
-/** What you changed in one tile, piece by piece. */
-interface Changes {
-  /** So it can be read differently, if it ever has to. */
-  version: 1;
-  pieces: Map<number, Uint8Array>;
-}
+type Pieces = Map<number, Uint8Array>;
 
 /** So many tiles around you stay packed in memory. One is half a megabyte. */
 const MOST = 16;
-/** As far as the window reaches, and a little more. */
-const AHEAD = { x: NX / 2 + 110, z: NZ / 2 + 110 };
+/** Your window, and as far as you drive while somebody builds the next tile. */
+const LEAD = { x: NX / 2 + 420, z: NZ / 2 + 420 };
+/** So many are built at once. Then it can still change its mind. */
+const BUSY = 2;
 
-const nameOf = (c: number, r: number) => `tile ${c},${r}`;
-const tileOf = (x: number, z: number) => ({
-  c: Math.floor(x / NX),
-  r: Math.floor(z / NZ),
-});
+const nameOf = (c: number, r: number) => `${c},${r}`;
+const tileAt = (x: number, z: number) =>
+  [Math.floor(x / NX), Math.floor(z / NZ)] as const;
 
-type Job = (c: number, r: number, old?: Old) => Promise<Packed>;
 /** Somebody in the background who builds what you will see in a moment. */
-function builder(): { ask: Job; stop(): void } {
+function builder(): { ask: Maker; stop(): void } {
   const waiting = new Map<
     number,
-    { done(p: Packed): void; fail(why: Error): void }
+    { done(m: Made): void; fail(why: Error): void }
   >();
   let n = 0;
+  /** If this browser has no such help, the page does it itself. */
+  let alone: Promise<Maker> | null = null;
   const w = new Worker(new URL("./world.worker.ts", import.meta.url));
   w.onmessage = ({ data }) => {
     const ask = waiting.get(data.id);
@@ -48,28 +44,35 @@ function builder(): { ask: Job; stop(): void } {
   };
   w.onerror = (why) => {
     why.preventDefault();
+    alone ??= import("./make").then(({ createMaker }) => createMaker());
     waiting.forEach(({ fail }) => fail(new Error(why.message)));
     waiting.clear();
   };
-  return {
-    ask: (c, r, old) =>
-      new Promise((done, fail) => {
+  const ask: Maker = async (c, r, old) => {
+    if (alone) return (await alone)(c, r, old);
+    try {
+      return await new Promise((done, fail) => {
         waiting.set(++n, { done, fail });
         w.postMessage({ id: n, c, r, old });
-      }),
-    stop: () => w.terminate(),
+      });
+    } catch (why) {
+      if (!alone) throw why;
+      return (await (alone as Promise<Maker>))(c, r, old);
+    }
   };
+  return { ask, stop: () => w.terminate() };
 }
 
 /**
  * The world around your land. What is near is packed in memory, what is around
  * you is unpacked in the one land that is drawn, and everything else is
- * forgotten. What you changed anywhere is kept, and only that.
+ * forgotten. What you changed is kept, wherever it is, and only that.
  */
-export function createGlobe(e: Earth, by?: Job) {
-  const tiles = new Map<string, Packed>();
+export function createGlobe(e: Earth, by?: Maker) {
+  const tiles = new Map<string, Tile>();
   const asked = new Map<string, Promise<void>>();
-  const mine = new Map<string, Changes["pieces"]>();
+  /** What you changed, in every tile, piece by piece. */
+  const mine = new Map<string, Pieces>();
   /** Tiles whose changes only this page knows. */
   const fresh = new Set<string>();
   let worker: ReturnType<typeof builder> | null = null;
@@ -81,10 +84,9 @@ export function createGlobe(e: Earth, by?: Job) {
       const [c, r] = [Math.floor(px / PX), Math.floor(pz / PZ)];
       const i = px - c * PX + PX * (pz - r * PZ);
       const k = nameOf(c, r);
-      const own = mine.get(k)?.get(i);
-      if (own) return own;
       const t = tiles.get(k);
-      return t ? t.all.subarray(t.from[i], t.from[i + 1]) : null;
+      if (!t) return null;
+      return mine.get(k)?.get(i) ?? t.all.subarray(t.from[i], t.from[i + 1]);
     },
     keep(px: number, pz: number, p: Uint8Array) {
       const [c, r] = [Math.floor(px / PX), Math.floor(pz / PZ)];
@@ -95,133 +97,153 @@ export function createGlobe(e: Earth, by?: Job) {
     },
   };
   const roam = createRoam(e, world, { high: FLAT, earth: SOIL, grass: GRASS });
+  const read = <T>(land: string, what: string) =>
+    shelf.get<T>(land, what).catch(() => undefined);
 
-  const ask: Job = (c, r, old) =>
-    by ? by(c, r, old) : (worker ??= builder()).ask(c, r, old);
-
-  /** Builds this tile, unless it is there, and puts your changes on top. */
+  /** What you changed there. Once, in a land of its own, or since then. */
+  async function yours(c: number, r: number): Promise<Old | undefined> {
+    const k = nameOf(c, r);
+    if (mine.has(k)) return;
+    const own = await read<{ pieces: Pieces }>("town", `tile ${k}`);
+    if (own) return void mine.set(k, own.pieces);
+    const h = homeAt(c, r);
+    return h ? read<Old>(h, "mine") : undefined;
+  }
+  /** It is built once. After that this browser remembers how it looks. */
+  async function bring(c: number, r: number) {
+    const k = nameOf(c, r);
+    const old = await yours(c, r);
+    const kept = old
+      ? undefined
+      : await read<Tile & { version: number }>("town", `made ${k}`);
+    if (kept?.version === WORLD) return void tiles.set(k, kept);
+    const ask = by ?? (worker ??= builder()).ask;
+    const { own, whole, ...tile } = await ask(c, r, old);
+    tiles.set(k, tile);
+    if (own.length) {
+      mine.set(k, new Map(own));
+      fresh.add(k);
+    }
+    if (whole)
+      shelf.put("town", `made ${k}`, { ...tile, version: WORLD }).catch(() => {
+        // Then it is built again next time.
+      });
+  }
   function fetchTile(c: number, r: number) {
     const k = nameOf(c, r);
     if (tiles.has(k)) return Promise.resolve();
     let job = asked.get(k);
     if (!job) {
-      job = (async () => {
-        let old: Old | undefined;
-        if (!mine.has(k)) {
-          const own = await shelf
-            .get<Changes>("town", k)
-            .catch(() => undefined);
-          const h = homeAt(c, r);
-          if (own) mine.set(k, own.pieces);
-          else if (h)
-            // From before there was a world: the whole land in one.
-            old = await shelf.get<Old>(h, "mine").catch(() => undefined);
-        }
-        const t = await ask(c, r, old);
-        tiles.set(k, t);
-        if (!t.own.length) return;
-        const own: Changes["pieces"] = new Map(mine.get(k));
-        for (const i of t.own)
-          if (!own.has(i)) own.set(i, t.all.slice(t.from[i], t.from[i + 1]));
-        mine.set(k, own);
-        fresh.add(k);
-      })().finally(() => asked.delete(k));
+      job = bring(c, r).finally(() => asked.delete(k));
       asked.set(k, job);
     }
     return job;
   }
-  const corner = () => ({ x: HOMES[home].c * NX, z: HOMES[home].r * NZ });
 
-  /** Everything that you will see soon, and the nearest first. */
-  function around(x: number, z: number) {
-    const a = tileOf(x - AHEAD.x, z - AHEAD.z);
-    const b = tileOf(x + AHEAD.x, z + AHEAD.z);
+  /** The corner of your land in the world, in cells. */
+  const corner = (h = home) => ({ x: HOMES[h].c * NX, z: HOMES[h].r * NZ });
+  const pieces = (h = home) => ({ x: HOMES[h].c * PX, z: HOMES[h].r * PZ });
+  const under = (x: number, z: number) => {
+    const o = corner();
+    return tileAt(o.x + x, o.z + z);
+  };
+
+  /** What you will see soon, and first where you are going. */
+  function around(x: number, z: number, to: readonly [number, number]) {
+    const [c0, r0] = tileAt(x - LEAD.x, z - LEAD.z);
+    const [c1, r1] = tileAt(x + LEAD.x, z + LEAD.z);
     const list: Array<[far: number, c: number, r: number]> = [];
-    for (let r = a.r; r <= b.r; r++)
-      for (let c = a.c; c <= b.c; c++) {
+    const [ax, az] = [x + to[0] * 200, z + to[1] * 200];
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
         const k = nameOf(c, r);
         if (tiles.has(k) || asked.has(k)) continue;
-        const dx = Math.max(c * NX - x, 0, x - (c + 1) * NX);
-        const dz = Math.max(r * NZ - z, 0, z - (r + 1) * NZ);
+        const dx = Math.max(c * NX - ax, 0, ax - (c + 1) * NX);
+        const dz = Math.max(r * NZ - az, 0, az - (r + 1) * NZ);
         list.push([Math.hypot(dx, dz), c, r]);
       }
     list.sort((p, q) => p[0] - q[0]);
-    for (const [, c, r] of list) fetchTile(c, r).catch(() => {});
+    for (const [, c, r] of list) {
+      if (asked.size >= BUSY) break;
+      fetchTile(c, r).catch(() => {});
+    }
     if (tiles.size <= MOST) return;
     // The furthest is forgotten. What you changed there is kept.
-    const far = [...tiles.keys()]
-      .map((k) => {
-        const [c, r] = k.slice(5).split(",").map(Number);
-        const d = Math.hypot((c + 0.5) * NX - x, (r + 0.5) * NZ - z);
-        return { k, d, home: !!homeAt(c, r) };
-      })
-      .filter((t) => !t.home)
-      .sort((p, q) => q.d - p.d)[0];
-    if (far && far.d > NX * 1.6) tiles.delete(far.k);
+    let [worst, far] = ["", 0];
+    for (const k of tiles.keys()) {
+      const [c, r] = k.split(",").map(Number);
+      const d = Math.hypot((c + 0.5) * NX - x, (r + 0.5) * NZ - z);
+      if (!homeAt(c, r) && d > far) [worst, far] = [k, d];
+    }
+    if (far > NX * 2) tiles.delete(worst);
+  }
+  function unfold(x: number, z: number, fixed = false) {
+    on = true;
+    roam.open(pieces(), x, z, fixed);
   }
 
   return {
     roam,
     world,
+    corner,
     get on() {
       return on;
+    },
+    get home() {
+      return home;
     },
     /** Opens the window in this land, or wherever you are around it. */
     async open(h: Home, x: number, z: number) {
       home = h;
-      const o = corner();
-      const t = tileOf(o.x + x, o.z + z);
       await Promise.all([
         fetchTile(HOMES[h].c, HOMES[h].r),
-        fetchTile(t.c, t.r),
+        fetchTile(...under(x, z)).catch(() => {}),
       ]);
-      on = true;
-      roam.open({ x: HOMES[h].c * PX, z: HOMES[h].r * PZ }, x, z);
-      around(o.x + x, o.z + z);
-    },
-    /** You are somewhere else all at once. Says whether that is known there. */
-    async jump(x: number, z: number) {
-      const o = corner();
-      const t = tileOf(o.x + x, o.z + z);
-      await fetchTile(t.c, t.r);
-      if (!on) return;
-      roam.settle();
-      roam.open({ x: HOMES[home].c * PX, z: HOMES[home].r * PZ }, x, z);
+      unfold(x, z);
     },
     /** Is the ground there already? */
-    knows(x: number, z: number) {
-      const o = corner();
-      const t = tileOf(o.x + x, o.z + z);
-      return tiles.has(nameOf(t.c, t.r));
+    knows: (x: number, z: number) => tiles.has(nameOf(...under(x, z))),
+    fetch: (x: number, z: number) => fetchTile(...under(x, z)),
+    /** You are somewhere else all at once. */
+    jump(x: number, z: number) {
+      if (!on) return;
+      roam.settle();
+      unfold(x, z);
     },
-    ready: (h: Home) => tiles.has(nameOf(HOMES[h].c, HOMES[h].r)),
     /** Exactly this one land, with rock around it, for digging together. */
     pin() {
       roam.settle();
-      roam.open({ x: HOMES[home].c * PX, z: HOMES[home].r * PZ }, 0, 0, true);
+      unfold(0, 0, true);
       e.beyond = null;
     },
     /** Some other land is here now. */
     close() {
       if (!on) return;
       on = false;
+      roam.settle();
       roam.close();
     },
     /** From now on everything counts from the corner of the other land. */
-    move(to: Home) {
-      const [a, b] = [HOMES[home], HOMES[to]];
-      home = to;
-      roam.move((b.c - a.c) * PX, (b.r - a.r) * PZ);
-      return { x: (b.c - a.c) * NX, z: (b.r - a.r) * NZ };
+    move(h: Home) {
+      const [a, b] = [pieces(), pieces(h)];
+      const [o, p] = [corner(), corner(h)];
+      home = h;
+      roam.move(b.x - a.x, b.z - a.z);
+      return { x: p.x - o.x, z: p.z - o.z };
     },
-    /** In every picture: a few pieces, and now and then a tile. */
-    follow(x: number, z: number, most: number, look: boolean) {
+    /** In every picture a few pieces, and now and then a whole tile. */
+    follow(
+      x: number,
+      z: number,
+      most: number,
+      look: readonly [number, number] | null,
+    ) {
       if (!on) return 0;
       const o = corner();
-      if (look) around(o.x + x, o.z + z);
+      if (look) around(o.x + x, o.z + z, look);
       return roam.follow(x, z, most);
     },
-    /** What turns in the wind around here, in cells of your land. */
+    /** What turns in the wind around here, as you count. */
     mills(x: number, z: number, reach: number): Mill[] {
       const o = corner();
       const all: Mill[] = [];
@@ -233,61 +255,52 @@ export function createGlobe(e: Earth, by?: Job) {
       );
       return all;
     },
-    /** Where the corner of your land lies in the world, in cells. */
-    corner,
     /** Writes down what you changed since the last time. */
     async save() {
       if (on) roam.settle();
       for (const k of [...fresh]) {
         fresh.delete(k);
-        const own: Changes = { version: 1, pieces: mine.get(k)! };
         try {
-          await shelf.put("town", k, own);
+          await shelf.put("town", `tile ${k}`, { pieces: mine.get(k)! });
         } catch (why) {
           fresh.add(k);
           throw why;
         }
       }
     },
-    /** This land as on the first day, and the country around it. */
-    async forget(h: Home) {
-      const names = await shelf.keys("tile ");
-      for (const k of new Set([...names, ...mine.keys()])) {
-        const [c, r] = k.slice(5).split(",").map(Number);
-        const other = homeAt(c, r);
-        if (other && other !== h) continue;
-        mine.delete(k);
-        fresh.delete(k);
-        await shelf.drop("town", k);
-        // It may have been built with the old changes in it.
-        if (other) tiles.delete(k);
-      }
-      tiles.delete(nameOf(HOMES[h].c, HOMES[h].r));
+    /** The land around this place as it was on the first day. */
+    async reset(x: number, z: number) {
+      const [c, r] = under(x, z);
+      const k = nameOf(c, r);
+      const h = homeAt(c, r);
+      mine.delete(k);
+      fresh.delete(k);
+      if (h) await shelf.forget(h, "here").catch(() => {});
+      await shelf.drop("town", `tile ${k}`).catch(() => {});
+      unfold(x, z);
     },
-    stay: (h: Home, here: Here) => shelf.put(h, "here", here),
+    stay: (here: Here) => shelf.put(home, "here", here),
     async left(h: Home): Promise<Here | null> {
-      const here = await shelf.get<Here>(h, "here").catch(() => undefined);
+      const here = await read<Here>(h, "here");
       if (here) return here;
-      const old = await shelf
-        .get<Here & Partial<Old>>(h, "mine")
-        .catch(() => undefined);
-      const where = await shelf
-        .get<Pick<Here, "me" | "rest">>(h, "where")
-        .catch(() => undefined);
-      if (!old && !where) return null;
+      // From before there was a world.
+      const old = await read<Here>(h, "mine");
+      const where = await read<Pick<Here, "me" | "rest">>(h, "where");
+      const last = where ?? old;
+      if (!last) return null;
       return {
-        me: where?.me ?? old!.me,
-        rest: where?.rest ?? old?.rest ?? [],
-        load: old?.load ?? 0,
-        closed: old?.closed ?? false,
+        me: last.me,
+        rest: last.rest ?? [],
+        load: Number(old?.load) || 0,
+        closed: !!old?.closed,
       };
     },
-    /** For numbers: how much is packed, and how much of it is yours. */
+    /** For numbers: what is packed, and how much of it is yours. */
     size() {
       let [packed, own] = [0, 0];
       tiles.forEach((t) => (packed += t.all.length));
       mine.forEach((m) => m.forEach((p) => (own += p.length)));
-      return { tiles: tiles.size, packed, own };
+      return { tiles: tiles.size, packed, own, asked: asked.size };
     },
     free() {
       worker?.stop();
@@ -296,4 +309,3 @@ export function createGlobe(e: Earth, by?: Job) {
   };
 }
 export type Globe = ReturnType<typeof createGlobe>;
-void P;

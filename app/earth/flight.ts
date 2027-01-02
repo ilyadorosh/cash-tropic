@@ -1,4 +1,4 @@
-import { type Earth, NX, NY, NZ } from "../engine/matter";
+import { type Earth, NY } from "../engine/matter";
 
 /** Over the old town and the country around it, and back: x, height, z. */
 const ROUND = [
@@ -49,13 +49,7 @@ export function createFlight(e: Earth) {
     let most = 0;
     for (let b = -4; b <= 4; b += 2)
       for (let a = -4; a <= 4; a += 2)
-        most = Math.max(
-          most,
-          e.top(
-            Math.max(0, Math.min(NX - 1, Math.round(x + a))),
-            Math.max(0, Math.min(NZ - 1, Math.round(z + b))),
-          ),
-        );
+        most = Math.max(most, e.top(Math.round(x + a), Math.round(z + b)));
     return most;
   });
   // It knows early what is coming, and rises in time.

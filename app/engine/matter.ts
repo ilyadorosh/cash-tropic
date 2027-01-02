@@ -107,6 +107,19 @@ export const inside = (x: number, y: number, z: number) =>
 /** Which block of eight a cell is in. */
 const block = (x: number, y: number, z: number) =>
   (ringed(x, NX) >> 3) + BX * ((y >> 3) + BY * (ringed(z, NZ) >> 3));
+/** One number for every place there is, wherever the window stands. */
+const WORLD = 2 ** 20;
+export const keyOf = (x: number, y: number, z: number) =>
+  ((x + WORLD) * WORLD * 2 + z + WORLD) * NY + y;
+export function placeOf(k: number): [x: number, y: number, z: number] {
+  const y = k % NY;
+  // From before the land could move: a cell of the only one there was.
+  if (k < NX * NY * NZ)
+    return [k % NX, Math.floor(k / NX) % NY, Math.floor(k / (NX * NY))];
+  const flat = (k - y) / NY;
+  const z = flat % (WORLD * 2);
+  return [(flat - z) / (WORLD * 2) - WORLD, y, z - WORLD];
+}
 /** What is there where nobody looks right now. */
 export interface Beyond {
   get(x: number, y: number, z: number): number;
@@ -190,6 +203,9 @@ export class Earth {
   private checkAt = 0;
   /** While somebody builds: what was there before, so it can be taken back. */
   log: Map<number, number> | null = null;
+  private note(k: number, was: number) {
+    if (this.log && !this.log.has(k)) this.log.set(k, was);
+  }
   /** Walls that somebody put there by hand, where no map knows about them. */
   laid: Set<number> | null = null;
   /** Where somebody dug or laid something, in blocks of eight by eight. What
@@ -328,7 +344,6 @@ export class Earth {
       return x >= a && x < a + P && z >= c && z < c + P;
     };
     this.shaky.forEach((i) => here(i) && this.shaky.delete(i));
-    this.log?.forEach((_, i) => here(i) && this.log!.delete(i));
   }
   /** The same the other way round: one piece, to be packed. */
   lift(x: number, z: number, cells: Uint32Array) {
@@ -356,7 +371,7 @@ export class Earth {
   private put(x: number, y: number, z: number, m: number) {
     const i0 = at(x, y, z);
     const was = this.cells[i0];
-    if (this.log && !this.log.has(i0)) this.log.set(i0, was);
+    if (this.log) this.note(keyOf(x, y, z), was);
     this.cells[i0] = m;
     this.changes++;
     this.onPut?.(i0, was, m);
@@ -401,7 +416,7 @@ export class Earth {
   paint(i: number, m: number) {
     const was = this.cells[i];
     if (was === m) return;
-    if (this.log && !this.log.has(i)) this.log.set(i, was);
+    if (this.log) this.note(keyOf(...this.spot(i)), was);
     this.cells[i] = m;
     this.changes++;
     this.soil(i % NX, Math.floor(i / NX) % NY, Math.floor(i / (NX * NY)));

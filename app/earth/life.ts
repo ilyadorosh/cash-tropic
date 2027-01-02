@@ -184,9 +184,16 @@ const COLOURS = [
 function works(land: Land, e: Earth, hooks: Hooks): Life {
   const iron = channel();
   // Whatever ran out when you were here last is cold by now.
-  iron.forEach(([x, z]) => {
-    if (e.get(x, G - 1, z) === HOT) e.paint(at(x, G - 1, z), DIRT);
-  });
+  let hot = true;
+  const cool = () => {
+    const ends = [iron[0], iron[iron.length - 1]];
+    if (!ends.every(([x, z]) => e.holds(x, G - 1, z))) return;
+    hot = false;
+    iron.forEach(([x, z]) => {
+      if (e.get(x, G - 1, z) === HOT) e.paint(at(x, G - 1, z), DIRT);
+    });
+  };
+  cool();
   const closed = () =>
     GAP.every(([x, z]) => e.get(x, e.top(x, z) - 1, z) === RAIL);
   let runs = closed();
@@ -296,6 +303,8 @@ function works(land: Land, e: Earth, hooks: Hooks): Life {
         c.at = (c.at + c.pace * dt * 2) % long;
       }
       if (hooks.guest()) return;
+      // It was too far away to be seen.
+      if (hot) cool();
       // The iron runs, and an hour later it is cold. Here that takes a minute.
       if (time - tapped < 90) {
         const to = Math.min(iron.length, Math.floor((time - tapped) * 34));

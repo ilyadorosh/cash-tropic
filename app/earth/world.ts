@@ -10,6 +10,8 @@ import { noise, valley } from "./land";
  * there, divided by the size of one land, fall on this grid.
  */
 
+/** Count on when anything in here or in tile.ts looks different than before. */
+export const WORLD = 1;
 /** As high as the country lies: the first free cell. */
 export const FLAT = 40;
 /** So high stands the water of rivers, and of canals. */

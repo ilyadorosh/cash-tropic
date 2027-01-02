@@ -15,6 +15,7 @@ import {
   LAMP,
   LEAF,
   OCHRE,
+  placeOf,
   ROAD,
   ROOF,
   RUBBLE,
@@ -201,7 +202,8 @@ test("a plan: heard, built, agreed", () => {
   // Too much torn down, or built too high, and somebody is sad again.
   for (let y = 28; y < 45; y++) e.give(104, y, 105, ROOF);
   assert.equal(measure(e, p)[4], 0);
-  for (let i = 0; i < p.old.length; i += 2) e.cells[p.old[i]] = 0;
+  for (let i = 0; i < p.old.length; i += 2)
+    e.cells[at(...placeOf(p.old[i]))] = 0;
   assert.equal(measure(e, p)[3], 0);
   p.wishes = ["window", "home", "light", "tree", "low"];
   e.build(house(11, 11, 3, CREAM), 100, 20, 100);

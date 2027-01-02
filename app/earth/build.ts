@@ -16,15 +16,14 @@ import {
   CONCRETE,
   type Earth,
   GRASS,
-  inside,
   isBuilt,
+  keyOf,
   LAMP,
   LANE,
   LEAF,
-  NX,
   NY,
-  NZ,
   type Piece,
+  placeOf,
   STEEL,
   turned,
   WATER,
@@ -165,9 +164,10 @@ export function createBuild(
     if (!r) return null;
     for (let t = 1; t < 420; t += 0.2) {
       const [x, y, z] = r.eye.map((v, i) => Math.floor(v + r.to[i] * t));
-      if (y < 0) return null;
+      if (y >= NY) continue;
+      if (!e.holds(x, y, z)) return null;
       const m = e.get(x, y, z);
-      if (m !== AIR && m !== WATER && inside(x, y, z)) return [x, y, z];
+      if (m !== AIR && m !== WATER) return [x, y, z];
     }
     return null;
   }
@@ -193,8 +193,8 @@ export function createBuild(
     return { w: p.w, h: 1, d: p.d, cells, cost: 0 };
   }
   function cut(list: Point[]): Pick<Held, "p" | "feet" | "x" | "y" | "z"> {
-    const lo = [NX, NY, NZ];
-    const hi = [-1, -1, -1];
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
     for (const c of list)
       for (let i = 0; i < 3; i++) {
         lo[i] = Math.min(lo[i], c[i]);
@@ -213,7 +213,7 @@ export function createBuild(
     // A branch that touches a roof doesn't belong to the house.
     const wall = isBuilt(e.get(x0, y0, z0));
     const list: Point[] = [[x0, y0, z0]];
-    const seen = new Set([at(x0, y0, z0)]);
+    const seen = new Set([keyOf(x0, y0, z0)]);
     for (let i = 0; i < list.length && list.length < 60_000; i++) {
       const [x, y, z] = list[i];
       for (const [a, b, c] of [
@@ -227,10 +227,10 @@ export function createBuild(
         const [u, v, w] = [x + a, y + b, z + c];
         const far = Math.max(Math.abs(u - x0), Math.abs(w - z0));
         if (far > reach || (reach < 12 && Math.abs(v - y0) > reach)) continue;
-        if (!inside(u, v, w) || seen.has(at(u, v, w))) continue;
+        if (!e.holds(u, v, w) || seen.has(keyOf(u, v, w))) continue;
         const m = e.get(u, v, w);
         if (!loose(m) || isBuilt(m) !== wall) continue;
-        seen.add(at(u, v, w));
+        seen.add(keyOf(u, v, w));
         list.push([u, v, w]);
       }
     }
@@ -329,7 +329,7 @@ export function createBuild(
     if (past.length > 40) past.shift();
   }
   const write = (x: number, y: number, z: number, m: number) => {
-    if (!inside(x, y, z)) return;
+    if (!e.holds(x, y, z)) return;
     const i = at(x, y, z);
     const was = e.cells[i];
     if (was === m) return;
@@ -348,11 +348,10 @@ export function createBuild(
           if (m) f(h.x + i, h.y + j, h.z + k, m);
         }
   }
-  const back = (i: number, m: number) =>
-    write(i % NX, Math.floor(i / NX) % NY, Math.floor(i / (NX * NY)), m);
+  const back = (k: number, m: number) => write(...placeOf(k), m);
   const off = (h: Held) => {
     each(h, (x, y, z) => {
-      if (!under.has(at(x, y, z))) write(x, y, z, AIR);
+      if (!under.has(keyOf(x, y, z))) write(x, y, z, AIR);
     });
     under.forEach((m, i) => back(i, m));
     under = new Map();
@@ -366,10 +365,10 @@ export function createBuild(
         while (high >= 0 && !p.cells[i + p.w * (high + p.h * k)]) high--;
         for (let j = 0; j <= high; j++) {
           const [x, y, z] = [h.x + i, h.y + j, h.z + k];
-          if (!inside(x, y, z)) continue;
+          if (!e.holds(x, y, z)) continue;
           const m = p.cells[i + p.w * (j + p.h * k)];
           if (!m && !soft(x, y, z)) continue;
-          under.set(at(x, y, z), e.cells[at(x, y, z)]);
+          under.set(keyOf(x, y, z), e.get(x, y, z));
           write(x, y, z, m);
         }
         // Where the ground is lower, a foundation closes the gap.
@@ -381,7 +380,7 @@ export function createBuild(
         while (y > 0 && (e.get(x, y, z) === AIR || soft(x, y, z))) y--;
         if (!m || h.y + foot - y > DEEP) continue;
         for (y++; y < h.y + foot; y++) {
-          under.set(at(x, y, z), e.cells[at(x, y, z)]);
+          under.set(keyOf(x, y, z), e.get(x, y, z));
           write(x, y, z, m);
         }
       }
@@ -418,8 +417,8 @@ export function createBuild(
     e.stir(h.x, h.y, h.z, h.x + h.p.w, h.y + h.p.h, h.z + h.p.d);
   /** Down onto whatever is there, a roof as well. */
   function drop(h: Held, x: number, z: number) {
-    h.x = clamp(Math.round(x), 1, NX - h.p.w - 1);
-    h.z = clamp(Math.round(z), 1, NZ - h.p.d - 1);
+    h.x = clamp(Math.round(x), e.x0 + 1, e.x1 - h.p.w - 1);
+    h.z = clamp(Math.round(z), e.z0 + 1, e.z1 - h.p.d - 1);
     h.y = Math.min(bed(h.p, h.x, h.z), NY - h.p.h);
   }
   /** Writes down where it stands now. */
@@ -457,8 +456,8 @@ export function createBuild(
   /** A free piece of ground, as close to the middle of the picture as it goes. */
   function room(p: Piece): [number, number] {
     const flat = (x0: number, z0: number) => {
-      if (x0 < 2 || z0 < 2 || x0 + p.w > NX - 2 || z0 + p.d > NZ - 2)
-        return false;
+      if (x0 < e.x0 + 2 || z0 < e.z0 + 2) return false;
+      if (x0 + p.w > e.x1 - 2 || z0 + p.d > e.z1 - 2) return false;
       const y = e.top(x0, z0);
       for (let z = z0 - 1; z <= z0 + p.d; z++)
         for (let x = x0 - 1; x <= x0 + p.w; x++) {
@@ -550,6 +549,13 @@ export function createBuild(
     /** What fell down after you put it there is no longer in your hand. */
     check() {
       if (!held || self.lifting) return;
+      const { x, z, p } = held;
+      // You went on, and it is out of reach by now.
+      if (!e.holds(x, 0, z) || !e.holds(x + p.w, 0, z + p.d)) {
+        held = null;
+        under = new Map();
+        return tell();
+      }
       let left = 0;
       each(held, (x, y, z, m) => {
         if (e.get(x, y, z) === m) left++;
@@ -568,8 +574,8 @@ export function createBuild(
       self.shift((s * ahead - c * side) * v, (c * ahead + s * side) * v);
     },
     shift(dx: number, dz: number) {
-      focus.x = clamp(focus.x + dx, 4, NX - 4);
-      focus.z = clamp(focus.z + dz, 4, NZ - 4);
+      focus.x = e.reachX(focus.x + dx, 4);
+      focus.z = e.reachZ(focus.z + dz, 4);
     },
 
     // ── What your fingers do ────────────────────────────────────────────────
@@ -855,16 +861,7 @@ export function createBuild(
       const last = past.pop();
       if (!last) return;
       e.log = null;
-      const lo = [NX, NY, NZ];
-      const hi = [0, 0, 0];
-      last.log.forEach((m, i) => {
-        const c = [i % NX, Math.floor(i / NX) % NY, Math.floor(i / (NX * NY))];
-        c.forEach((v, k) => {
-          lo[k] = Math.min(lo[k], v);
-          hi[k] = Math.max(hi[k], v);
-        });
-        back(i, m);
-      });
+      last.log.forEach((m, k) => back(k, m));
       if (last.map) {
         const [buildings, roads] = JSON.parse(last.map);
         Object.assign(city(), { buildings });
@@ -943,7 +940,7 @@ export function createBuild(
     return y > 0 ? e.get(x, y - 1, z) : AIR;
   };
   function ground(x: number, z: number, m: number) {
-    if (!inside(x, 0, z)) return;
+    if (!e.holds(x, 0, z)) return;
     const y = e.top(x, z) - 1;
     const was = e.get(x, y, z);
     // Only the ground itself. Houses, trees and lamps stay where they are.

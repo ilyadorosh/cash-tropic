@@ -1,7 +1,6 @@
-import { Earth } from "../engine/matter";
-import { make, type Old } from "./make";
-import { districtsAt, type Plan, type Plans } from "./tile";
+import { createMaker, type Old } from "./make";
 
+/** What the page wants to have built. */
 export interface Order {
   id: number;
   c: number;
@@ -9,34 +8,18 @@ export interface Order {
   old?: Old;
 }
 
-const e = new Earth();
-const plans: Plans = {};
-/** The real streets come from this page, and only when somebody gets near. */
-async function fetchPlans(c: number, r: number) {
-  await Promise.all(
-    districtsAt(c, r).map(async ({ id }) => {
-      if (plans[id]) return;
-      const answer = await fetch(`/maps/${id}.json`);
-      if (answer.ok) plans[id] = (await answer.json()) as Plan;
-    }),
-  );
-}
-
+const make = createMaker();
+const tell = (what: object, mine: Transferable[] = []) =>
+  (self as unknown as Worker).postMessage(what, mine);
 /** One after the other: all of them are built in the same memory. */
 let queue = Promise.resolve();
-self.onmessage = ({ data }: MessageEvent<Order>) => {
+self.onmessage = ({ data: { id, c, r, old } }: MessageEvent<Order>) => {
   queue = queue.then(async () => {
-    const { id, c, r, old } = data;
     try {
-      // Without its map a city is country, until the next time.
-      await fetchPlans(c, r).catch(() => {});
-      const done = await make(e, c, r, plans, old);
-      (self as unknown as Worker).postMessage({ id, ...done }, [
-        done.all.buffer,
-        done.from.buffer,
-      ]);
+      const made = await make(c, r, old);
+      tell({ id, ...made }, [made.all.buffer, made.from.buffer]);
     } catch (why) {
-      (self as unknown as Worker).postMessage({ id, why: String(why) });
+      tell({ id, why: String(why) });
     }
   });
 };
