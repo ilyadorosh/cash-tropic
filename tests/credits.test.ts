@@ -30,3 +30,15 @@ test("everybody is credited once, and for something", () => {
     if (c.url) assert.match(c.url, /^https:\/\//, c.name);
   }
 });
+
+test("Mistral's coding help is distinct from Copilot and specific about the work", () => {
+  const all = CREDITS.flatMap((p) => p.who);
+  const mistral = all.filter((c) => c.name.includes("Mistral Vibe"));
+  assert.equal(mistral.length, 1);
+  assert.equal(mistral[0].name, "Mistral Vibe — mistral-5-0-flash");
+  assert.match(
+    mistral[0].gave,
+    /play loop, city, map, dashboard, and scrolling/,
+  );
+  assert.ok(all.some((c) => c.name === "GitHub Copilot"));
+});
