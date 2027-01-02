@@ -2980,6 +2980,13 @@ export function createSite(
       return 0;
     }
   }
+  function noted() {
+    try {
+      localStorage.setItem("earth-pixels", String(Math.round(area)));
+    } catch {
+      // Then it finds out again the next time.
+    }
+  }
   /** The last four pictures, to see at once when a screen is far too slow. */
   const lately = [0, 0, 0, 0];
   function beat(now: number) {
@@ -3010,6 +3017,7 @@ export function createSite(
       slow = 0.017;
       lately.fill(0);
       fit();
+      noted();
     }
     if (++count % 20 === 0 && !fixed) {
       if (slow > 0.022) {
@@ -3067,12 +3075,7 @@ export function createSite(
     meter.all++;
     const last4 = [dt * 1000, t1 - t0, t2 - t1, t3 - t2, t4 - t3];
     last4.forEach((ms, k) => (meter.ms[k] += (ms - meter.ms[k]) * 0.06));
-    if (count % 300 === 0 && !fixed)
-      try {
-        localStorage.setItem("earth-pixels", String(Math.round(area)));
-      } catch {
-        // Then it finds out again the next time.
-      }
+    if (count % 300 === 0 && !fixed) noted();
     if (clock - savedAt > 8) void save();
     if (land.id === "city" && map.shared() && clock > askAt && !saving) {
       askAt = clock + 20;
