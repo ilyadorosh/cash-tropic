@@ -46,7 +46,7 @@ import {
 import { noise, shape as town } from "./land";
 import type { Tag } from "./lands";
 import { tree } from "./town";
-import { dice, shape as works } from "./works";
+import { dice, LOCAL, shape as works } from "./works";
 import {
   BED,
   CANAL,
@@ -58,6 +58,7 @@ import {
   FLAT,
   height,
   homeAt,
+  HOMES,
   LEVEL,
   type Line,
   LOCKS,
@@ -1092,6 +1093,64 @@ const HOTHOUSE = make(34, 6, 15, (x, y, z) => {
   return y === 3 && bay === 2 && x % 9 === 4 ? LAMP : AIR;
 });
 
+/** It holds the next piece of the line, and waits for somebody like you. */
+const CRANE = make(21, 27, 3, (x, y, z) => {
+  const post = (x === 5 || x === 7) && z !== 1;
+  if (y < 22) {
+    if (post) return OCHRE;
+    const rung = y % 5 === 2 && x > 4 && x < 8;
+    if (rung && (x === 6 || z === 1)) return OCHRE;
+    return y > 17 && x === 17 && z === 1 ? STEEL : AIR;
+  }
+  if (y === 22) return z === 1 || (x > 4 && x < 8) ? OCHRE : AIR;
+  if (x < 2) return y < 24 ? CONCRETE : AIR;
+  return x === 6 && z === 1 && y < 26 ? OCHRE : AIR;
+});
+/**
+ * The local line ends at the edge of the works. The next pillars stand
+ * already, and a train drives on as far as somebody lays the rails.
+ */
+function unfinished(b: Board): Tag[] {
+  const z = HOMES.works.r * NZ + LOCAL.z - b.oz;
+  if (b.ox !== (HOMES.works.c + 1) * NX || z < 9 || z > NZ - 9) return [];
+  const y = FLAT - 1 + LOCAL.high;
+  const ground = (x: number, k: number) => b.high[x + NX * (z + k)];
+  for (let x = 0; x < 15; x++)
+    for (let k = -1; k <= 1; k++) {
+      if (x < 13 || k) b.set(x, y - 1, z + k, CONCRETE);
+      // In the middle the rails are missing.
+      if (k && x < 11 + k) b.set(x, y, z + k, CONCRETE);
+    }
+  for (let i = 0; i < 7; i++) {
+    const x = i * 12;
+    const free = [-1, 0, 1].every(
+      (k) => !(b.taken[x + NX * (z + k)] & (ON | SIDE | WET)),
+    );
+    // The last ones aren't as high as they will be.
+    const top = y - 2 - Math.max(0, i - 3) * 2;
+    if (!free || ground(x, 0) > top) continue;
+    for (let k = -1; k <= 1; k++) {
+      for (let h = ground(x, k); h <= top; h++) b.set(x, h, z + k, CONCRETE);
+      if (i > 3 && k) b.set(x, top + 1, z + k, STEEL);
+    }
+  }
+  b.mark(0, z - 4, 78, z + 4, HOUSE);
+  const [cx, cz] = [20, z + 6];
+  if (b.free(cx - 1, cz - 1, cx + 21, cz + 3)) {
+    b.put(CRANE, cx, ground(cx + 6, 7), cz);
+    b.mark(cx - 1, cz - 1, cx + 21, cz + 3, HOUSE);
+  }
+  return [
+    {
+      text: "🚧 Lay rails here, and the S-Bahn drives on",
+      x: b.ox + 13,
+      y: y + 2,
+      z: b.oz + z,
+      far: 190,
+    },
+  ];
+}
+
 /** What stands on the fields: farms, mills, glass houses, woods. */
 function country(b: Board): Mill[] {
   const { ox, oz, high, taken, cells } = b;
@@ -1359,6 +1418,7 @@ export function build(
           s.t === "main" ? 20 : 26,
         );
   }
+  more.tags.push(...unfinished(b));
   if (cities.length) gardens(b, cities);
   villages(b, near);
   roads().forEach((l) => avenue(b, l));

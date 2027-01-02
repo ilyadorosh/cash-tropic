@@ -270,6 +270,11 @@ export function createRegion(e: Earth, chart: Chart, globe: Globe, net: Net) {
       pen.fillText(text, 0, 0);
       pen.restore();
     };
+    // At the edge are the names of everything further away.
+    for (const s of beyond({ x, z, k }, w, h)) {
+      const wide = s.name.length * 6.4 + 22;
+      taken.push([s.x - wide / 2, s.y - 11, s.x + wide / 2, s.y + 11]);
+    }
     pen.textAlign = "center";
     pen.textBaseline = "middle";
     pen.lineJoin = "round";
@@ -280,7 +285,7 @@ export function createRegion(e: Earth, chart: Chart, globe: Globe, net: Net) {
             s.name,
             px(s.x),
             // You may be right there, and then your arrow is in the middle.
-            py(s.z) - (s.id in HOMES ? 15 : 0),
+            py(s.z) - 15,
             `700 ${k < 0.35 ? 13 : 16}px`,
           );
     for (const p of net.all()) {

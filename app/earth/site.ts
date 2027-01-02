@@ -1465,6 +1465,7 @@ export function createSite(
     const late = setTimeout(() => tell.say("🚕 On the way…"), 250);
     await Promise.allSettled([globe.fetch(x, z), ...around]);
     clearTimeout(late);
+    tell.say("");
     net.sync(globe.streets());
   }
   /** A taxi stops at the street, and not on top of a house. */
@@ -2513,6 +2514,8 @@ export function createSite(
     null;
   /** Every start and every end counts, so nobody takes off too late. */
   let flights = 0;
+  /** Which land the picture from above shows. */
+  let charted = 0;
   /** Where the picture is. It isn't always where you are. */
   let middle = { x: 0, z: 0 };
   function flown(mine: ReturnType<typeof eyes>): typeof mine {
@@ -3026,8 +3029,10 @@ export function createSite(
       mappedAt = clock;
       net.sync(globe.streets());
     }
-    if (e.came.size > 300) chart.whole();
-    else e.came.forEach(chart.piece);
+    if (e.lands !== charted || e.came.size > 300) {
+      charted = e.lands;
+      chart.whole();
+    } else e.came.forEach(chart.piece);
     light.draw(v, crowd(v));
     const t3 = performance.now();
     sketch(v);

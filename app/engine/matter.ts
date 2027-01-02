@@ -186,6 +186,8 @@ export class Earth {
   beyond: Beyond | null = null;
   /** Pieces that came in, and nobody has drawn yet. */
   readonly came = new Set<number>();
+  /** Counts on whenever all of it is another land. */
+  lands = 0;
   /** Pieces that somebody changed since they came in. */
   readonly altered = new Set<number>();
   load = 0;
@@ -1052,6 +1054,7 @@ export class Earth {
   /** After loading: everything is new to the graphics card. */
   fresh() {
     // Another land. Whatever was looked at before is gone.
+    this.lands++;
     this.shaky.clear();
     this.came.clear();
     this.altered.clear();
