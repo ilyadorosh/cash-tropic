@@ -1608,6 +1608,8 @@ export function createSite(
   }
   /** Where they say they are. Only numbers that make sense get in. */
   function seenAt(text: unknown, only?: number) {
+    // You just went home, and this was still on its way.
+    if (role === "alone") return;
     let list: unknown;
     try {
       list = JSON.parse(String(text));

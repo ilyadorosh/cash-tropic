@@ -239,7 +239,7 @@ export const CREDITS: { title: string; who: Credit[] }[] = [
       },
       {
         name: "OpenStreetMap contributors",
-        gave: "The streets of Nürnberg",
+        gave: "The real streets of Nuremberg, Fürth, Erlangen and Berlin",
         url: "https://www.openstreetmap.org/copyright",
       },
       {

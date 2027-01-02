@@ -270,6 +270,16 @@ export function createRegion(e: Earth, chart: Chart, globe: Globe, net: Net) {
       pen.fillText(text, 0, 0);
       pen.restore();
     };
+    taken.push([0, h - 16, NOTICE, h]);
+    pen.textAlign = "left";
+    pen.textBaseline = "alphabetic";
+    pen.lineJoin = "round";
+    pen.font = `500 8.5px ${face}`;
+    pen.lineWidth = 2;
+    pen.strokeStyle = "rgba(18,24,16,.5)";
+    pen.strokeText("© OpenStreetMap", 7, h - 6);
+    pen.fillStyle = "rgba(255,255,255,.92)";
+    pen.fillText("© OpenStreetMap", 7, h - 6);
     // At the edge are the names of everything further away.
     for (const s of beyond({ x, z, k }, w, h)) {
       const wide = wideOf(s.name);
@@ -361,6 +371,8 @@ export function within(s: Sight, w: number): Sight {
     z: Math.max(EDGE.z0, Math.min(EDGE.z1, s.z)),
   };
 }
+/** So much room is for the people who have drawn all these streets. */
+const NOTICE = 84;
 /** So much room such a name takes, with its arrow. */
 export const wideOf = (name: string) => name.length * 6.3 + 20;
 /** What lies outside of the picture, and where its edge is on the way there. */
@@ -385,6 +397,8 @@ export function beyond(s: Sight, w: number, h: number, edge = 30) {
       x: Math.max(side, Math.min(w - side, w / 2 + dx * t)),
       y: h / 2 + dy * t,
     };
+    // In that corner it says who has drawn the streets.
+    if (at.y > h - 24) at.x = Math.max(at.x, NOTICE + side);
     // One word must not lie on another.
     const hit = out.some(
       (o) =>
