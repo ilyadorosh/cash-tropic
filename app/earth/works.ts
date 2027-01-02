@@ -144,7 +144,7 @@ function trace(
 }
 
 /** The same die as in the picture, so the fields go on beyond the edge. */
-function dice(x: number, y: number, z: number) {
+export function dice(x: number, y: number, z: number) {
   const f = (v: number) => v - Math.floor(v);
   let [a, b, c] = [x, y, z].map((v) => f(v * 0.1031));
   const d = a * (c + 31.32) + b * (b + 31.32) + c * (a + 31.32);

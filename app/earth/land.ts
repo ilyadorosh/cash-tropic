@@ -36,7 +36,7 @@ const hash = (x: number, z: number, seed: number) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 const smooth = (t: number) => t * t * (3 - 2 * t);
-function noise(x: number, z: number, seed: number) {
+export function noise(x: number, z: number, seed: number) {
   const a = Math.floor(x);
   const b = Math.floor(z);
   const u = smooth(x - a);
@@ -58,33 +58,44 @@ const step = (from: number, to: number, v: number) =>
  * The older versions are still here, to tell what somebody changed in them.
  */
 export const VERSION = 4;
+/** The river winds from the mountains to the front edge, and on from there. */
+export const bed = (z: number) =>
+  62 + 26 * Math.sin(z / 47 + 1) + 9 * Math.sin(z / 19);
+/**
+ * How high the ground lies, before anybody has built on it. It knows that for
+ * the country around as well, so the hills don't end where the land does.
+ */
+export function valley(x: number, z: number, seed = 7, version = VERSION) {
+  const rough =
+    noise(x / 64, z / 64, seed) * 10 +
+    noise(x / 23, z / 23, seed + 1) * 5 +
+    noise(x / 9, z / 9, seed + 2) * 1.6;
+  // Flat enough in the middle to build on.
+  const calm = step(70, 150, Math.hypot(x - 185, z - 165));
+  const hills = 43 + (rough - 4) * (0.12 + 0.88 * calm);
+  const far = step(70, 0, z - noise(x / 40, 3, seed) * 26);
+  const ridge = 1 - Math.abs(noise(x / 38, z / 38, seed + 4) * 2 - 1);
+  let h = hills + far * (16 + ridge * 27);
+  const bank = Math.abs(x - bed(z));
+  h += (LAKE - 5 - h) * step(26, 7, bank) * (1 - far * 0.35);
+  // The first half stays as it always was, for lands that are saved.
+  if (x > OLD) h = eastern(x, z, h, noise);
+  if (x > OLD || z >= OLD_Z) h = level(x, z, h);
+  if (version > 1 && x > OLD) h = plain(x, z, h);
+  if (version > 2) h = cliff(x, z, h);
+  return h;
+}
 export function shape(e: Earth, seed = 7, version = VERSION) {
   const now = version > 1;
   const fields = version > 2;
   const { cells } = e;
   const high = new Uint8Array(NX * NZ);
   for (let z = 0; z < NZ; z++) {
-    // The river winds from the mountains to the front edge.
-    const bed = 62 + 26 * Math.sin(z / 47 + 1) + 9 * Math.sin(z / 19);
     for (let x = 0; x < NX; x++) {
-      const rough =
-        noise(x / 64, z / 64, seed) * 10 +
-        noise(x / 23, z / 23, seed + 1) * 5 +
-        noise(x / 9, z / 9, seed + 2) * 1.6;
-      // Flat enough in the middle to build on.
-      const calm = step(70, 150, Math.hypot(x - 185, z - 165));
-      const hills = 43 + (rough - 4) * (0.12 + 0.88 * calm);
-      const far = step(70, 0, z - noise(x / 40, 3, seed) * 26);
-      const ridge = 1 - Math.abs(noise(x / 38, z / 38, seed + 4) * 2 - 1);
-      let h = hills + far * (16 + ridge * 27);
-      const bank = Math.abs(x - bed);
-      h += (LAKE - 5 - h) * step(26, 7, bank) * (1 - far * 0.35);
-      // The first half stays as it always was, for lands that are saved.
-      if (x > OLD) h = eastern(x, z, h, noise);
-      if (x > OLD || z >= OLD_Z) h = level(x, z, h);
-      if (now && x > OLD) h = plain(x, z, h);
-      if (fields) h = cliff(x, z, h);
-      h = Math.max(30, Math.min(NY - 6, Math.round(h)));
+      const h = Math.max(
+        30,
+        Math.min(NY - 6, Math.round(valley(x, z, seed, version))),
+      );
       high[x + NX * z] = h;
       const deep = h - 7 - Math.round(noise(x / 13, z / 13, seed + 5) * 6);
       const bare = h > 66 && h > 66 + noise(x / 8, z / 8, seed) * 8;

@@ -11,7 +11,7 @@ export interface Town {
   book: Page[];
   plan: Plan | null;
 }
-const shelf = createShelf("earthworks", "town");
+export const shelf = createShelf("earthworks", "town");
 /** The old town came later than the meadow, and the field later than both. */
 const GROWN: Grown = {
   version: VERSION,
