@@ -75,9 +75,8 @@ export function Atlas({
   const o = site.corner();
   /** What is around you, or all of the land if you are in the middle of it. */
   const home = () => {
-    const [me] = who;
-    const inside =
-      !world || !me || (me.x >= 0 && me.z >= 0 && me.x < NX && me.z < NZ);
+    const me = site.spot();
+    const inside = !world || (me.x >= 0 && me.z >= 0 && me.x < NX && me.z < NZ);
     return {
       x: o.x + (inside ? NX / 2 : me.x),
       z: o.z + (inside ? NZ / 2 : me.z),

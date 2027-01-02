@@ -4,7 +4,7 @@ import { PHOTO, photograph, retouch } from "../app/engine/map";
 import { Earth, GRASS, NX, NY, NZ, P, PX, SOIL } from "../app/engine/matter";
 import { pack, unpack } from "../app/engine/roam";
 import { createCourse } from "../app/earth/course";
-import { beyond, EDGE, SIGHTS, within } from "../app/earth/region";
+import { beyond, EDGE, SIGHTS, wideOf, within } from "../app/earth/region";
 import { createNet } from "../app/earth/streets";
 
 /** What lies there, without the light on it. */
@@ -54,9 +54,14 @@ test("nobody loses themselves on the map, and nothing is named twice", () => {
     assert.ok(!names.some((n) => n.id === at.id), `you are in ${at.name}`);
     assert.ok(names.length >= 2, `${at.name}: ${names.length}`);
     names.forEach((a, i) => {
-      assert.ok(a.x >= 0 && a.x <= w && a.y >= 0 && a.y <= h, a.name);
+      const side = wideOf(a.name) / 2;
+      assert.ok(a.x >= side && a.x <= w - side, a.name);
+      assert.ok(a.y >= 0 && a.y <= h, a.name);
       for (const b of names.slice(i + 1))
-        assert.ok(Math.abs(a.x - b.x) >= 74 || Math.abs(a.y - b.y) >= 18);
+        assert.ok(
+          Math.abs(a.x - b.x) >= side + wideOf(b.name) / 2 ||
+            Math.abs(a.y - b.y) >= 18,
+        );
     });
   }
 });

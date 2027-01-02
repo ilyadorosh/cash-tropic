@@ -852,17 +852,18 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
     }
   }
 
+  /** Four cells at once. Most of them are air. */
+  const quads = new Uint32Array(earth.cells.buffer);
   function count(x: number, y: number, z: number) {
     let n = 0;
     let hot = 0;
     for (let c = 0; c < 4; c++)
       for (let b = 0; b < 4; b++) {
-        const i = x * 4 + NX * (y * 4 + b + NY * (z * 4 + c));
-        for (let a = 0; a < 4; a++) {
-          const m = earth.cells[i + a];
-          if (!m) continue;
+        let q = quads[x + (NX >> 2) * (y * 4 + b + NY * (z * 4 + c))];
+        for (; q; q >>>= 8) {
+          if (!(q & 255)) continue;
           n++;
-          hot += SHINE[m];
+          hot += SHINE[q & 255];
         }
       }
     if (more.size) {

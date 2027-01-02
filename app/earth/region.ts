@@ -272,7 +272,7 @@ export function createRegion(e: Earth, chart: Chart, globe: Globe, net: Net) {
     };
     // At the edge are the names of everything further away.
     for (const s of beyond({ x, z, k }, w, h)) {
-      const wide = s.name.length * 6.4 + 22;
+      const wide = wideOf(s.name);
       taken.push([s.x - wide / 2, s.y - 11, s.x + wide / 2, s.y + 11]);
     }
     pen.textAlign = "center";
@@ -361,6 +361,8 @@ export function within(s: Sight, w: number): Sight {
     z: Math.max(EDGE.z0, Math.min(EDGE.z1, s.z)),
   };
 }
+/** So much room such a name takes, with its arrow. */
+export const wideOf = (name: string) => name.length * 6.3 + 20;
 /** What lies outside of the picture, and where its edge is on the way there. */
 export function beyond(s: Sight, w: number, h: number, edge = 30) {
   const out: Array<{
@@ -378,10 +380,18 @@ export function beyond(s: Sight, w: number, h: number, edge = 30) {
       (w / 2 - edge) / Math.abs(dx || 1),
       (h / 2 - 12) / Math.abs(dy || 1),
     );
-    const at = { x: w / 2 + dx * t, y: h / 2 + dy * t };
+    const side = wideOf(q.name) / 2;
+    const at = {
+      x: Math.max(side, Math.min(w - side, w / 2 + dx * t)),
+      y: h / 2 + dy * t,
+    };
     // One word must not lie on another.
-    if (out.some((o) => Math.abs(o.x - at.x) < 74 && Math.abs(o.y - at.y) < 18))
-      continue;
+    const hit = out.some(
+      (o) =>
+        Math.abs(o.x - at.x) < side + wideOf(o.name) / 2 &&
+        Math.abs(o.y - at.y) < 18,
+    );
+    if (hit) continue;
     out.push({ id: q.id, name: q.name, ...at, turn: Math.atan2(dy, dx) });
   }
   return out;

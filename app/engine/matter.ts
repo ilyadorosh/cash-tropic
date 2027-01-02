@@ -297,8 +297,10 @@ export class Earth {
     this.z0 = z0;
     this.x1 = x0 + wide;
     this.z1 = z0 + deep;
+    // Nobody looks at walls on a journey. What was begun waits for a rest.
+    if (this.round) this.roundOf = -1;
     this.round = null;
-    this.roundOf = -1;
+    this.roundAt = Math.max(this.roundAt, this.ticks + 90);
   }
   /** Another land counts from another corner. Not one cell has to move. */
   recount(dx: number, dz: number) {

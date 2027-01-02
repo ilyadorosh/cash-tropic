@@ -1,4 +1,4 @@
-import { type Earth, NX, NY, NZ, P, PX } from "./matter";
+import { BX, BY, type Earth, NX, NY, NZ, P, PX } from "./matter";
 
 /** The colour of every matter, seen from very high up. */
 export const INK = [
@@ -123,7 +123,8 @@ export function createChart(e: Earth) {
   const pen = canvas.getContext("2d")!;
   const row = pen.createImageData(NX, 1);
   const before = new Uint8Array(NX);
-  let next = 0;
+  /** Pieces that look different by now. */
+  const late = new Set<number>();
   /** One piece that just came in, at once. */
   const block = pen.createImageData(P, P);
   const edge = new Uint8Array(P);
@@ -149,10 +150,9 @@ export function createChart(e: Earth) {
     }
     pen.putImageData(block, x0, z0);
   }
-  function some(rows: number) {
-    for (; rows > 0; rows--) {
-      const z = next;
-      if (!z) before.fill(0);
+  function rows() {
+    before.fill(0);
+    for (let z = 0; z < NZ; z++) {
       let west = 0;
       for (let x = 0; x < NX; x++) {
         let y = NY - 1;
@@ -170,17 +170,29 @@ export function createChart(e: Earth) {
         before[x] = west = y;
       }
       pen.putImageData(row, 0, z);
-      next = (z + 1) % NZ;
     }
   }
   return {
     canvas,
-    some,
     piece,
+    /** Somebody has changed these blocks. Nobody waits for the picture of it. */
+    stale(blocks: Set<number>) {
+      if (blocks.size < 2500)
+        blocks.forEach((id) => {
+          const z = Math.floor(id / (BX * BY)) >> 1;
+          late.add(((id % BX) >> 1) + PX * z);
+        });
+      let n = 0;
+      for (const id of late) {
+        late.delete(id);
+        piece(id);
+        if (++n > 1) return;
+      }
+    },
     /** All of it, now. */
     whole() {
-      next = 0;
-      some(NZ);
+      late.clear();
+      rows();
     },
   };
 }

@@ -3033,10 +3033,10 @@ export function createSite(
       charted = e.lands;
       chart.whole();
     } else e.came.forEach(chart.piece);
+    chart.stale(e.dirty);
     light.draw(v, crowd(v));
     const t3 = performance.now();
     sketch(v);
-    chart.some(2);
     if (radar && count % 2) scan(radar);
     if (count % 12 === 0) survey();
     if (count % 12 === 6) border();
@@ -4194,6 +4194,8 @@ export function createSite(
         ...([to.width, to.height, sight, null, 1, true] as const),
       );
     },
+    /** Where you are right now. */
+    spot: () => ({ x: me.x, z: me.z }),
     /** Where your land lies in the world, and whether there is one around it. */
     corner,
     world: () => globe.on,
