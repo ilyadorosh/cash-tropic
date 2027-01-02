@@ -91,6 +91,9 @@ export function createCourse(net: Net) {
       if (off < (all[i]?.gap ? 45 : 9)) lost = now;
       return now - lost > 1;
     },
+    get i() {
+      return i;
+    },
     /** On a street, and not somewhere between two of them. */
     get on() {
       return off < 9 && !!all[i] && !all[i].gap;
@@ -109,6 +112,10 @@ export function createCourse(net: Net) {
       let k = i;
       while (k < all.length - 1 && all[k].gap) k++;
       return { ...all[k], last: k >= all.length - 1, k };
+    },
+    /** So many cells are left. */
+    get left() {
+      return all.length - i;
     },
     /** All that is left of it, for the map. */
     rest: () => all.slice(i),

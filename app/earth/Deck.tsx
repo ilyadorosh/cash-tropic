@@ -1,4 +1,4 @@
-import { forwardRef, type ReactNode, useRef } from "react";
+import { forwardRef, type ReactNode } from "react";
 import { Pick, type Pull, Row, Shade } from "../components/shade/Shade";
 import type { Kind } from "../engine/machines";
 import type { Piece } from "../engine/matter";
@@ -91,7 +91,6 @@ export const Deck = forwardRef<
   const trip = TRIPS.find((t) => t.id === goal.trip)!;
   const main = trip.levels.filter((l) => !l.side);
   const done = main.filter((l) => goal.done.includes(l.id));
-  const chart = useRef<HTMLCanvasElement | null>(null);
 
   const foot = grip.on
     ? [
@@ -225,23 +224,9 @@ export const Deck = forwardRef<
       push={p.push}
       lens={(to, el) => {
         const { x, z } = el.dataset;
-        const from = chart.current;
-        if (!x || !from?.width) return false;
+        if (!x) return false;
+        site.glimpse(to, Number(x), Number(z), LENS);
         const pen = to.getContext("2d")!;
-        pen.imageSmoothingEnabled = false;
-        pen.fillStyle = "#14161c";
-        pen.fillRect(0, 0, to.width, to.height);
-        pen.drawImage(
-          from,
-          Number(x) - LENS / 2,
-          Number(z) - LENS / 2,
-          LENS,
-          LENS,
-          0,
-          0,
-          to.width,
-          to.height,
-        );
         // Right there, and not on top of what you want to see.
         pen.lineWidth = 5;
         pen.strokeStyle = "#fff";
@@ -360,7 +345,6 @@ export const Deck = forwardRef<
         plan={p.plan}
         log={p.log}
         on={step > 2}
-        chart={chart}
         go={p.go}
       />
     </Shade>

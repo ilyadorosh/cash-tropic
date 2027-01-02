@@ -419,7 +419,7 @@ export const Shade = forwardRef<
     function down(e: globalThis.PointerEvent) {
       if (one || e.button > 0) return;
       const t = e.target as HTMLElement;
-      if (t.closest("[data-read], input, textarea, a")) return;
+      if (t.closest("[data-read], [data-own], input, textarea, a")) return;
       const from = t.closest("[data-knob]")
         ? "knob"
         : t.closest("[data-grip]")
@@ -561,7 +561,10 @@ export const Shade = forwardRef<
       e.stopPropagation();
     };
     const wheel = (e: WheelEvent) => {
-      if ((e.target as HTMLElement).closest("[data-read]")) return;
+      const t = e.target as HTMLElement;
+      // A map zooms by itself, and what was under the mouse is elsewhere now.
+      if (t.closest("[data-own]")) return calm();
+      if (t.closest("[data-read]")) return;
       e.preventDefault();
       rolled += e.deltaY;
       if (Math.abs(rolled) < 40) return;

@@ -17,7 +17,8 @@ self.onmessage = ({ data: { id, c, r, old } }: MessageEvent<Order>) => {
   queue = queue.then(async () => {
     try {
       const made = await make(c, r, old);
-      tell({ id, ...made }, [made.all.buffer, made.from.buffer]);
+      const { all, from, photo } = made;
+      tell({ id, ...made }, [all.buffer, from.buffer, photo.buffer]);
     } catch (why) {
       tell({ id, why: String(why) });
     }

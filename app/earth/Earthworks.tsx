@@ -925,11 +925,9 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     (!!payday || (!goal.busy && later !== goal.level.id));
   const roll = () => {
     shut();
-    // The flight goes over the old town, so that has to be there.
-    if (goal.trip !== "town" && goal.trip !== "night" && goal.trip !== "days")
-      return void location.assign("/game?mode=earth&at=credits");
-    site.current?.fly(true);
-    setCredits(true);
+    // The flight goes over the old town, and that isn't in every world.
+    if (site.current?.fly(true)) setCredits(true);
+    else location.assign("/game?mode=earth&at=credits");
   };
   const act = foot ? facts.near : kind === "drone" ? "Land" : "Get out";
   const copyLink = async () => {

@@ -1,4 +1,5 @@
 import { merge } from "../engine/keep";
+import { photograph } from "../engine/map";
 import { Earth, P, PX, PZ } from "../engine/matter";
 import { pack } from "../engine/roam";
 import { shape as town } from "./land";
@@ -18,6 +19,8 @@ export interface Tile extends Extras {
   from: Uint32Array;
 }
 export interface Made extends Tile {
+  /** From above, for the map. */
+  photo: Uint8Array;
   /** What somebody had changed in the old land, piece by piece. */
   own: Array<[i: number, p: Uint8Array]>;
   /** Without its real map a city is open country, until the next time. */
@@ -61,10 +64,10 @@ export function createMaker(
   return async (c: number, r: number, old?: Old): Promise<Made> => {
     const whole = await maps(c, r);
     const home = homeAt(c, r);
-    let tile: Tile | null = null;
+    let tile: Omit<Made, "own" | "whole"> | null = null;
     const now = (to: Earth) => {
       const more = build(to, c, r, plans);
-      tile = { ...packAll(to), ...more };
+      tile = { ...packAll(to), ...more, photo: photograph(to) };
     };
     const own: Made["own"] = [];
     if (old && home) {
@@ -89,7 +92,7 @@ export function createMaker(
       }
     }
     if (!tile) now(e);
-    return { ...(tile as unknown as Tile), own, whole };
+    return { ...(tile as unknown as Made), own, whole };
   };
 }
 export type Maker = ReturnType<typeof createMaker>;

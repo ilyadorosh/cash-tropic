@@ -57,6 +57,60 @@ export const INK = [
   [70, 48, 38],
 ];
 
+/** A photo from the air: one dot for two cells, in one byte for each. */
+export const PHOTO = { w: NX / 2, h: NZ / 2 };
+/** How bright a slope is: away from the sun, flat, and towards it. */
+const LIGHT = [0.8, 1, 1.1, 1.22];
+type Column = (x: number, y: number, z: number) => number;
+/** What lies on top there, and how the light falls on it. */
+function dots(
+  to: Uint8Array,
+  at: Column,
+  x0: number,
+  z0: number,
+  wide: number,
+  deep: number,
+) {
+  const before = new Uint8Array(wide / 2);
+  for (let c = 0; c < deep / 2; c++) {
+    let west = 0;
+    for (let a = 0; a < wide / 2; a++) {
+      let y = NY - 1;
+      let m = 0;
+      while (y > 0 && !(m = at(a * 2, y, c * 2))) y--;
+      const slope = y * 2 - (a ? west : y) - (c ? before[a] : y);
+      const light = slope < -1 ? 0 : slope < 2 ? 1 : slope < 5 ? 2 : 3;
+      to[x0 / 2 + a + PHOTO.w * (z0 / 2 + c)] = m | (light << 6);
+      before[a] = west = y;
+    }
+  }
+}
+export function photograph(e: Earth) {
+  const to = new Uint8Array(PHOTO.w * PHOTO.h);
+  dots(to, (x, y, z) => e.cells[x + NX * (y + NY * z)], 0, 0, NX, NZ);
+  return to;
+}
+/** Somebody has dug in one piece since then. */
+export function retouch(to: Uint8Array, i: number, cells: Uint8Array) {
+  const [x, z] = [(i % PX) * P, Math.floor(i / PX) * P];
+  dots(to, (a, y, c) => cells[a + P * (c + P * y)], x, z, P, P);
+}
+/** Out of the bytes comes a picture. */
+export function develop(photo: Uint8Array) {
+  const canvas = document.createElement("canvas");
+  canvas.width = PHOTO.w;
+  canvas.height = PHOTO.h;
+  const pen = canvas.getContext("2d")!;
+  const all = pen.createImageData(PHOTO.w, PHOTO.h);
+  photo.forEach((v, i) => {
+    const ink = INK[v & 63] ?? INK[0];
+    for (let k = 0; k < 3; k++) all.data[i * 4 + k] = ink[k] * LIGHT[v >> 6];
+    all.data[i * 4 + 3] = 255;
+  });
+  pen.putImageData(all, 0, 0);
+  return canvas;
+}
+
 /**
  * The land from above, one dot for each column, as it is right now. It is drawn
  * once as a whole, and after that two rows at a time: always up to date, and

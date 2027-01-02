@@ -1,4 +1,4 @@
-import { createFlight } from "./flight";
+import { createFlight, MIDDLE } from "./flight";
 import {
   arrow,
   bigWheel,
@@ -23,7 +23,8 @@ import { iconOf, type Place as Building } from "./houses";
 import { CARS } from "./works";
 import { createGlobe, type Here } from "./globe";
 import { createCourse } from "./course";
-import { createNet, within as inCity } from "./streets";
+import { createRegion, type Sight } from "./region";
+import { along, createNet, within as inCity } from "./streets";
 import { createTraffic, type Driver, sails, villages } from "./traffic";
 import { createHill } from "./hill";
 import {
@@ -469,6 +470,9 @@ export function createSite(
   /** Its streets, and who is on them. */
   const net = createNet();
   const course = createCourse(net);
+  const region = createRegion(e, chart, globe, net);
+  /** Every other land is a world of its own, and begins at its own corner. */
+  const corner = () => (globe.on ? globe.corner() : { x: 0, z: 0 });
   let mapped = -1;
   let mappedAt = 0;
   const VILLAGE = villages();
@@ -1333,13 +1337,22 @@ export function createSite(
       traffic.tick(
         {
           corner: globe.corner(),
-          you: me,
-          others: fleet.filter((m) => m !== me && !/drone|lifter/.test(m.kind)),
+          // They live where the picture is. You may stand elsewhere meanwhile.
+          you:
+            flight || build.on
+              ? { ...me, ...middle, y: me.y + 90, kind: "drone", speed: 0 }
+              : me,
+          others: [...fleet, ...(flight || build.on ? [me] : [])].filter(
+            (m, i) =>
+              (m !== me || i === fleet.length) && !/drone|lifter/.test(m.kind),
+          ),
           look: [Math.sin(look.yaw), Math.cos(look.yaw)],
           time: clock,
         },
         STEP,
       );
+    // Alone with your friends: nobody stands around like a statue.
+    else if (traffic.cars.some((c) => c.on)) traffic.clear();
     overhear();
     if (role !== "guest") {
       const watched = (m: Machine) => hill.near(m.x, m.z);
@@ -1364,7 +1377,9 @@ export function createSite(
     }
     life.tick(STEP, clock, me, me.kind === "car");
     if (me === walker && !ride && !build.on && !job && !perch) doorstep();
-    if (ride && me === walker) slideOn();
+    // Your body waits where it stands while the picture is somewhere else.
+    if (!e.holds(Math.floor(me.x), 0, Math.floor(me.z))) me.speed = 0;
+    else if (ride && me === walker) slideOn();
     else if (me.kind === "foot") {
       const deck = carried();
       run(me, e, { ...(errand ? walkTo(h) : onFoot(h)), deck }, STEP);
@@ -1439,6 +1454,34 @@ export function createSite(
     seen = { x: me.x, y: me.y + 1, z: me.z };
     // You don't walk straight back in again.
     porch = gates.find((g) => Math.hypot(g.x - x, g.z - z) < OUT + 0.5) ?? null;
+  }
+
+  /** The land there has to be built before you can stand on it. */
+  async function fetched(x: number, z: number) {
+    if (!globe.on || ready(x, z)) return;
+    const around = [-1, 1].flatMap((a) =>
+      [-1, 1].map((b) => globe.fetch(x + a * 190, z + b * 150)),
+    );
+    const late = setTimeout(() => tell.say("🚕 On the way…"), 250);
+    await Promise.allSettled([globe.fetch(x, z), ...around]);
+    clearTimeout(late);
+    net.sync(globe.streets());
+  }
+  /** A taxi stops at the street, and not on top of a house. */
+  function kerbside(to: { x: number; z: number }) {
+    const o = globe.corner();
+    const s =
+      globe.on && !local(to.x, to.z)
+        ? net.near(to.x + o.x, to.z + o.z, 120, (p) => p.kind !== "bahn")
+        : null;
+    if (!s) return { ...to, yaw: look.yaw };
+    const p = along(s.path, s.s);
+    const off = s.path.kind === "alley" ? 0 : s.path.half + 0.8;
+    return {
+      x: p.x - p.dz * off - o.x,
+      z: p.z + p.dx * off - o.z,
+      yaw: Math.atan2(p.dx, p.dz),
+    };
   }
 
   /** The wagon you stand on takes you along. Returns how high its floor is. */
@@ -2281,8 +2324,8 @@ export function createSite(
     const y = beaconAt;
     const q = onto(v)(x, y + 1.6 + Math.sin(clock * 3) * 0.15, z, 0.5);
     const edge = 34;
-    const seen =
-      q && q.x > edge && q.x < w - edge && q.y > 70 && q.y < h - edge;
+    // Below that are the buttons under your thumbs.
+    const seen = q && q.x > edge && q.x < w - edge && q.y > 70 && q.y < h - 92;
     const ink = PAINT[aim.ink];
     pen.fillStyle = "#fff";
     pen.strokeStyle = "rgba(20,16,14,.55)";
@@ -2292,7 +2335,13 @@ export function createSite(
     pen.font = `600 12px ${getComputedStyle(over).fontFamily}`;
     pen.globalAlpha = 0.85;
     const [long, unit] = land.cell ?? [2, "m"];
-    const text = `${Math.round(away * long)} ${unit}`;
+    // Nobody drives as the crow flies.
+    const road = course.to === aim.id ? course.left : 0;
+    const far = Math.max(away, road) * long;
+    const text =
+      unit === "m" && far > 950
+        ? `${(far / 1000).toFixed(1)} km`
+        : `${Math.round(far)} ${unit}`;
     const label = (x: number, y: number) => {
       pen.strokeText(text, x, y);
       pen.fillText(text, x, y);
@@ -2302,8 +2351,8 @@ export function createSite(
     if (seen) {
       // The arrow itself stands in the world. In plain sight that is enough.
       const to = [x, y + 3, z];
-      const far = Math.hypot(...to.map((c, i) => c - v.eye[i]));
-      if (free(v.eye, to, far > 120 ? 1 : 0.5) > far - 3) {
+      const gap = Math.hypot(...to.map((c, i) => c - v.eye[i]));
+      if (free(v.eye, to, gap > 120 ? 1 : 0.5) > gap - 3) {
         label(q.x, q.y + 15);
         pen.globalAlpha = 1;
         return;
@@ -2462,6 +2511,10 @@ export function createSite(
   /** What the camera sees in the end credits. The sun goes down on the way. */
   let flight: { way: ReturnType<typeof createFlight>; since: number } | null =
     null;
+  /** Every start and every end counts, so nobody takes off too late. */
+  let flights = 0;
+  /** Where the picture is. It isn't always where you are. */
+  let middle = { x: 0, z: 0 };
   function flown(mine: ReturnType<typeof eyes>): typeof mine {
     const t = clock - flight!.since;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2954,16 +3007,19 @@ export function createSite(
     if (!flight && !perch) target(v);
     else aim = null;
     // Wherever the picture is, the land comes along.
-    const mid = flight
+    const mid = (middle = flight
       ? { x: v.eye[0], z: v.eye[2] }
       : build.on
         ? build.focus
-        : me;
+        : me);
     const ahead: [number, number] = [
       Math.sin(me.yaw) * clamp(me.speed / 30, -1, 1),
       Math.cos(me.yaw) * clamp(me.speed / 30, -1, 1),
     ];
     const some = clamp(Math.ceil(dt * 220), 2, 12);
+    // Back from far away: here you are, and not after a few hundred pieces.
+    if (mid === me && !e.holds(Math.floor(me.x), 0, Math.floor(me.z)))
+      globe.jump(me.x, me.z);
     globe.follow(mid.x, mid.z, some, count % 10 ? null : ahead);
     if (globe.on && globe.news !== mapped) {
       mapped = globe.news;
@@ -3650,11 +3706,37 @@ export function createSite(
         else lastBuilt = clock;
       }
     },
-    /** The end credits: the camera lets go of you, and flies. */
+    /**
+     * The end credits: the camera lets go of you, and flies over the old town.
+     * No, if that is in another world than you are.
+     */
     fly(yes: boolean) {
       held.clear();
       stick.x = stick.y = 0;
-      flight = yes ? { way: createFlight(e), since: clock } : null;
+      const mine = ++flights;
+      if (!yes) {
+        flight = null;
+        return true;
+      }
+      const go = (from = { x: 0, z: 0 }) => {
+        flight = { way: createFlight(e, from), since: clock };
+      };
+      if (!globe.on) {
+        if (land.id === "town") go();
+        return land.id === "town";
+      }
+      const o = globe.corner();
+      const from = { x: HOMES.town.c * NX - o.x, z: HOMES.town.r * NZ - o.z };
+      const [x, z] = [from.x + MIDDLE.x, from.z + MIDDLE.z];
+      void globe
+        .fetch(x, z)
+        .then(() => {
+          if (gone || mine !== flights) return;
+          globe.jump(x, z);
+          go(from);
+        })
+        .catch(() => {});
+      return true;
     },
     /**
      * The wheel by the station. While you hold it, step is called before every
@@ -4020,14 +4102,19 @@ export function createSite(
       goal();
     },
     /** Whoever is in a hurry takes a taxi: to what you want, or to work. */
-    taxi() {
+    async taxi() {
       build.close();
       const to = want;
       want = null;
-      if (!to) return level ? this.start(level.id) : undefined;
+      if (!to) {
+        if (!level) return;
+        await fetched(...goalAt(level));
+        return this.start(level.id);
+      }
+      await fetched(to.x, to.z);
       const g = gates.find((q) => q.id === to.id);
       if (g) put2(g.out);
-      else if (!this.travel(to.id)) put2({ ...to, yaw: look.yaw });
+      else if (!this.travel(to.id)) put2(kerbside(to));
       goal();
     },
     /** That one next, from whichever story in this place. You go there. */
@@ -4051,37 +4138,38 @@ export function createSite(
       return g ? Math.hypot(g.x - me.x, g.z - me.z) : Infinity;
     },
     gates: () => gates,
-    /** Draws the land, and says where you and your friends are. */
-    /** The land from above, never older than a few seconds. */
-    map(to: HTMLCanvasElement) {
-      if (to.width !== NX) {
-        to.width = NX;
-        to.height = NZ;
+    /**
+     * The map: this part of the world, never older than a few seconds. Says
+     * where you and your friends are.
+     */
+    map(to: HTMLCanvasElement, sight: Sight) {
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      const [w, h] = [to.clientWidth, to.clientHeight];
+      const [wide, high] = [Math.round(w * dpr), Math.round(h * dpr)];
+      if (to.width !== wide || to.height !== high) {
+        to.width = wide;
+        to.height = high;
       }
-      const pen = to.getContext("2d")!;
-      pen.drawImage(chart.canvas, 0, 0);
+      if (globe.on) void globe.album();
       const aim = aimed();
+      const o = corner();
       // All of the way, as far as it is known by now.
-      const o = globe.corner();
-      const all: Array<readonly [number, number, number]> = course.on
-        ? course.rest().map((p) => [p.x - o.x, FLAT, p.z - o.z])
-        : trail.length
-          ? route.path(me.x, me.z, 1600)
-          : [];
-      if (aim && all.length) {
-        pen.beginPath();
-        pen.moveTo(me.x, me.z);
-        all.forEach(([x, , z]) => pen.lineTo(x, z));
-        pen.lineJoin = pen.lineCap = "round";
-        for (const [wide, ink] of [
-          [6.5, "rgba(20,16,14,.55)"],
-          [3.6, PAINT[aim.ink]],
-        ] as const) {
-          pen.lineWidth = wide;
-          pen.strokeStyle = ink;
-          pen.stroke();
-        }
+      const near = trail.length ? route.path(me.x, me.z, 1600) : [];
+      const pts = [
+        { x: me.x + o.x, z: me.z + o.z },
+        ...near.map(([x, , z]) => ({ x: x + o.x, z: z + o.z })),
+      ];
+      if (course.to) {
+        // Cell by cell up to the street, and from there on by road.
+        const rest = course.rest();
+        const from = course.on || !near.length ? 0 : course.next.k - course.i;
+        pts.push(...rest.slice(Math.max(0, from)));
       }
+      const way = aim && {
+        pts: pts.length > 1 ? pts : [],
+        ink: PAINT[aim.ink],
+      };
+      region.draw(to.getContext("2d")!, w, h, sight, way, dpr);
       return [
         { x: me.x, z: me.z, yaw: look.yaw, you: true },
         ...Array.from(others.values()).map(({ m }) => ({
@@ -4092,6 +4180,20 @@ export function createSite(
         })),
       ];
     },
+    /** A small piece of it, to hold under a lens. */
+    glimpse(to: HTMLCanvasElement, x: number, z: number, wide: number) {
+      const o = corner();
+      const sight = { x: x + o.x, z: z + o.z, k: to.width / wide };
+      region.draw(
+        to.getContext("2d")!,
+        ...([to.width, to.height, sight, null, 1, true] as const),
+      );
+    },
+    /** Where your land lies in the world, and whether there is one around it. */
+    corner,
+    world: () => globe.on,
+    /** How far it still is to where you go, in metres. */
+    far: () => (course.to ? course.left * 2 : 0),
     /** The stop that is closest to you. */
     nearest() {
       const far = (s: { x: number; z: number }) =>

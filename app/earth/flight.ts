@@ -41,9 +41,17 @@ function curve(t: number): Spot {
   ) as Spot;
 }
 
-/** The camera of the end credits. It flies over whatever stands there now. */
-export function createFlight(e: Earth) {
-  const spots = Array.from({ length: MANY }, (_, i) => curve(i / MANY));
+/** Around here. From the middle you can see all of the way. */
+export const MIDDLE = { x: 390, z: 228 };
+/**
+ * The camera of the end credits. It flies over whatever stands there now. The
+ * old town may lie somewhere else than in the corner you count from.
+ */
+export function createFlight(e: Earth, from = { x: 0, z: 0 }) {
+  const spots = Array.from({ length: MANY }, (_, i) => {
+    const [x, y, z] = curve(i / MANY);
+    return [x + from.x, y, z + from.z] as Spot;
+  });
   const round = (list: number[], i: number) => list[(i + MANY) % MANY];
   const top = spots.map(([x, , z]) => {
     let most = 0;

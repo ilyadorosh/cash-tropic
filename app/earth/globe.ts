@@ -1,5 +1,16 @@
-import { type Earth, GRASS, NX, NZ, PX, PZ, SOIL } from "../engine/matter";
-import { createRoam } from "../engine/roam";
+import { retouch } from "../engine/map";
+import {
+  type Earth,
+  GRASS,
+  NX,
+  NY,
+  NZ,
+  P,
+  PX,
+  PZ,
+  SOIL,
+} from "../engine/matter";
+import { createRoam, unpack } from "../engine/roam";
 import type { Place } from "../engine/keep";
 import { shelf } from "./keep";
 import type { Tag } from "./lands";
@@ -78,6 +89,11 @@ export function createGlobe(e: Earth, by?: Maker) {
   const fresh = new Set<string>();
   /** Counts whenever a tile comes or goes. */
   let news = 0;
+  /** Everywhere you have been, from above. Small enough to keep them all. */
+  const photos = new Map<string, Uint8Array>();
+  /** Where you changed something since the picture was taken. */
+  const old = new Set<string>();
+  let album: Promise<void> | null = null;
   let worker: ReturnType<typeof builder> | null = null;
   let home: Home = "town";
   let on = false;
@@ -97,8 +113,13 @@ export function createGlobe(e: Earth, by?: Maker) {
       if (!mine.has(k)) mine.set(k, new Map());
       mine.get(k)!.set(px - c * PX + PX * (pz - r * PZ), p);
       fresh.add(k);
+      old.add(k);
     },
   };
+  interface Photo {
+    photo: Uint8Array;
+    version: number;
+  }
   const roam = createRoam(e, world, { high: FLAT, earth: SOIL, grass: GRASS });
   const read = <T>(land: string, what: string) =>
     shelf.get<T>(land, what).catch(() => undefined);
@@ -115,26 +136,40 @@ export function createGlobe(e: Earth, by?: Maker) {
   /** It is built once. After that this browser remembers how it looks. */
   async function bring(c: number, r: number) {
     const k = nameOf(c, r);
-    const old = await yours(c, r);
-    const kept = old
-      ? undefined
-      : await read<Tile & { version: number }>("town", `made ${k}`);
-    if (kept?.version === WORLD) {
+    const was = await yours(c, r);
+    const [kept, seen] = was
+      ? []
+      : await Promise.all([
+          read<Tile & { version: number }>("town", `made ${k}`),
+          photos.has(k) ? undefined : read<Photo>("town", `photo ${k}`),
+        ]);
+    if (seen?.version === WORLD) frame(k, seen.photo);
+    if (kept?.version === WORLD && photos.has(k)) {
       tiles.set(k, kept);
       return void news++;
     }
     const ask = by ?? (worker ??= builder()).ask;
-    const { own, whole, ...tile } = await ask(c, r, old);
+    const { own, whole, photo, ...tile } = await ask(c, r, was);
     tiles.set(k, tile);
-    news++;
     if (own.length) {
       mine.set(k, new Map(own));
       fresh.add(k);
     }
-    if (whole)
-      shelf.put("town", `made ${k}`, { ...tile, version: WORLD }).catch(() => {
-        // Then it is built again next time.
-      });
+    frame(k, photo);
+    news++;
+    if (!whole) return;
+    const version = WORLD;
+    Promise.all([
+      shelf.put("town", `made ${k}`, { ...tile, version }),
+      shelf.put("town", `photo ${k}`, { photo, version }),
+    ]).catch(() => {
+      // Then it is built again next time.
+    });
+  }
+  /** A picture for the map, with what you have changed there. */
+  function frame(k: string, photo: Uint8Array) {
+    photos.set(k, photo);
+    if (mine.get(k)?.size) old.add(k);
   }
   function fetchTile(c: number, r: number) {
     const k = nameOf(c, r);
@@ -253,6 +288,34 @@ export function createGlobe(e: Earth, by?: Maker) {
     get news() {
       return news;
     },
+    /** All the pictures, and which of them are new since you asked. */
+    photos() {
+      const one = new Uint8Array(P * P * NY);
+      const since = [...old];
+      old.clear();
+      for (const k of since) {
+        const photo = photos.get(k);
+        if (!photo) continue;
+        const now = photo.slice();
+        mine.get(k)?.forEach((p, i) => {
+          unpack(p, one);
+          retouch(now, i, one);
+        });
+        photos.set(k, now);
+      }
+      return photos;
+    },
+    /** Where you were another day, from the shelf. Once is enough. */
+    album: () =>
+      (album ??= (async () => {
+        const all = await shelf.keys("").catch(() => []);
+        for (const key of all) {
+          const k = /^photo (-?\d+,-?\d+)/.exec(key)?.[1];
+          if (!k || photos.has(k)) continue;
+          const seen = await read<Photo>("town", `photo ${k}`);
+          if (seen?.version === WORLD && !photos.has(k)) frame(k, seen.photo);
+        }
+      })()),
     /** All streets that begin in the tiles you have, as the world counts. */
     streets: () => Array.from(tiles.values()).flatMap((t) => t.streets),
     /** The sights around here, as you count. */

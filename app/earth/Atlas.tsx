@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pick } from "../components/shade/Shade";
 import { NX, NZ } from "../engine/matter";
 import { LANDS, STATIONS, type Trip, TRIPS } from "./lands";
 import { apart, lay } from "./labels";
 import type { Level } from "./levels";
+import { beyond, SIGHTS } from "./region";
 import { Agree, Listen } from "./Sheets";
 import type { Goal, Site, Talk } from "./site";
+import { useSight } from "./useSight";
 import styles from "./atlas.module.scss";
 
 /** What you can do with the map: say where you want to go. */
@@ -23,10 +25,8 @@ export interface Go {
 
 /** How long a name is, more or less. */
 const long = (name: string) => name.length * 5.5 + 4;
-const at = (x: number, z: number) => ({
-  left: `${(x / NX) * 100}%`,
-  top: `${(z / NZ) * 100}%`,
-});
+/** From further away than this there are only cities, and no doors. */
+const CLOSE = 0.4;
 
 /** The stories of a place, and what comes next in each of them. */
 export function stories(goal: Goal) {
@@ -55,7 +55,6 @@ export function Atlas({
   plan,
   log,
   on,
-  chart,
   go,
 }: {
   site: Site;
@@ -64,58 +63,89 @@ export function Atlas({
   /** What was said, the latest first. */
   log: string[];
   on: boolean;
-  chart: { current: HTMLCanvasElement | null };
   go: Go;
 }) {
   const trip = TRIPS.find((t) => t.id === goal.trip)!;
   const { stops } = LANDS[trip.land];
   const [who, setWho] = useState<ReturnType<Site["map"]>>([]);
-  const [wide, setWide] = useState(0);
+  const chart = useRef<HTMLCanvasElement>(null);
+  const world = site.world();
+  const { box, size, sight, put, fly, on: fingers } = useSight(world);
+  const { w, h } = size;
+  const o = site.corner();
+  /** What is around you, or all of the land if you are in the middle of it. */
+  const home = () => {
+    const [me] = who;
+    const inside =
+      !world || !me || (me.x >= 0 && me.z >= 0 && me.x < NX && me.z < NZ);
+    return {
+      x: o.x + (inside ? NX / 2 : me.x),
+      z: o.z + (inside ? NZ / 2 : me.z),
+      k: w / NX,
+    };
+  };
+  const begin = useRef(home);
+  begin.current = home;
+  // Every time you open it, it is where you are.
+  useEffect(() => {
+    if (w) put(begin.current());
+  }, [w, on, put, goal.trip]);
   useEffect(() => {
     const draw = () => {
-      if (!chart.current) return;
-      setWho(site.map(chart.current));
-      setWide(chart.current.clientWidth);
+      if (chart.current && sight) setWho(site.map(chart.current, sight));
     };
     draw();
     if (!on) return;
     const t = setInterval(draw, 300);
     return () => clearInterval(t);
-  }, [site, on, chart, goal]);
+  }, [site, on, goal, sight]);
 
-  const gates = site.gates();
+  const k = sight?.k ?? 0;
+  /** From your land to the picture, in pixels. */
+  const px = (x: number) => (x + o.x - (sight?.x ?? 0)) * k + w / 2;
+  const py = (z: number) => (z + o.z - (sight?.z ?? 0)) * k + h / 2;
+  const at = (x: number, z: number) => ({ left: px(x), top: py(z) });
+  const seen = (x: number, z: number, edge = 8) =>
+    px(x) > edge && py(z) > edge && px(x) < w - edge && py(z) < h - edge;
+  const close = k >= CLOSE;
+
+  const gates = site.gates().filter((g) => close && seen(g.x, g.z));
   const all = stories(goal);
   const others = all.filter((q) => !q.on && q.next);
-  const todo = all.flatMap(({ next, trip: t }) => (next ? [{ next, t }] : []));
-  const places = stops.map((s) => {
-    const [x, z] = s.pin ?? [s.x, s.z];
-    return { ...s, x, z };
-  });
-  const k = wide / NX;
+  const todo = all
+    .flatMap(({ next, trip: t }) => (next ? [{ next, t }] : []))
+    .filter(({ next: l }) => close && seen(l.at[0], l.at[1]));
+  const places = stops
+    .map((s) => {
+      const [x, z] = s.pin ?? [s.x, s.z];
+      return { ...s, x, z };
+    })
+    .filter((s) => close && seen(s.x, s.z));
   // What there is to do stays where it is, and the doors step aside.
   const pins = apart(
     [...todo.map(({ next: l }) => l.at), ...gates.map((g) => [g.x, g.z])].map(
-      ([x, z]) => [x * k, z * k] as const,
+      ([x, z]) => [px(x), py(z)] as const,
     ),
     23,
-    places.map(({ x, z }) => [x * k, z * k] as const),
+    places.map(({ x, z }) => [px(x), py(z)] as const),
     todo.length,
   );
   const pinned = (i: number) => ({ left: pins[i][0], top: pins[i][1] });
   const sides = lay(
     [
       ...places.map(({ x, z, name }) => ({
-        x: x * k,
-        y: z * k,
+        x: px(x),
+        y: py(z),
         wide: long(name),
       })),
       ...pins.map(([x, y]) => ({ x, y })),
     ],
-    wide,
-    NZ * k,
+    w,
+    h,
   );
   const { want, level } = goal;
   const aim = want ? ([want.x, want.z] as const) : level?.at;
+  const me = who[0];
 
   return (
     <div className={styles.atlas} data-step={3}>
@@ -131,7 +161,7 @@ export function Atlas({
               {want.icon} {want.name}
             </h2>
             <p>
-              The arrow shows you the way.{" "}
+              The arrow shows you the way{far(site)}.{" "}
               <button
                 type="button"
                 className={styles.word}
@@ -189,12 +219,15 @@ export function Atlas({
       </div>
 
       <div
+        ref={box}
         className={styles.map}
+        data-own=""
+        {...fingers}
         onClick={(e) => {
-          if ((e.target as HTMLElement).closest("[data-pick]")) return;
+          if (!sight || (e.target as HTMLElement).closest("button")) return;
           const r = e.currentTarget.getBoundingClientRect();
-          const x = ((e.clientX - r.left) / r.width) * NX;
-          const z = ((e.clientY - r.top) / r.height) * NZ;
+          const x = sight.x + (e.clientX - r.left - w / 2) / k - o.x;
+          const z = sight.z + (e.clientY - r.top - h / 2) / k - o.z;
           go.head("mark", { x, z });
         }}
       >
@@ -241,21 +274,53 @@ export function Atlas({
             {l.icon}
           </Pick>
         ))}
-        {aim && (
+        {world &&
+          sight &&
+          beyond(sight, w, h).map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={styles.beyond}
+              style={{ left: s.x, top: s.y }}
+              onClick={() => {
+                const { x, z } = SIGHTS.find((q) => q.id === s.id)!;
+                fly({ x, z });
+              }}
+            >
+              {Math.cos(s.turn) < -0.3 && (
+                <i style={{ transform: `rotate(${s.turn}rad)` }}>➤</i>
+              )}
+              {s.name}
+              {Math.cos(s.turn) >= -0.3 && (
+                <i style={{ transform: `rotate(${s.turn}rad)` }}>➤</i>
+              )}
+            </button>
+          ))}
+        {me && !seen(me.x, me.z, 0) && (
+          <button
+            type="button"
+            className={styles.back}
+            aria-label="Back to where you are"
+            onClick={() => fly(home())}
+          >
+            ◎
+          </button>
+        )}
+        {aim && seen(aim[0], aim[1], 0) && (
           <i
             className={styles.aim}
             data-want={want ? "" : undefined}
             style={at(aim[0], aim[1])}
           />
         )}
-        {who.map((w, i) => (
+        {who.map((q, i) => (
           <i
             key={i}
             className={styles.who}
-            data-you={w.you || undefined}
+            data-you={q.you || undefined}
             style={{
-              ...at(w.x, w.z),
-              transform: `translate(-50%, -50%) rotate(${Math.PI - w.yaw}rad)`,
+              ...at(q.x, q.z),
+              transform: `translate(-50%, -50%) rotate(${Math.PI - q.yaw}rad)`,
             }}
           />
         ))}
@@ -277,6 +342,12 @@ export function Atlas({
       </div>
     </div>
   );
+}
+
+/** How far it is by road, if it is worth a word. */
+function far(site: Site) {
+  const m = site.far();
+  return m > 900 ? `, ${(m / 1000).toFixed(1)} km by road` : "";
 }
 
 /** All there is to do in this place, to do it once more or before its time. */
