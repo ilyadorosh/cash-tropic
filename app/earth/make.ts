@@ -2,7 +2,7 @@ import { merge } from "../engine/keep";
 import { Earth, P, PX, PZ } from "../engine/matter";
 import { pack } from "../engine/roam";
 import { shape as town } from "./land";
-import { build, districtsAt, type Mill, type Plan, type Plans } from "./tile";
+import { build, districtsAt, type Extras, type Plan, type Plans } from "./tile";
 import { OLD, OLD_Z } from "./town";
 import { shape as works } from "./works";
 import { homeAt } from "./world";
@@ -13,10 +13,9 @@ export interface Old {
   version?: number;
 }
 /** One tile, packed: every piece after the other, and where each one starts. */
-export interface Tile {
+export interface Tile extends Extras {
   all: Uint8Array;
   from: Uint32Array;
-  mills: Mill[];
 }
 export interface Made extends Tile {
   /** What somebody had changed in the old land, piece by piece. */
@@ -64,8 +63,8 @@ export function createMaker(
     const home = homeAt(c, r);
     let tile: Tile | null = null;
     const now = (to: Earth) => {
-      const mills = build(to, c, r, plans);
-      tile = { ...packAll(to), mills };
+      const more = build(to, c, r, plans);
+      tile = { ...packAll(to), ...more };
     };
     const own: Made["own"] = [];
     if (old && home) {

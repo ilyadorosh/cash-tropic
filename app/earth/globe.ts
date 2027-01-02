@@ -2,6 +2,7 @@ import { type Earth, GRASS, NX, NZ, PX, PZ, SOIL } from "../engine/matter";
 import { createRoam } from "../engine/roam";
 import type { Place } from "../engine/keep";
 import { shelf } from "./keep";
+import type { Tag } from "./lands";
 import type { Made, Maker, Old, Tile } from "./make";
 import type { Mill } from "./tile";
 import { FLAT, type Home, homeAt, HOMES, WORLD } from "./world";
@@ -75,6 +76,8 @@ export function createGlobe(e: Earth, by?: Maker) {
   const mine = new Map<string, Pieces>();
   /** Tiles whose changes only this page knows. */
   const fresh = new Set<string>();
+  /** Counts whenever a tile comes or goes. */
+  let news = 0;
   let worker: ReturnType<typeof builder> | null = null;
   let home: Home = "town";
   let on = false;
@@ -116,10 +119,14 @@ export function createGlobe(e: Earth, by?: Maker) {
     const kept = old
       ? undefined
       : await read<Tile & { version: number }>("town", `made ${k}`);
-    if (kept?.version === WORLD) return void tiles.set(k, kept);
+    if (kept?.version === WORLD) {
+      tiles.set(k, kept);
+      return void news++;
+    }
     const ask = by ?? (worker ??= builder()).ask;
     const { own, whole, ...tile } = await ask(c, r, old);
     tiles.set(k, tile);
+    news++;
     if (own.length) {
       mine.set(k, new Map(own));
       fresh.add(k);
@@ -175,7 +182,7 @@ export function createGlobe(e: Earth, by?: Maker) {
       const d = Math.hypot((c + 0.5) * NX - x, (r + 0.5) * NZ - z);
       if (!homeAt(c, r) && d > far) [worst, far] = [k, d];
     }
-    if (far > NX * 2) tiles.delete(worst);
+    if (far > NX * 2 && tiles.delete(worst)) news++;
   }
   function unfold(x: number, z: number, fixed = false) {
     on = true;
@@ -242,6 +249,23 @@ export function createGlobe(e: Earth, by?: Maker) {
       const o = corner();
       if (look) around(o.x + x, o.z + z, look);
       return roam.follow(x, z, most);
+    },
+    get news() {
+      return news;
+    },
+    /** All streets that begin in the tiles you have, as the world counts. */
+    streets: () => Array.from(tiles.values()).flatMap((t) => t.streets),
+    /** The sights around here, as you count. */
+    tags(x: number, z: number, reach: number): Tag[] {
+      const o = corner();
+      const all: Tag[] = [];
+      tiles.forEach((t) =>
+        t.tags.forEach((g) => {
+          const p = { ...g, x: g.x - o.x, z: g.z - o.z };
+          if (Math.hypot(p.x - x, p.z - z) < reach) all.push(p);
+        }),
+      );
+      return all;
     },
     /** What turns in the wind around here, as you count. */
     mills(x: number, z: number, reach: number): Mill[] {

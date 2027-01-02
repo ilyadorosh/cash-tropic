@@ -44,6 +44,7 @@ import {
   WOOD,
 } from "../engine/matter";
 import { noise, shape as town } from "./land";
+import type { Tag } from "./lands";
 import { tree } from "./town";
 import { dice, shape as works } from "./works";
 import {
@@ -67,6 +68,7 @@ import {
   SQUARES,
   type Style,
   VILLAGES,
+  type Way,
   waters,
 } from "./world";
 
@@ -88,9 +90,18 @@ export interface Plan {
     h: number;
     lm?: boolean;
   }>;
+  pois?: Array<{ n: string; x: number; z: number }>;
 }
 export type Plans = Partial<Record<string, Plan>>;
 
+/** What belongs to a tile, and isn't made of cells. */
+export interface Extras {
+  mills: Mill[];
+  /** The streets that begin here, in cells from the corner of the world. */
+  streets: Way[];
+  /** Names that hang over what is worth a look. */
+  tags: Tag[];
+}
 /** A mill: what turns on it is drawn by whoever looks at it. */
 export interface Mill {
   kind: "mill" | "turbine";
@@ -488,17 +499,46 @@ function dashes(
 const inTile = (b: Board, x: number, z: number) =>
   x >= b.ox && z >= b.oz && x < b.ox + NX && z < b.oz + NZ;
 
+/** Half of the asphalt of a street in a city, in cells. */
+const HALF = { main: 3.6, side: 2.3, alley: 1.6 };
+/** The streets and sights of a city that begin, or stand, in this tile. */
+function known(b: Board, d: District, plan: Plan) {
+  const { ox, oz, e } = b;
+  const at = ([x, z]: Spot): Spot => [d.at[0] + x / 2, d.at[1] + z / 2];
+  const sights = [
+    ...plan.buildings.filter((h) => h.lm).map((h) => ({ ...h, far: 190 })),
+    ...(plan.pois ?? []).map((h) => ({ ...h, far: 80 })),
+  ];
+  return {
+    streets: plan.streets
+      .filter(({ pts }) => inTile(b, ...at(pts[0])))
+      .map(
+        ({ n, t, pts }): Way => ({
+          // Some have no name on the map, only what they are.
+          name: /^[A-ZÄÖÜ]/.test(n) ? n : "",
+          kind: t,
+          half: HALF[t],
+          pts: pts.map(at),
+        }),
+      ),
+    tags: sights.flatMap(({ n, x, z, far }): Tag[] => {
+      const [a, c] = at([x, z]);
+      if (!n || !inTile(b, a, c)) return [];
+      const y = e.top(Math.floor(a - ox), Math.floor(c - oz));
+      return [{ text: n, x: a, y, z: c, far }];
+    }),
+  };
+}
+
 /** The streets of a real city. Says how far it is to the next one. */
-function streets(b: Board, d: District, plan: Plan, outer: Near) {
+function pave(b: Board, d: District, plan: Plan, outer: Near) {
   const { cells, high, taken } = b;
   const near = nobody();
   const all = plan.streets;
-  const halfOf = (i: number) =>
-    all[i].t === "main" ? 3.6 : all[i].t === "side" ? 2.3 : 1.6;
-  all.forEach(({ pts }, i) => {
+  all.forEach(({ pts, t }, i) => {
     const x = pts.map((p) => d.at[0] + p[0] / 2);
     const z = pts.map((p) => d.at[1] + p[1] / 2);
-    along(near, b, i, halfOf(i), halfOf(i) + 9, x, z, null, null);
+    along(near, b, i, HALF[t], HALF[t] + 9, x, z, null, null);
   });
   for (let z = 0; z < NZ; z++)
     for (let x = 0; x < NX; x++) {
@@ -506,7 +546,7 @@ function streets(b: Board, d: District, plan: Plan, outer: Near) {
       if (near.way[k] < 0 || taken[k] & (ON | SIDE)) continue;
       const { t } = all[near.way[k]];
       const far = near.far[k];
-      const half = halfOf(near.way[k]);
+      const half = HALF[t];
       const on = near.on[k] & ON;
       const walk = half + (t === "main" ? 2 : t === "side" ? 1.3 : 0);
       if (!on && far > walk) {
@@ -1288,7 +1328,7 @@ export function build(
   c: number,
   r: number,
   plans: Plans = {},
-): Mill[] {
+): Extras {
   e.cells.fill(0);
   const b = board(e, c, r);
   const home = homeAt(c, r);
@@ -1296,15 +1336,19 @@ export function build(
     (home === "town" ? town : works)(e);
     measure(b);
     ways(b);
-    return [];
+    return { mills: [], streets: [], tags: [] };
   }
   ground(b);
   const near = ways(b);
   const cities = districtsAt(c, r).filter((d) => plans[d.id]);
+  const more: Omit<Extras, "mills"> = { streets: [], tags: [] };
   for (const d of cities) {
     const plan = plans[d.id]!;
-    const street = streets(b, d, plan, near);
+    const street = pave(b, d, plan, near);
     houses(b, d, plan, street);
+    const { streets, tags } = known(b, d, plan);
+    more.streets.push(...streets);
+    more.tags.push(...tags);
     for (const s of plan.streets)
       if (s.t !== "alley")
         furnish(
@@ -1318,5 +1362,5 @@ export function build(
   if (cities.length) gardens(b, cities);
   villages(b, near);
   roads().forEach((l) => avenue(b, l));
-  return country(b);
+  return { mills: country(b), ...more };
 }

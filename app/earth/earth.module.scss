@@ -458,11 +458,20 @@ $ease: cubic-bezier(0.32, 0.72, 0, 1);
   font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  text-align: right;
   text-shadow:
     0 0 2px rgba(20, 14, 12, 0.4),
     0 2px 14px rgba(20, 14, 12, 0.55);
   pointer-events: none;
   animation: here 3.6s $ease both;
+
+  // The street you turned into.
+  small {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
 }
 
 @keyframes here {

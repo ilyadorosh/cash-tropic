@@ -832,7 +832,7 @@ type Colour = readonly [number, number, number];
 const RED = [0.78, 0.12, 0.07] as const;
 const RUBBER = [0.7, 0.05, 0.04] as const;
 
-export function boxes(m: Machine, coat: Colour = RED): Box[] {
+export function boxes(m: Machine, coat: Colour = RED, small = false): Box[] {
   const out: Box[] = [];
   const s = Math.sin(m.yaw);
   const c = Math.cos(m.yaw);
@@ -862,7 +862,14 @@ export function boxes(m: Machine, coat: Colour = RED): Box[] {
       glow,
     ]);
 
-  if (m.kind === "foot") {
+  if (m.kind === "foot" && small) {
+    // So far away nobody sees your fingers.
+    const swing = Math.sin(m.spin) * Math.min(1, m.speed / 5) * 0.12;
+    add(-0.09, 0.22, swing, 0.08, 0.22, 0.09, DARK);
+    add(0.09, 0.22, -swing, 0.08, 0.22, 0.09, DARK);
+    add(0, 0.6, 0, 0.27, 0.17, 0.1, coat);
+    add(0, 0.89, 0, 0.1, 0.12, 0.1, SKIN);
+  } else if (m.kind === "foot") {
     // Legs and arms swing against each other, the faster the wider.
     const swing = Math.sin(m.spin) * Math.min(1, m.speed / 5) * 0.75;
     const hand = -1.3 * m.busy;

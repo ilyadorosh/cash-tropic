@@ -29,6 +29,8 @@ export interface Person {
   /** How often you did, and when it was the last time. */
   bumps?: number;
   bumped?: number;
+  /** They walk along a street of a real city, and know which way. */
+  stroll?: (m: Machine) => [number, number];
   /** What people talk about where they live. */
   says?: Voices;
   /** From the map in the database: they stay where you put them. */
@@ -51,7 +53,7 @@ interface Place {
 }
 export type Line = readonly [german: string, english: string];
 
-const NAMES = [
+export const NAMES = [
   "Lena",
   "Emre",
   "Greta",
@@ -65,7 +67,7 @@ const NAMES = [
   "Rosa",
   "Tilda",
 ];
-const COATS: Array<[number, number, number]> = [
+export const COATS: Array<[number, number, number]> = [
   [0.72, 0.16, 0.12],
   [0.13, 0.33, 0.6],
   [0.86, 0.66, 0.2],
@@ -341,6 +343,7 @@ export function stroll(
       m.yaw += wrap(Math.atan2(-dx, -dz) - m.yaw) * 0.12;
     } else if (p.id) go = [0, 0];
     else if (p.rest > 0) p.rest -= dt;
+    else if (p.stroll) go = p.stroll(m);
     else {
       if (!clear(e, m, p.way)) {
         const first = (Math.floor(m.x * 7 + m.z * 13 + time) & 1) * 2 + 1;
@@ -353,7 +356,7 @@ export function stroll(
       const [ax, az] = WAYS[p.way];
       go = [ax * 0.32, az * 0.32];
     }
-    run(m, e, { ...QUIET, go, jump }, dt);
+    run(m, e, { ...QUIET, go, jump, hop: !!p.stroll }, dt);
     // One step back, and they look at who it was.
     if (back) m.yaw = Math.atan2(-dx, -dz);
   }

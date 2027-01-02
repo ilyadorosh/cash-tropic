@@ -24,8 +24,8 @@ import type { Box } from "./machines";
  * draw than leaving it. Slower screens get fewer pixels, never less world.
  */
 /** Machines, cars and people in one picture, and all their parts together. */
-export const CROWD = 22;
-const PARTS = 230;
+export const CROWD = 34;
+const PARTS = 300;
 const CLOUDS = 7;
 
 const VERT = `#version 300 es
@@ -63,6 +63,8 @@ uniform sampler3D uGlow;
 uniform float uPlain;
 /** From where to where the land is unpacked. */
 uniform vec3 uLow, uHigh;
+/** Where the round of the ring begins that you are in, however far away. */
+uniform ivec3 uRound;
 /** Where this land lies in the whole world, so that no pattern ever jumps. */
 uniform vec3 uHome;
 uniform vec4 uRing;
@@ -127,6 +129,7 @@ vec3 sky(vec3 d){
 /** The land lies in a ring, and so does this texture. */
 ivec3 ringed(ivec3 c){
   const ivec3 M = ivec3(N);
+  c -= uRound;
   c.x += c.x < 0 ? M.x : c.x >= M.x ? -M.x : 0;
   c.z += c.z < 0 ? M.z : c.z >= M.z ? -M.z : 0;
   return c;
@@ -1117,6 +1120,12 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       gl.uniform1f(u("uPlain"), v.plain);
       gl.uniform3f(u("uLow"), earth.x0, 0, earth.z0);
       gl.uniform3f(u("uHigh"), earth.x1, NY, earth.z1);
+      gl.uniform3i(
+        u("uRound"),
+        Math.floor(earth.x0 / NX) * NX,
+        0,
+        Math.floor(earth.z0 / NZ) * NZ,
+      );
       gl.uniform3f(u("uHome"), v.home?.[0] ?? 0, 0, v.home?.[1] ?? 0);
       const none: Bend = [0, 0, 0, 0, 0];
       const [ring, rail] = [v.ring ?? none, v.rail ?? none];

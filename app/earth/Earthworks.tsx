@@ -112,6 +112,8 @@ const SAID: Record<string, string> = { "▲": "Up", "▼": "Down" };
 /** How much of the display you see. Everybody likes that differently. */
 const SEEN = ["Faint", "Soft", "Clear"];
 const SEEN_AT = "earth-seen";
+/** No name to show. Otherwise the place, and the street in it. */
+const NOWHERE = ["", ""];
 /** Where the button is. */
 const DECK_AT = "earth-deck";
 /** What was said lately. */
@@ -199,7 +201,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   const [said, setSaid] = useState("");
   const [touch, setTouch] = useState(false);
   /** The name of the place you just came to. */
-  const [here, setHere] = useState("");
+  const [here, setHere] = useState(NOWHERE);
   /** Nothing new for a while: the display steps back. */
   const [quiet, setQuiet] = useState(false);
   const [seen, setSeen] = useState(1);
@@ -333,7 +335,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
           setPage(null);
           document.exitPointerLock?.();
         },
-        place: setHere,
+        place: (name, street = "") => setHere([name, street]),
         door: (id) => {
           setPage(null);
           setDoor(id);
@@ -625,8 +627,8 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     return () => clearTimeout(t);
   }, [said, note]);
   useEffect(() => {
-    if (!here) return;
-    const t = setTimeout(() => setHere(""), 3600);
+    if (here === NOWHERE) return;
+    const t = setTimeout(() => setHere(NOWHERE), 3600);
     return () => clearTimeout(t);
   }, [here]);
   useEffect(() => {
@@ -656,7 +658,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     if (journey || (trip.land === landOf(goal.trip) && !again))
       return code && !journey ? show("repo") : shut();
     shut();
-    setHere("");
+    setHere(NOWHERE);
     setWon(null);
     setPayday(null);
     setLater("");
@@ -668,7 +670,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     await site.current?.go(id);
     await least;
     setJourney({ to, there: true });
-    setHere((code && signed()) || trip.name);
+    setHere([(code && signed()) || trip.name, ""]);
     address(id);
     setTimeout(() => {
       setJourney(null);
@@ -1454,9 +1456,10 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
               </button>
             )}
           </div>
-          {here && !out && (
-            <p className={styles.here} key={here} aria-live="polite">
-              {here}
+          {here !== NOWHERE && !out && (
+            <p className={styles.here} key={here.join()} aria-live="polite">
+              {here[0]}
+              {here[1] && <small>{here[1]}</small>}
             </p>
           )}
           {!building && !out && (

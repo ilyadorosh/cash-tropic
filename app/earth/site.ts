@@ -22,6 +22,8 @@ import * as map from "./city";
 import { iconOf, type Place as Building } from "./houses";
 import { CARS } from "./works";
 import { createGlobe, type Here } from "./globe";
+import { createNet, within as inCity } from "./streets";
+import { createTraffic, type Driver, sails, villages } from "./traffic";
 import { createHill } from "./hill";
 import {
   forget,
@@ -43,7 +45,7 @@ import { createLife, type Life } from "./life";
 import { createRoute } from "../engine/trail";
 import { carry, type Stand, under } from "../engine/rails";
 import { NOON, WISH } from "./sights";
-import { FLAT, type Home, HOMES } from "./world";
+import { DISTRICTS, FLAT, type Home, HOMES, LAKES } from "./world";
 import {
   createLight,
   CROWD,
@@ -342,7 +344,8 @@ export function createSite(
     /** Whether your city is in the database, or only on this device. */
     kept(where: "" | "there" | "here"): void;
     /** You came to a place with a name. */
-    place(name: string): void;
+    /** Where you are now, and in which street. */
+    place(name: string, street?: string): void;
     /** You knocked at a door of this land. */
     door(id: string): void;
     /** You walked in under a yellow arrow. */
@@ -462,6 +465,17 @@ export function createSite(
   const chart = createChart(e);
   /** The country around the town and the works. Other lands end at their edge. */
   const globe = createGlobe(e);
+  /** Its streets, and who is on them. */
+  const net = createNet();
+  let mapped = -1;
+  const VILLAGE = villages();
+  const traffic = createTraffic(
+    e,
+    net,
+    matchMedia("(pointer: coarse)").matches ? [8, 8] : [13, 15],
+  );
+  /** Somebody gave you their car. It keeps its colour. */
+  let lent: readonly [number, number, number] | null = null;
   /** What this land is called out there, if it lies in that country. */
   const wide = () => (land.id in HOMES ? (land.id as Home) : null);
   /** Inside of the land that was made by hand, or out in the country? */
@@ -997,6 +1011,17 @@ export function createSite(
     }
     return best;
   }
+  /** You ask, and they give it to you. Your own goes back to the garage. */
+  function borrow(c: Driver) {
+    const mine = fleet.find((m) => m.kind === "car");
+    if (!mine) return;
+    const { m, coat } = traffic.lend(c, clock);
+    const { x, y, z, yaw, pitch } = m;
+    Object.assign(mine, { x, y, z, yaw, pitch, speed: 0, fall: 0, turn: 0 });
+    lent = coat;
+    sit(mine);
+    buzz(14);
+  }
   /** The nearest thing that you could do something with. */
   function nearby(): { label: string; go(): void } | null {
     const all: Array<{ far: number; label: string; go(): void }> = [];
@@ -1060,6 +1085,13 @@ export function createSite(
           if (role === "guest") send({ t: "grow" });
           else tell.say(`${hill.next()} grows from a single cell.`);
         },
+      });
+    const other = globe.on ? traffic.offer(me) : null;
+    if (other)
+      all.push({
+        far: other.far + 0.6,
+        label: "Ask for this car",
+        go: () => borrow(other.car),
       });
     const m = nearest();
     if (m)
@@ -1293,6 +1325,18 @@ export function createSite(
       );
     stroll(people, e, me, clock, STEP);
     if (bump(people, me, clock, night)) buzz(12);
+    const free = globe.on && role === "alone";
+    if (free)
+      traffic.tick(
+        {
+          corner: globe.corner(),
+          you: me,
+          others: fleet.filter((m) => m !== me && !/drone|lifter/.test(m.kind)),
+          look: [Math.sin(look.yaw), Math.cos(look.yaw)],
+          time: clock,
+        },
+        STEP,
+      );
     overhear();
     if (role !== "guest") {
       const watched = (m: Machine) => hill.near(m.x, m.z);
@@ -1334,6 +1378,7 @@ export function createSite(
       if (Math.abs(me.speed) > 1) crush();
       aside(1);
     }
+    if (free && !ride && traffic.touch(me, clock) > 8) buzz(24);
     // Whatever nobody steers still falls when you dig below it.
     if (count % 3 === 0)
       for (const m of [walker, ...fleet])
@@ -2037,7 +2082,7 @@ export function createSite(
           : [me.x, me.y + (thin ? 1.4 : 4), me.z],
       dust: [...life.smoke(eye, clock), ...dust],
       night,
-      lit: life.lit(night > 0.4),
+      lit: windows(),
       beam: [
         nose[0] * 0.99,
         -0.12 + Math.sin(me.pitch),
@@ -2050,6 +2095,16 @@ export function createSite(
     };
   }
 
+  /** In the old town somebody has to light the lamps. Out there they did. */
+  const windows = () => {
+    const mine = life.lit(night > 0.4);
+    if (!globe.on) return mine;
+    const out = Math.hypot(
+      Math.max(-me.x, 0, me.x - NX),
+      Math.max(-me.z, 0, me.z - NZ),
+    );
+    return mine + (1 - mine) * clamp(out / 70, 0, 1);
+  };
   /** What you see behind the edge. */
   const beyond = () => {
     const { x, z } = globe.corner();
@@ -2310,7 +2365,8 @@ export function createSite(
     pen.font = `600 12px ${getComputedStyle(over).fontFamily}`;
     const taken: Array<[number, number, number]> = [];
     const tags: Array<Tag & { far: number; most: number }> = [];
-    for (const t of land.tags!()) {
+    const sights = globe.on ? globe.tags(v.eye[0], v.eye[2], 200) : [];
+    for (const t of [...(land.tags?.() ?? []), ...sights]) {
       const most = t.far ? t.far * wide : near;
       const far = Math.hypot(t.x - v.eye[0], t.y - v.eye[1], t.z - v.eye[2]);
       if (far < most) tags.push({ ...t, far, most });
@@ -2446,7 +2502,7 @@ export function createSite(
     };
 
     if (build.on) table(flat, line);
-    if (land.tags && role !== "guest") names(v, flat);
+    if ((land.tags || globe.on) && role !== "guest") names(v, flat);
     if (me.kind === "foot" && !build.on) {
       if (aim) {
         // The cell you look at, and a light touch where the next one goes.
@@ -2537,7 +2593,7 @@ export function createSite(
       });
     }
     // The two who are closest are enough to read.
-    const loud = people
+    const loud = [...people, ...traffic.cars.filter((c) => c.on)]
       .filter((p) => p.shout && p.until > clock && p !== people[chatting])
       .sort(
         (a, b) =>
@@ -2612,7 +2668,7 @@ export function createSite(
     }
   }
 
-  function bubble(p: Person, x: number, y: number) {
+  function bubble(p: Pick<Person, "shout" | "until">, x: number, y: number) {
     const [german, english] = p.shout!;
     const face = getComputedStyle(over).fontFamily;
     pen.textAlign = "center";
@@ -2652,8 +2708,21 @@ export function createSite(
       list.push(golden());
     if (clock - noonAt < 14) list.push(electors());
     if (!build.on && !flight && !perch) list.push(...arrows(v));
-    const away = (m: Machine) =>
+    const away = (m: { x: number; y: number; z: number }) =>
       Math.hypot(m.x - v.eye[0], m.y - v.eye[1], m.z - v.eye[2]);
+    // How wide the picture is, and a little more, because of the shadows.
+    const wide = Math.hypot(...v.right);
+    /** How far away it is, or nothing if it is behind you. */
+    const seen = (m: { x: number; y: number; z: number }) => {
+      const far = away(m);
+      if (far < 16) return far;
+      const d = [m.x - v.eye[0], m.y - v.eye[1], m.z - v.eye[2]];
+      const on = (a: readonly number[]) =>
+        d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+      const front = on(v.ahead);
+      const side = Math.abs(on(v.right)) / wide;
+      return front > 0 && side < front * wide + 9 ? far : null;
+    };
     const all: Array<[number, () => Box[]]> = [];
     if (me.kind === "drone") all.push([away(walker), () => boxes(walker, YOU)]);
     fleet.forEach((m) => {
@@ -2662,14 +2731,24 @@ export function createSite(
         all.push([far, () => boxes(m, paint(m))]);
     });
     all.push(...life.seen(v.eye, clock, night));
+    if (globe.on) {
+      all.push(...traffic.seen(seen, night));
+      globe.mills(v.eye[0], v.eye[2], 330).forEach((m) => {
+        const far = seen(m);
+        // You see a mill turn from further away than somebody walk.
+        if (far !== null && e.holds(Math.floor(m.x), 0, Math.floor(m.z)))
+          all.push([far * 0.4, () => sails(m, clock)]);
+      });
+    }
     [...land.signs, ...signs].forEach((s) => {
       const far = Math.hypot(s.x - v.eye[0], s.y - v.eye[1], s.z - v.eye[2]);
       // Signs matter more than people who are just as far.
       if (far < 55) all.push([far * 0.6, () => lectern(s)]);
     });
     people.forEach((p) => {
-      const far = away(p.m);
-      if (far < 90) all.push([far, () => boxes(p.m, p.coat)]);
+      const far = seen(p.m);
+      if (far !== null && far < 90)
+        all.push([far, () => boxes(p.m, p.coat, far > 46)]);
     });
     all.sort((a, b) => a[0] - b[0]);
     // Small screens keep fewer people in the picture.
@@ -2751,7 +2830,10 @@ export function createSite(
       [s.x, y + 0.64, s.z, 0.34, 0.03, 0.26, 0, 0, r, g, b, 0.35],
     ];
   }
-  const paint = (m: Machine) => COLOURS[fleet.indexOf(m) % COLOURS.length];
+  const paint = (m: Machine) =>
+    m.kind === "car" && lent
+      ? lent
+      : COLOURS[fleet.indexOf(m) % COLOURS.length];
 
   /** Protons, both ways round, and what happens when they meet. */
   function run2(
@@ -2880,6 +2962,10 @@ export function createSite(
     ];
     const some = clamp(Math.ceil(dt * 220), 2, 12);
     globe.follow(mid.x, mid.z, some, count % 10 ? null : ahead);
+    if (globe.on && globe.news !== mapped) {
+      mapped = globe.news;
+      net.sync(globe.streets());
+    }
     if (e.came.size > 300) chart.whole();
     else e.came.forEach(chart.piece);
     light.draw(v, crowd(v));
@@ -3013,7 +3099,7 @@ export function createSite(
         ? Math.abs(x - me.x) < r && Math.abs(z - me.z) < d
         : Math.hypot(x - me.x, z - me.z) < r,
     );
-    if (area && area.name !== area2) tell.place((area2 = area.name));
+    whereabouts(area?.name);
     if (
       reading &&
       Math.hypot(reading.x - me.x, reading.y - me.y, reading.z - me.z) > 6
@@ -3031,6 +3117,37 @@ export function createSite(
       left: job ? Math.ceil(job.left) : -1,
       cargo: job && level?.job?.load ? bumps(level) - job.hits : 0,
     });
+  }
+
+  /** You came to another place, or turned into another street. */
+  let street = "";
+  let streetAt = 0;
+  function whereabouts(here?: string) {
+    if (here || !globe.on || local(me.x, me.z)) {
+      street = "";
+      if (here && here !== area2) tell.place((area2 = here));
+      return;
+    }
+    const o = globe.corner();
+    const [x, z] = [me.x + o.x, me.z + o.z];
+    const on = net.near(x, z, 9);
+    const road = on && on.far < on.path.half + 3 ? on.path : null;
+    const place =
+      VILLAGE.find((v) => Math.hypot(v.x - x, v.z - z) < v.r)?.name ??
+      DISTRICTS.find((d) => inCity(d, x, z))?.name ??
+      LAKES.find((l) => Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) < 1.3)
+        ?.name ??
+      road?.name;
+    const now = road && road.name !== place ? road.name : "";
+    if (place && place !== area2) {
+      tell.place((area2 = place), (street = now));
+      streetAt = clock;
+    } else if (now && now !== street && clock - streetAt > 2.5) {
+      // Only if it is long enough to be worth a name.
+      if (road!.long > 40) tell.place("", now);
+      street = now;
+      streetAt = clock;
+    }
   }
 
   /** A new name changes no cell, but it wants to be kept as well. */
@@ -3165,7 +3282,11 @@ export function createSite(
           land.far + 3,
         ),
       );
+    // And whoever is on the streets of the country, all around you.
+    if (wide()) people.push(...traffic.people);
     if (mine === undefined) {
+      traffic.clear();
+      lent = null;
       const { x, z, yaw } = land.begin;
       walker = at("foot", x, z, yaw);
       // Under the roof of the platform, not on top of it.
@@ -4061,6 +4182,9 @@ export function createSite(
       aboard,
       onto,
       globe,
+      net,
+      traffic,
+      meter,
     }),
     free() {
       if (role === "host") closeUp();
