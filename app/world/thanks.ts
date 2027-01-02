@@ -14,8 +14,24 @@ export const CREDITS: { title: string; who: Credit[] }[] = [
   {
     title: "Made by",
     who: [
-      { name: "Illia Dorosh", gave: "The idea, the direction and the taste" },
-      { name: "Claude, by Anthropic", gave: "Writing the code together" },
+      {
+        name: "Illia Dorosh",
+        gave: "Wrote it, since 2024: the code, the first city, the idea and the taste",
+        url: "https://github.com/ilyadorosh",
+      },
+    ],
+  },
+  {
+    title: "With help from",
+    who: [
+      {
+        name: "Claude, by Anthropic",
+        gave: "Code for what Illia asked for",
+      },
+      {
+        name: "GitHub Copilot and Mistral Vibe",
+        gave: "Some of the code, too",
+      },
     ],
   },
   {
