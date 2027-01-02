@@ -1,5 +1,5 @@
 import type { Box, Kind, Machine } from "./machines";
-import { type Earth, GRASS, NX, NY, NZ } from "./matter";
+import { type Earth, GRASS, NY } from "./matter";
 
 /** Something round. It rolls until the ground has had enough of it. */
 export interface Ball {
@@ -93,7 +93,7 @@ export function rollOn(all: Ball[], e: Earth, dt: number, by?: Machine | null) {
         b.y += Math.min(0.6, b.r * 0.3);
         b.vy = Math.max(b.vy, 0);
       }
-      b[axis] = clamp(to, b.r, (axis === "x" ? NX : NZ) - b.r);
+      b[axis] = axis === "x" ? e.reachX(to, b.r) : e.reachZ(to, b.r);
     }
     const speed = Math.hypot(b.vx, b.vz);
     if (speed > 0.3) b.yaw = Math.atan2(b.vx, b.vz);

@@ -88,9 +88,29 @@ const isLaid = (m: number) =>
 /** The most the machines can carry between them. */
 export const HOLD = 45_000;
 
-export const at = (x: number, y: number, z: number) => x + NX * (y + NY * z);
+/** Land comes and goes in pieces as long and wide as this, and as high as all. */
+export const P = 16;
+export const PX = NX / P;
+export const PZ = NZ / P;
+
+/**
+ * The cells lie in a ring. What comes in on one side takes the place of what
+ * went out on the other, so a land can go on for ever in the same memory.
+ */
+const ringed = (v: number, n: number) =>
+  v >= 0 && v < n ? v : ((v % n) + n) % n;
+export const at = (x: number, y: number, z: number) =>
+  ringed(x, NX) + NX * (y + NY * ringed(z, NZ));
+/** Inside of a land that is exactly as large as the memory. */
 export const inside = (x: number, y: number, z: number) =>
   x >= 0 && y >= 0 && z >= 0 && x < NX && y < NY && z < NZ;
+/** Which block of eight a cell is in. */
+const block = (x: number, y: number, z: number) =>
+  (ringed(x, NX) >> 3) + BX * ((y >> 3) + BY * (ringed(z, NZ) >> 3));
+/** What is there where nobody looks right now. */
+export interface Beyond {
+  get(x: number, y: number, z: number): number;
+}
 export const isBuilt = (m: number) =>
   (m >= CONCRETE && m <= ROOF) ||
   (m >= STONE && m <= BLUE) ||
@@ -144,6 +164,17 @@ export interface Piece {
 
 export class Earth {
   readonly cells = new Uint8Array(NX * NY * NZ);
+  /** From here to there the land is unpacked. This window can move. */
+  x0 = 0;
+  z0 = 0;
+  x1 = NX;
+  z1 = NZ;
+  /** Knows what is outside of it. Without it the land ends there, in rock. */
+  beyond: Beyond | null = null;
+  /** Pieces that came in, and nobody has drawn yet. */
+  readonly came = new Set<number>();
+  /** Pieces that somebody changed since they came in. */
+  readonly altered = new Set<number>();
   load = 0;
   /** Blocks whose picture is out of date. */
   readonly dirty = new Set<number>();
@@ -168,6 +199,8 @@ export class Earth {
   guide: { x: number; y: number; z: number; r: number } | null = null;
   /** Hears of every change made here, for those who dig along. */
   onPut?: (i: number, was: number, m: number) => void;
+  /** The same cells, four at a time. */
+  private fours = new Uint32Array(this.cells.buffer);
   private awake = new Uint8Array(BX * BY * BZ);
   private next = new Uint8Array(BX * BY * BZ);
   private luck = 1234567;
@@ -180,10 +213,141 @@ export class Earth {
     return this.luck >>> 0;
   }
 
+  /** Is this cell unpacked? Only then can anybody change it. */
+  holds(x: number, y: number, z: number) {
+    return (
+      x >= this.x0 &&
+      x < this.x1 &&
+      z >= this.z0 &&
+      z < this.z1 &&
+      y >= 0 &&
+      y < NY
+    );
+  }
   get(x: number, y: number, z: number) {
     // The block stands in a box nobody can fall out of.
     if (y >= NY) return AIR;
-    return inside(x, y, z) ? this.cells[at(x, y, z)] : ROCK;
+    if (this.holds(x, y, z)) return this.cells[at(x, y, z)];
+    return this.beyond && y >= 0 ? this.beyond.get(x, y, z) : ROCK;
+  }
+  /** As far as you get here, so far away from the edge. */
+  reachX = (x: number, rim: number) =>
+    Math.max(this.x0 + rim, Math.min(this.x1 - rim, x));
+  reachZ = (z: number, rim: number) =>
+    Math.max(this.z0 + rim, Math.min(this.z1 - rim, z));
+  /** Where a cell in the memory is in the land. */
+  spot(i: number): [x: number, y: number, z: number] {
+    return [
+      this.along(i % NX),
+      Math.floor(i / NX) % NY,
+      this.across(Math.floor(i / (NX * NY))),
+    ];
+  }
+  private along(x: number) {
+    const from = ringed(this.x0, NX);
+    return x + this.x0 - from + (x < from ? NX : 0);
+  }
+  private across(z: number) {
+    const from = ringed(this.z0, NZ);
+    return z + this.z0 - from + (z < from ? NZ : 0);
+  }
+  /** The four next to a cell in the memory, as far as they are unpacked. */
+  private beside(i: number, f: (j: number) => void) {
+    const x = i % NX;
+    const z = Math.floor(i / (NX * NY));
+    const [a, c] = [this.along(x), this.across(z)];
+    if (a > this.x0) f(x ? i - 1 : i + NX - 1);
+    if (a + 1 < this.x1) f(x + 1 < NX ? i + 1 : i - NX + 1);
+    if (c > this.z0) f(z ? i - NX * NY : i + NX * NY * (NZ - 1));
+    if (c + 1 < this.z1) f(z + 1 < NZ ? i + NX * NY : i - NX * NY * (NZ - 1));
+  }
+  /** The land goes on here, packed. So this may be half of something. */
+  private rim(i: number) {
+    if (!this.beyond) return false;
+    const x = this.along(i % NX);
+    const z = this.across(Math.floor(i / (NX * NY)));
+    return x <= this.x0 || x + 1 >= this.x1 || z <= this.z0 || z + 1 >= this.z1;
+  }
+
+  /**
+   * The window moves on. What is in the way has to be unpacked before, with
+   * lay. Whatever it leaves behind is forgotten: keep it first, if you want it.
+   */
+  slide(x0: number, z0: number, wide = this.x1 - this.x0) {
+    const deep = NZ - (NX - wide);
+    this.x0 = x0;
+    this.z0 = z0;
+    this.x1 = x0 + wide;
+    this.z1 = z0 + deep;
+    this.round = null;
+    this.roundOf = -1;
+  }
+  /** Another land counts from another corner. Not one cell has to move. */
+  recount(dx: number, dz: number) {
+    this.x0 += dx;
+    this.x1 += dx;
+    this.z0 += dz;
+    this.z1 += dz;
+    for (const f of this.falls) {
+      f.x += dx;
+      f.z += dz;
+    }
+  }
+  /** Unpacks one piece into its place. Nobody has touched it, nothing moves. */
+  lay(x: number, z: number, cells: Uint32Array) {
+    const to = this.fours;
+    const [a, c] = [ringed(x, NX), ringed(z, NZ)];
+    let o = 0;
+    for (let y = 0; y < NY; y++)
+      for (let k = 0; k < P; k++) {
+        const i = (a + NX * (y + NY * (c + k))) >> 2;
+        to[i] = cells[o];
+        to[i + 1] = cells[o + 1];
+        to[i + 2] = cells[o + 2];
+        to[i + 3] = cells[o + 3];
+        o += 4;
+      }
+    const id = a / P + PX * (c / P);
+    this.came.add(id);
+    this.altered.delete(id);
+    for (let k = 0; k < 2; k++)
+      for (let y = 0; y < BY; y++) {
+        const b = (a >> 3) + BX * (y + BY * ((c >> 3) + k));
+        this.next[b] = this.next[b + 1] = 0;
+        this.awake[b] = this.awake[b + 1] = 0;
+        this.dirty.delete(b);
+        this.dirty.delete(b + 1);
+      }
+    for (let k = 0; k < 2; k++) {
+      this.hands.delete((a >> 3) + BX * ((c >> 3) + k));
+      this.hands.delete((a >> 3) + 1 + BX * ((c >> 3) + k));
+    }
+    const here = (i: number) => {
+      const z = Math.floor(i / (NX * NY));
+      const x = i % NX;
+      return x >= a && x < a + P && z >= c && z < c + P;
+    };
+    this.shaky.forEach((i) => here(i) && this.shaky.delete(i));
+    this.log?.forEach((_, i) => here(i) && this.log!.delete(i));
+  }
+  /** The same the other way round: one piece, to be packed. */
+  lift(x: number, z: number, cells: Uint32Array) {
+    const from = this.fours;
+    const [a, c] = [ringed(x, NX), ringed(z, NZ)];
+    let o = 0;
+    for (let y = 0; y < NY; y++)
+      for (let k = 0; k < P; k++) {
+        const i = (a + NX * (y + NY * (c + k))) >> 2;
+        cells[o] = from[i];
+        cells[o + 1] = from[i + 1];
+        cells[o + 2] = from[i + 2];
+        cells[o + 3] = from[i + 3];
+        o += 4;
+      }
+  }
+  /** Did anybody change something here since it came in? */
+  changed(x: number, z: number) {
+    return this.altered.has(ringed(x, NX) / P + PX * (ringed(z, NZ) / P));
   }
   solid(x: number, y: number, z: number) {
     return !open(this.get(Math.floor(x), Math.floor(y), Math.floor(z)));
@@ -198,7 +362,7 @@ export class Earth {
     this.onPut?.(i0, was, m);
     if (this.laid && isBuilt(m) && !isBuilt(was)) this.laid.add(i0);
     if (open(m) && !open(was)) this.miss(x, y, z, isBuilt(was));
-    this.dirty.add((x >> 3) + BX * ((y >> 3) + BY * (z >> 3)));
+    this.soil(x, y, z);
     // Whoever leaned on this cell has to look again.
     for (let i = -1; i < 2; i += 2) {
       this.wake(x + i, y, z);
@@ -208,20 +372,30 @@ export class Earth {
       this.wake(x, y + 1, z + i);
     }
   }
+  /** The picture of it is out of date, and so is what was kept. */
+  private soil(x: number, y: number, z: number) {
+    this.dirty.add(block(x, y, z));
+    this.altered.add((ringed(x, NX) >> 4) + PX * (ringed(z, NZ) >> 4));
+  }
   private mark(x: number, z: number) {
-    this.hands.add((x >> 3) + BX * (z >> 3));
+    this.hands.add((ringed(x, NX) >> 3) + BX * (ringed(z, NZ) >> 3));
   }
   /** Did anybody lay a hand on this piece of land, or right next to it? */
   touched(x0: number, z0: number, w: number, d: number) {
     for (let z = (z0 >> 3) - 1; z <= ((z0 + d) >> 3) + 1; z++)
       for (let x = (x0 >> 3) - 1; x <= ((x0 + w) >> 3) + 1; x++)
-        if (x >= 0 && x < BX && this.hands.has(x + BX * z)) return true;
+        if (
+          this.holds(x * B, 0, z * B) &&
+          this.hands.has(ringed(x, BX) + BX * ringed(z, BZ))
+        )
+          return true;
     return false;
   }
   /** A change somebody else made, with everything that follows from it. */
   edit(i: number, m: number) {
-    this.mark(i % NX, Math.floor(i / (NX * NY)));
-    this.put(i % NX, Math.floor(i / NX) % NY, Math.floor(i / (NX * NY)), m);
+    const [x, y, z] = this.spot(i);
+    this.mark(x, z);
+    this.put(x, y, z, m);
   }
   /** Only the picture of a change. What follows from it happens elsewhere. */
   paint(i: number, m: number) {
@@ -230,31 +404,27 @@ export class Earth {
     if (this.log && !this.log.has(i)) this.log.set(i, was);
     this.cells[i] = m;
     this.changes++;
-    const x = i % NX;
-    const y = Math.floor(i / NX) % NY;
-    const z = Math.floor(i / (NX * NY));
-    this.dirty.add((x >> 3) + BX * ((y >> 3) + BY * (z >> 3)));
+    this.soil(i % NX, Math.floor(i / NX) % NY, Math.floor(i / (NX * NY)));
   }
   /** Something was put down or picked up here: does all of it still hold? */
   stir(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
     for (let z = z0 - 1; z <= z1 + 1; z++)
       for (let y = Math.max(0, y0 - 1); y <= y1 + 1; y++)
         for (let x = x0 - 1; x <= x1 + 1; x++) {
-          if (!inside(x, y, z)) continue;
+          if (!this.holds(x, y, z)) continue;
           this.wake(x, y, z);
           if (isBuilt(this.cells[at(x, y, z)])) this.shaky.add(at(x, y, z));
         }
   }
   private wake(x: number, y: number, z: number) {
-    if (inside(x, y, z))
-      this.next[(x >> 3) + BX * ((y >> 3) + BY * (z >> 3))] = 1;
+    if (this.holds(x, y, z)) this.next[block(x, y, z)] = 1;
   }
 
   /** Something is gone here. Whatever is built around it may have leaned on it. */
   private miss(x: number, y: number, z: number, wall: boolean) {
     if (this.shaky.size > 4000) return;
     const look = (x: number, y: number, z: number) => {
-      if (inside(x, y, z) && isBuilt(this.cells[at(x, y, z)]))
+      if (this.holds(x, y, z) && isBuilt(this.cells[at(x, y, z)]))
         this.shaky.add(at(x, y, z));
     };
     look(x, y + 1, z);
@@ -302,15 +472,10 @@ export class Earth {
     this.shaky.delete(first.value);
     // Six neighbours, as steps in the list, with the edges of the world in mind.
     const next = (i: number, f: (j: number, way: number) => void) => {
-      const x = i % NX;
       const y = Math.floor(i / NX) % NY;
-      const z = Math.floor(i / (NX * NY));
       if (y + 1 < NY) f(this.past(i, NX), 0);
       if (y > 0) f(this.past(i, -NX), 1);
-      if (x > 0) f(i - 1, 1);
-      if (x + 1 < NX) f(i + 1, 1);
-      if (z > 0) f(i - NX * NY, 1);
-      if (z + 1 < NZ) f(i + NX * NY, 1);
+      this.beside(i, (j) => f(j, 1));
     };
     for (let k = 0; k < all.length && all.length < VAST; k++) next(all[k], add);
     // The larger the building, the longer until the next look.
@@ -322,7 +487,7 @@ export class Earth {
     const n = all.length;
     const feet: number[] = [];
     all.forEach((i, k) => {
-      let held = this.rests(i);
+      let held = this.rests(i) || this.rim(i);
       // A tunnel is held by the rock around it, a cellar by the ground.
       if (!held)
         next(i, (j) => {
@@ -404,10 +569,9 @@ export class Earth {
     // How wide they stand, and where the middle is of what they hold.
     const box = wide.map(() => [Infinity, Infinity, -Infinity, -Infinity]);
     const mids = wide.map(() => [0, 0, 0]);
-    const spot = (k: number) => [all[k] % NX, Math.floor(all[k] / (NX * NY))];
     const weigh = (k: number, by: 1 | -1) => {
       const g = group[foot[k]];
-      const [x, z] = spot(k);
+      const [x, , z] = this.spot(all[k]);
       const mid = mids[top(g)];
       mid[0] += x * by;
       mid[1] += z * by;
@@ -419,7 +583,7 @@ export class Earth {
       if (far[k] > REACH) return;
       weigh(k, 1);
       if (far[k]) return;
-      const [x, z] = spot(k);
+      const [x, , z] = this.spot(all[k]);
       const b = box[top(group[k])];
       b[0] = Math.min(b[0], x);
       b[1] = Math.min(b[1], z);
@@ -461,9 +625,7 @@ export class Earth {
     this.razed += down.length;
     const mid = [0, 0, 0];
     down.forEach((i) => {
-      const x = i % NX;
-      const y = Math.floor(i / NX) % NY;
-      const z = Math.floor(i / (NX * NY));
+      const [x, y, z] = this.spot(i);
       this.put(x, y, z, RUBBLE);
       mid[0] += x / down.length;
       mid[1] += y / down.length;
@@ -488,6 +650,7 @@ export class Earth {
       return true;
     };
     const past = this.past.bind(this);
+    const beside = this.beside.bind(this);
     const way: number[] = [];
     let busy = 0;
     /** Everything that hangs together with what is in the list. */
@@ -495,42 +658,38 @@ export class Earth {
       while (way.length) {
         const i = way.pop()!;
         found?.push(i);
-        const x = i % NX;
         const y = Math.floor(i / NX) % NY;
-        const z = Math.floor(i / (NX * NY));
         const go = (j: number) => {
           if (isBuilt(cells[j]) && isNew(j)) way.push(j);
         };
         if (y + 1 < NY) go(past(i, NX));
         if (y > 0) go(past(i, -NX));
-        if (x > 0) go(i - 1);
-        if (x + 1 < NX) go(i + 1);
-        if (z > 0) go(i - NX * NY);
-        if (z + 1 < NZ) go(i + NX * NY);
+        beside(i, go);
         if (++busy % 4000 === 0) yield;
       }
     };
-    const ground = (m: number) => m === ROCK || m === SOIL;
+    let held = false;
+    const grounded = (j: number) => {
+      held ||= cells[j] === ROCK || cells[j] === SOIL;
+    };
     const slice = NX * NY;
+    /** Is it unpacked? The rest waits for its turn, or is on its way out. */
+    const here = (i: number) =>
+      this.along(i % NX) < this.x1 &&
+      this.across(Math.floor(i / slice)) < this.z1;
     for (let z = 0; z < NZ; z++) {
       for (let i = z * slice; i < (z + 1) * slice; i++) {
-        if (!isBuilt(cells[i])) continue;
-        if (
-          !this.rests(i) &&
-          !ground(cells[i - 1]) &&
-          !ground(cells[i + 1]) &&
-          !ground(cells[i - slice]) &&
-          !ground(cells[i + slice])
-        )
-          continue;
-        if (isNew(i)) way.push(i);
+        if (!isBuilt(cells[i]) || !here(i)) continue;
+        held = this.rests(i) || this.rim(i);
+        if (!held) beside(i, grounded);
+        if (held && isNew(i)) way.push(i);
       }
       if (z % 3 === 2) yield;
       yield* spread();
     }
     for (let z = 0; z < NZ; z++) {
       for (let i = z * slice; i < (z + 1) * slice; i++) {
-        if (!isBuilt(cells[i]) || !isNew(i)) continue;
+        if (!isBuilt(cells[i]) || !here(i) || !isNew(i)) continue;
         way.push(i);
         const all: number[] = [];
         yield* spread(all);
@@ -541,9 +700,9 @@ export class Earth {
         else
           for (let k = 0; k < all.length; k++) {
             const j = all[k];
-            const y = Math.floor(j / NX) % NY;
             if (isBuilt(cells[j])) {
-              this.put(j % NX, y, Math.floor(j / (NX * NY)), RUBBLE);
+              const [x, y, z] = this.spot(j);
+              this.put(x, y, z, RUBBLE);
               this.razed++;
             }
             if (k % 1500 === 1499) yield;
@@ -580,11 +739,12 @@ export class Earth {
         for (let bx = 0; bx < BX; bx++) {
           if (!now[bx + BX * (by + BY * bz)]) continue;
           busy++;
+          const [x0, z0] = [this.along(bx * B), this.across(bz * B)];
           for (let y = by * B; y < by * B + B; y++)
             for (let k = 0; k < B; k++) {
-              const z = bz * B + (flip ? k : B - 1 - k);
+              const z = z0 + (flip ? k : B - 1 - k);
               for (let j = 0; j < B; j++)
-                this.move(bx * B + (flip ? j : B - 1 - j), y, z);
+                this.move(x0 + (flip ? j : B - 1 - j), y, z);
             }
         }
     return busy;
@@ -627,7 +787,7 @@ export class Earth {
       for (let k = 0; k < 4; k++) {
         const [dx, dz] = SIDES[(first + k) & 3];
         if (
-          inside(x + dx, y, z + dz) &&
+          this.holds(x + dx, y, z + dz) &&
           open(cells[at(x + dx, y, z + dz)]) &&
           open(cells[at(x + dx, y - 1, z + dz)])
         )
@@ -644,7 +804,7 @@ export class Earth {
       for (let far = 1; far < 6; far++) {
         const nx = x + dx * far;
         const nz = z + dz * far;
-        if (!inside(nx, y, nz) || cells[at(nx, y, nz)] !== AIR) break;
+        if (!this.holds(nx, y, nz) || cells[at(nx, y, nz)] !== AIR) break;
         if (pushed || cells[at(nx, y - 1, nz)] === AIR)
           return this.swap(x, y, z, x + dx, y, z + dz);
       }
@@ -666,7 +826,7 @@ export class Earth {
 
   /** Takes one cell into the load. */
   take(x: number, y: number, z: number) {
-    if (!inside(x, y, z) || y === 0 || this.load >= HOLD) return false;
+    if (!this.holds(x, y, z) || y === 0 || this.load >= HOLD) return false;
     const m = this.cells[at(x, y, z)];
     if (open(m)) return false;
     this.mark(x, z);
@@ -677,7 +837,7 @@ export class Earth {
   }
   /** Puts one cell from the load into the world. Water makes way, upwards. */
   give(x: number, y: number, z: number, m: number) {
-    if (!inside(x, y, z) || this.load < 1) return false;
+    if (!this.holds(x, y, z) || this.load < 1) return false;
     const old = this.cells[at(x, y, z)];
     if (!open(old)) return false;
     if (old === WATER) {
@@ -693,7 +853,7 @@ export class Earth {
   }
   /** Turns a cell into another matter, one for one. */
   turn(x: number, y: number, z: number, m: number) {
-    if (inside(x, y, z) && !open(this.cells[at(x, y, z)])) {
+    if (this.holds(x, y, z) && !open(this.cells[at(x, y, z)])) {
       this.put(x, y, z, m);
       return true;
     }
@@ -705,7 +865,7 @@ export class Earth {
     const seen = new Set<number>();
     const list: number[][] = [];
     const look = (x: number, y: number, z: number) => {
-      if (!inside(x, y, z) || seen.has(at(x, y, z))) return;
+      if (!this.holds(x, y, z) || seen.has(at(x, y, z))) return;
       const m = this.cells[at(x, y, z)];
       if (m !== WOOD && m !== LEAF) return;
       seen.add(at(x, y, z));
@@ -769,9 +929,14 @@ export class Earth {
   top(x: number, z: number, from = NY) {
     const xx = Math.floor(x);
     const zz = Math.floor(z);
-    if (!inside(xx, 0, zz)) return NY;
     let y = Math.min(NY, Math.ceil(from));
-    while (y > 0 && open(this.cells[at(xx, y - 1, zz)])) y--;
+    if (this.holds(xx, 0, zz)) {
+      for (let i = at(xx, y - 1, zz); y > 0 && open(this.cells[i]); i -= NX)
+        y--;
+      return y;
+    }
+    if (!this.beyond) return NY;
+    while (y > 0 && open(this.beyond.get(xx, y - 1, zz))) y--;
     return y;
   }
 
@@ -783,7 +948,7 @@ export class Earth {
         // Only where the piece has a foot.
         let foot = 0;
         while (foot < p.h && !p.cells[i + p.w * (foot + p.h * k)]) foot++;
-        if (foot < p.h && inside(x + i, 0, z + k))
+        if (foot < p.h && this.holds(x + i, 0, z + k))
           y = Math.max(y, this.top(x + i, z + k, from) - foot);
       }
     return y;
@@ -791,8 +956,9 @@ export class Earth {
   /** All of it, or nothing. */
   build(p: Piece, x: number, y: number, z: number) {
     if (p.cost > this.load) return false;
-    if (x < 0 || z < 0 || x + p.w > NX || z + p.d > NZ || y + p.h > NY)
+    if (!this.holds(x, 0, z) || !this.holds(x + p.w - 1, 0, z + p.d - 1))
       return false;
+    if (y + p.h > NY) return false;
     for (let k = 0; k < p.d; k++)
       for (let j = 0; j < p.h; j++)
         for (let i = 0; i < p.w; i++) {
@@ -812,7 +978,7 @@ export class Earth {
       for (let y = Math.max(1, cy - r); y < cy + r; y++)
         for (let x = cx - r; x < cx + r; x++) {
           const d = (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2;
-          if (d < near && isBuilt(this.get(x, y, z)) && inside(x, y, z)) {
+          if (d < near && isBuilt(this.get(x, y, z)) && this.holds(x, y, z)) {
             near = d;
             from = [x, y, z];
           }
@@ -824,7 +990,7 @@ export class Earth {
       const look = (x: number, y: number, z: number) => {
         if (
           Math.max(Math.abs(x - cx), Math.abs(z - cz)) > 26 ||
-          !inside(x, y, z) ||
+          !this.holds(x, y, z) ||
           seen.has(at(x, y, z)) ||
           !isBuilt(this.cells[at(x, y, z)])
         )
@@ -842,11 +1008,11 @@ export class Earth {
       for (let z = cz - r; z < cz + r; z++)
         for (let y = Math.max(1, cy - r); y < cy + r; y++)
           for (let x = cx - r; x < cx + r; x++)
-            if (inside(x, y, z) && !open(this.cells[at(x, y, z)]))
+            if (this.holds(x, y, z) && !open(this.cells[at(x, y, z)]))
               list.push([x, y, z]);
     if (!list.length) return null;
-    const lo = [NX, NY, NZ];
-    const hi = [-1, -1, -1];
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
     list.forEach((c) =>
       c.forEach((v, i) => {
         lo[i] = Math.min(lo[i], v);
@@ -872,6 +1038,8 @@ export class Earth {
   fresh() {
     // Another land. Whatever was looked at before is gone.
     this.shaky.clear();
+    this.came.clear();
+    this.altered.clear();
     this.round = null;
     this.roundOf = -1;
     this.roundAt = 0;

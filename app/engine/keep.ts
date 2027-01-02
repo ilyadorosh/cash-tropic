@@ -119,6 +119,14 @@ export function createShelf(name: string, plain = "") {
   return {
     put,
     get,
+    /** One thing is gone again. */
+    drop: (land: string, what: string) =>
+      run("readwrite", (s) => s.delete(key(land, what))),
+    /** What there is whose name begins like this. */
+    keys: async (from: string) =>
+      (await run("readonly", (s) => s.getAllKeys()))
+        .map(String)
+        .filter((k) => k.startsWith(from)),
     async keep(
       land: string,
       e: Earth,

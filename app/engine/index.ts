@@ -26,6 +26,7 @@ export * from "./machines";
 export { createChart, INK } from "./map";
 export * from "./matter";
 export * as rails from "./rails";
+export { createRoam, pack, type Roam, unpack, type World } from "./roam";
 export { createHost, createVisit, type Host, type Visit } from "./together";
 export { createRoute } from "./trail";
 export { babble } from "./voice";

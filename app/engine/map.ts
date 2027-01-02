@@ -1,4 +1,4 @@
-import { type Earth, NX, NY, NZ } from "./matter";
+import { type Earth, NX, NY, NZ, P, PX } from "./matter";
 
 /** The colour of every matter, seen from very high up. */
 export const INK = [
@@ -70,6 +70,31 @@ export function createChart(e: Earth) {
   const row = pen.createImageData(NX, 1);
   const before = new Uint8Array(NX);
   let next = 0;
+  /** One piece that just came in, at once. */
+  const block = pen.createImageData(P, P);
+  const edge = new Uint8Array(P);
+  function piece(id: number) {
+    const [x0, z0] = [(id % PX) * P, Math.floor(id / PX) * P];
+    for (let c = 0; c < P; c++) {
+      let west = 0;
+      for (let a = 0; a < P; a++) {
+        let y = NY - 1;
+        let i = x0 + a + NX * (y + NY * (z0 + c));
+        while (y > 0 && !e.cells[i]) {
+          y--;
+          i -= NX;
+        }
+        const slope = y * 2 - (a ? west : y) - (c ? edge[a] : y);
+        const lit = 1 + Math.max(-4, Math.min(4, slope)) * 0.06;
+        const ink = INK[e.cells[i]] ?? INK[0];
+        const o = (a + P * c) * 4;
+        for (let k = 0; k < 3; k++) block.data[o + k] = ink[k] * lit;
+        block.data[o + 3] = 255;
+        edge[a] = west = y;
+      }
+    }
+    pen.putImageData(block, x0, z0);
+  }
   function some(rows: number) {
     for (; rows > 0; rows--) {
       const z = next;
@@ -97,6 +122,7 @@ export function createChart(e: Earth) {
   return {
     canvas,
     some,
+    piece,
     /** All of it, now. */
     whole() {
       next = 0;

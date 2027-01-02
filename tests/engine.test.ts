@@ -31,7 +31,7 @@ test("it is one small file for any page, and a land lives without a screen", asy
     logLevel: "silent",
   });
   const code = outputFiles[0].text;
-  assert.ok(code.length < 90_000, `${code.length} letters`);
+  assert.ok(code.length < 100_000, `${code.length} letters`);
   const file = `data:text/javascript,${encodeURIComponent(code)}`;
   const { at, Earth, NX, NZ, run, SOIL, start } = await import(file);
   const e = new Earth();

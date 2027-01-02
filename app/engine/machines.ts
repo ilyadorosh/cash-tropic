@@ -5,13 +5,10 @@ import {
   DIRT,
   type Earth,
   EDGE,
-  inside,
   isBuilt,
   isGrown,
   LEAF,
-  NX,
   NY,
-  NZ,
   type Piece,
   ROCK,
   STEEL,
@@ -194,8 +191,8 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
   if (kind === "borer") return bore(m, e, hands, dt);
 
   const way = m.speed * dt;
-  const x = clamp(m.x + Math.sin(m.yaw) * way, 6, NX - 6);
-  const z = clamp(m.z + Math.cos(m.yaw) * way, 6, NZ - 6);
+  const x = e.reachX(m.x + Math.sin(m.yaw) * way, 6);
+  const z = e.reachZ(m.z + Math.cos(m.yaw) * way, 6);
   if (kind === "dozer" && way > 0) push(m, e, hands.dig);
   const climb = { wheel: 4, dozer: 3 }[kind];
   const y = stand(e, m, x, z, climb);
@@ -229,7 +226,7 @@ export function run(m: Machine, e: Earth, hands: Hands, dt: number) {
  */
 function kerb(e: Earth, x: number, z: number, from: number) {
   const [xx, zz] = [Math.floor(x), Math.floor(z)];
-  if (!inside(xx, 0, zz)) return null;
+  if (!e.holds(xx, 0, zz)) return null;
   const hard = (y: number) => {
     const m = e.get(xx, y, zz);
     return m !== AIR && m !== LEAF && m !== WATER;
@@ -395,7 +392,7 @@ function drive(m: Machine, e: Earth, hands: Hands, dt: number) {
   const dry =
     !(m.wild && fast > 22) && !wet(e, m.x, m.z, e.top(m.x, m.z, m.y + 1));
   const at = (x: number, z: number) => {
-    const [a, b] = [clamp(x, 3, NX - 3), clamp(z, 3, NZ - 3)];
+    const [a, b] = [e.reachX(x, 3), e.reachZ(z, 3)];
     if (wheels(e, m, a, b, dry) === null) return false;
     m.x = a;
     m.z = b;
@@ -516,8 +513,8 @@ function roll(m: Machine, e: Earth, hands: Hands, dt: number) {
     [dx, 0],
     [0, dz],
   ].some(([a, b], i) => {
-    const x = clamp(m.x + a, 12, NX - 12);
-    const z = clamp(m.z + b, 12, NZ - 12);
+    const x = e.reachX(m.x + a, 12);
+    const z = e.reachZ(m.z + b, 12);
     if (!stuck && !free(x, z, m.yaw)) return false;
     if (i) m.hit = Math.max(m.hit ?? 0, Math.abs(m.speed) * 0.3);
     m.x = x;
@@ -594,8 +591,8 @@ function walk(m: Machine, e: Earth, hands: Hands, dt: number) {
     [Math.sin(m.turn) * m.speed * dt, 0],
     [0, Math.cos(m.turn) * m.speed * dt],
   ]) {
-    const x = clamp(m.x + dx, 1, NX - 1);
-    const z = clamp(m.z + dz, 1, NZ - 1);
+    const x = e.reachX(m.x + dx, 1);
+    const z = e.reachZ(m.z + dz, 1);
     if (room(e, x, m.y, z, r, TALL)) {
       m.x = x;
       m.z = z;
@@ -652,9 +649,9 @@ function hover(m: Machine, e: Earth, hands: Hands, dt: number) {
     Math.cos(m.yaw) * m.speed * dt,
   ];
   // Along a wall it slides, it never sticks.
-  const x = clamp(m.x + to[0], 2, NX - 2);
+  const x = e.reachX(m.x + to[0], 2);
   if (room(e, x, m.y, m.z, r, 0.4)) m.x = x;
-  const z = clamp(m.z + to[2], 2, NZ - 2);
+  const z = e.reachZ(m.z + to[2], 2);
   if (room(e, m.x, m.y, z, r, 0.4)) m.z = z;
   const y = clamp(m.y + to[1], 1, NY + 40);
   if (room(e, m.x, y, m.z, r, 0.4)) m.y = y;
@@ -744,9 +741,9 @@ function bore(m: Machine, e: Earth, hands: Hands, dt: number) {
     }
   }
   // Its own body has to fit through.
-  const nx = clamp(m.x + dir[0] * way, 8, NX - 8);
+  const nx = e.reachX(m.x + dir[0] * way, 8);
   const ny = clamp(m.y + dir[1] * way, 3, NY - 12);
-  const nz = clamp(m.z + dir[2] * way, 8, NZ - 8);
+  const nz = e.reachZ(m.z + dir[2] * way, 8);
   const nose = Math.sign(way) * 3;
   const free = [-1, 0, 1].every(
     (a) =>
@@ -789,8 +786,8 @@ function follow(m: Machine, line: Earth["guide"], hands: Hands, dt: number) {
 }
 
 function fly(m: Machine, e: Earth, hands: Hands, dt: number) {
-  m.x = clamp(m.x + Math.sin(m.yaw) * m.speed * dt, 4, NX - 4);
-  m.z = clamp(m.z + Math.cos(m.yaw) * m.speed * dt, 4, NZ - 4);
+  m.x = e.reachX(m.x + Math.sin(m.yaw) * m.speed * dt, 4);
+  m.z = e.reachZ(m.z + Math.cos(m.yaw) * m.speed * dt, 4);
   const ground = e.top(m.x, m.z);
   m.fall += (hands.lift * 34 - m.fall) * ease(dt, 0.12);
   m.y = clamp(m.y + m.fall * dt, ground + 14, NY + 40);

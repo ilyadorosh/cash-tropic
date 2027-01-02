@@ -18,6 +18,13 @@ export function createRoute(e: Earth) {
   const cost = new Int32Array(NX * NZ);
   const back = new Int8Array(NX * NZ);
   const high = new Uint8Array(NX * NZ);
+  /** From which corner it counts. The land may move on in the meantime. */
+  let [ox, oz] = [0, 0];
+  let [wide, deep] = [NX, NZ];
+  const spot = (x: number, z: number) => {
+    const [a, b] = [Math.floor(x) - ox, Math.floor(z) - oz];
+    return a < 0 || b < 0 || a >= wide || b >= deep ? -1 : a + NX * b;
+  };
   /** Everything that is equally far away waits in the same ring. */
   let rings: number[][] = [];
   let now = 0;
@@ -64,7 +71,11 @@ export function createRoute(e: Earth) {
     aim(x: number, y: number, z: number) {
       cost.fill(-1);
       rings = Array.from({ length: MOST + 1 }, () => []);
-      const k = Math.floor(x) + NX * Math.floor(z);
+      [ox, oz] = [e.x0, e.z0];
+      [wide, deep] = [e.x1 - e.x0, e.z1 - e.z0];
+      waiting = 0;
+      const k = spot(x, z);
+      if (k < 0) return;
       cost[k] = 0;
       high[k] = y;
       back[k] = -1;
@@ -79,7 +90,7 @@ export function createRoute(e: Earth) {
     work(ms: number, x: number, z: number) {
       const until = performance.now() + ms;
       let many = 0;
-      const you = cost[Math.floor(x) + NX * Math.floor(z)];
+      const you = cost[spot(x, z)] ?? -1;
       while (waiting && !(you >= 0 && now > you + 120)) {
         if (many++ % 64 === 63 && performance.now() > until) return;
         const ring = rings[now % rings.length];
@@ -94,10 +105,10 @@ export function createRoute(e: Earth) {
         const kz = (k - kx) / NX;
         for (let i = 0; i < 4; i++) {
           const [nx, nz] = [kx + WAYS[i][0], kz + WAYS[i][1]];
-          if (nx < 3 || nz < 3 || nx > NX - 4 || nz > NZ - 4) continue;
+          if (nx < 3 || nz < 3 || nx > wide - 4 || nz > deep - 4) continue;
           const n = nx + NX * nz;
           if (cost[n] >= 0 && cost[n] <= now + 2) continue;
-          const got = look(nx, nz, high[k]);
+          const got = look(nx + ox, nz + oz, high[k]);
           if (!got) continue;
           const sum = now + got.price;
           if (cost[n] >= 0 && cost[n] <= sum) continue;
@@ -120,17 +131,25 @@ export function createRoute(e: Earth) {
     },
     /** The next steps from here, or nothing as long as nobody knows. */
     path(x: number, z: number, steps: number) {
-      let kx = Math.floor(x);
-      let kz = Math.floor(z);
       const all: Array<[number, number, number]> = [];
+      let k = spot(x, z);
+      if (k < 0) return all;
       while (all.length < steps) {
-        const k = kx + NX * kz;
         if (cost[k] < 0 || back[k] < 0) break;
-        kx += WAYS[back[k]][0];
-        kz += WAYS[back[k]][1];
-        all.push([kx + 0.5, high[kx + NX * kz], kz + 0.5]);
+        const [a, b] = WAYS[back[k]];
+        k += a + NX * b;
+        const kx = k % NX;
+        all.push([kx + ox + 0.5, high[k], (k - kx) / NX + oz + 0.5]);
       }
       return all;
     },
+    /** Another land counts from another corner. */
+    move(dx: number, dz: number) {
+      ox += dx;
+      oz += dz;
+    },
+    /** How close this place is to where it knows nothing any more. */
+    rim: (x: number, z: number) =>
+      Math.min(x - ox, z - oz, ox + wide - x, oz + deep - z),
   };
 }

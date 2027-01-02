@@ -8,7 +8,9 @@ import {
   NX,
   NY,
   NZ,
+  P,
   PANES,
+  PX,
   STONE,
   WINDOW,
 } from "./matter";
@@ -57,6 +59,10 @@ uniform float uLit;
 uniform sampler3D uGlow;
 /** Where the land goes on beyond its edge, or 0. */
 uniform float uPlain;
+/** From where to where the land is unpacked. */
+uniform vec3 uLow, uHigh;
+/** Where this land lies in the whole world, so that no pattern ever jumps. */
+uniform vec3 uHome;
 uniform vec4 uRing;
 uniform float uBow;
 uniform vec4 uRail;
@@ -116,9 +122,20 @@ vec3 sky(vec3 d){
   return mix(dusk(d), dark(d), uNight);
 }
 
+/** The land lies in a ring, and so does this texture. */
+ivec3 ringed(ivec3 c){
+  const ivec3 M = ivec3(N);
+  c.x += c.x < 0 ? M.x : c.x >= M.x ? -M.x : 0;
+  c.z += c.z < 0 ? M.z : c.z >= M.z ? -M.z : 0;
+  return c;
+}
+/** Something soft around a place: how full it is there, or how bright. */
+float soft(sampler3D s, vec3 p, float half1){
+  return texture(s, clamp(p, uLow + half1, uHigh - half1) / N).r;
+}
 int cell(ivec3 c){
-  if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(N)))) return 0;
-  return int(texelFetch(uCells, c, 0).r * 255. + .5);
+  if (any(lessThan(c, ivec3(uLow))) || any(greaterThanEqual(c, ivec3(uHigh)))) return 0;
+  return int(texelFetch(uCells, ringed(c), 0).r * 255. + .5);
 }
 /**
  * How far a point on the ground is from the line that runs through its cell.
@@ -187,7 +204,8 @@ float bricks(vec2 u, vec2 size, float line){
  * What a cell is made of. Far away it is one colour, near you it has bricks,
  * beams and windows, all drawn right here: no pictures are ever loaded.
  */
-vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
+vec3 stuff(int m, vec3 here, vec3 n, vec3 spot, float t){
+  vec3 cell = here + uHome, p = spot + uHome;
   float h = hash(cell);
   vec2 u = abs(n.y) > .5 ? p.xz : abs(n.x) > .5 ? p.zy : p.xy;
   vec2 f = fract(u);
@@ -209,8 +227,8 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
     }
     // Where rails go round a corner, they lie on some of the grass next to it.
     if (uBend > 0.) {
-      vec3 w = ring(p.xz, uRail, uBend);
-      if (w.z > 0. && abs(w.x) < .56 && railed(ivec3(cell)))
+      vec3 w = ring(spot.xz, uRail, uBend);
+      if (w.z > 0. && abs(w.x) < .56 && railed(ivec3(here)))
         return track(vec3(.27, .235, .21) * (.82 + .3 * hash(floor(p * 7.)) * close), w.xy, close, t);
     }
     // Mown in stripes, like the middle of a stadium.
@@ -253,7 +271,7 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
     vec3 c = vec3(.115, .115, .125) * (.9 + .12 * h + .35 * g);
     if (n.y < .5) return c;
     if (uBow > 0.) {
-      vec3 w = ring(p.xz, uRing, uBow); float d = abs(w.x);
+      vec3 w = ring(spot.xz, uRing, uBow); float d = abs(w.x);
       if (d < 7. && (m != 29 || abs(d - 3.) < 1.6)) {
         float line = min(abs(d - 5.8), min(abs(d - 1.8), abs(d - 3.8) + step(2., mod(w.y, 7.))));
         // Far away they are wider and paler, or they would flicker.
@@ -262,7 +280,7 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
       }
     }
     if (m == 28) return c;
-    float d = abs(along(m, cell, f).x);
+    float d = abs(along(m, here, f).x);
     bool gap = m == 29 && mod(cell.x + cell.z, 6.) > 2.;
     return gap ? c : mix(c, vec3(.80, .79, .75), smoothstep(.11, .07, d) * smoothstep(420., 90., t));
   }
@@ -270,9 +288,9 @@ vec3 stuff(int m, vec3 cell, vec3 n, vec3 p, float t){
     vec3 c = vec3(.27, .235, .21) * (.72 + .3 * hash(floor(p * 7.)) * close + .2 * h);
     if (n.y < .5) return c;
     vec2 d;
-    vec3 w = ring(p.xz, uRail, uBend);
+    vec3 w = ring(spot.xz, uRail, uBend);
     if (uBend > 0. && w.z > 0. && abs(w.x) < 1.6) d = w.xy;
-    else d = along(m, cell, f);
+    else d = along(m, here, f);
     return track(c, d, close, t);
   }
   if (m == 32) {
@@ -347,14 +365,14 @@ bool walk(vec3 ro, vec3 rd, float t, float far, int most, bool wet,
   for (int i = 0; i < most; i++) {
     if (t > far) return false;
     vec3 p = ro + rd * t;
-    if (any(lessThan(p, vec3(0))) || any(greaterThanEqual(p, N))) return false;
-    ivec3 c = ivec3(p);
+    if (any(lessThan(p, uLow)) || any(greaterThanEqual(p, uHigh))) return false;
+    ivec3 c = ringed(ivec3(floor(p)));
     float size;
     if (texelFetch(uSixteen, c >> 4, 0).r == 0.) size = 16.;
     else if (texelFetch(uFour, c >> 2, 0).r == 0.) size = 4.;
     else {
       m = int(texelFetch(uCells, c, 0).r * 255. + .5);
-      if (m != 0 && (m != 5 || wet)) { hit = t; at = c; return true; }
+      if (m != 0 && (m != 5 || wet)) { hit = t; at = ivec3(floor(p)); return true; }
       size = 1.;
     }
     vec3 lo = floor(p / size) * size;
@@ -428,9 +446,9 @@ float shade(vec3 p, vec3 n){
 }
 /** How much sky a place sees, from how full its surroundings are. */
 float room(vec3 p, vec3 n){
-  float a = texture(uFour, (p + n * 2.4) / N).r;
-  float b = texture(uFour, (p + n * 6. + vec3(0, 2, 0)) / N).r;
-  float c = texture(uSixteen, (p + n * 11. + vec3(0, 8, 0)) / N).r;
+  float a = soft(uFour, p + n * 2.4, 2.);
+  float b = soft(uFour, p + n * 6. + vec3(0, 2, 0), 2.);
+  float c = soft(uSixteen, p + n * 11. + vec3(0, 8, 0), 8.);
   return clamp(1.15 - a * .5 - b * .4 - c * .45, .12, 1.);
 }
 
@@ -442,7 +460,7 @@ vec3 skylight(float up){
 }
 /** All the lamps around, and your own headlights. o: how much sky there is. */
 vec3 lamps(vec3 p, vec3 n, float o){
-  float g = texture(uGlow, (p + n * 1.5) / N).r;
+  float g = soft(uGlow, p + n * 1.5, 2.);
   // Right next to it the eye gets used to it.
   g *= g; g = g * 4.6 / (1. + 1.9 * g);
   vec3 c = vec3(1., .62, .27) * g * uLit * max(uNight, clamp(1.15 - o, 0., .5));
@@ -471,7 +489,7 @@ void main(){
 
   // Step up to the block, if we stand outside.
   vec3 inv = 1. / (abs(rd) + 1e-7) * sign(rd + 1e-9);
-  vec3 a = (vec3(0) - ro) * inv, z = (N - ro) * inv;
+  vec3 a = (uLow - ro) * inv, z = (uHigh - ro) * inv;
   vec3 lo = min(a, z), hi = max(a, z);
   float near = max(max(lo.x, max(lo.y, lo.z)), 0.);
   float end = min(hi.x, min(hi.y, hi.z));
@@ -557,7 +575,7 @@ void main(){
     vec3 p = ro + rd * t;
     // A ray that slipped in along an edge still belongs to the floor.
     if (n.y == 0. && !cut) {
-      ivec3 beside = c + ivec3(n);
+      ivec3 beside = ringed(c + ivec3(n));
       if (texelFetch(uFour, beside >> 2, 0).r > 0. && texelFetch(uCells, beside, 0).r > .003) n = vec3(0, 1, 0);
     }
     vec3 base = stuff(m, vec3(c), n, p, t);
@@ -580,7 +598,7 @@ void main(){
         vec3 r2 = reflect(rd, n);
         float fr = .25 + .75 * pow(1. - max(dot(-rd, n), 0.), 4.);
         col = mix(col, sky(vec3(r2.x, abs(r2.y), r2.z)) * (.35 + .65 * room(q, n)), fr);
-        if (hash(vec3(c / 3)) > .8 - .3 * uNight) col += vec3(.8, .42, .14) * .4 * uLit;
+        if (hash(floor((vec3(c) + uHome) / 3.)) > .8 - .3 * uNight) col += vec3(.8, .42, .14) * .4 * uLit;
       }
     }
     dist = t;
@@ -588,8 +606,8 @@ void main(){
     // Nothing in the way: the country goes on, field after field.
     float k = (uPlain - ro.y) / rd.y;
     vec3 p = ro + rd * k;
-    if (any(lessThan(p.xz, vec2(0.))) || any(greaterThan(p.xz, N.xz))) {
-      col = fields(p.xz, k) * (sunlight() * SUN.y + skylight(1.));
+    if (any(lessThan(p.xz, uLow.xz)) || any(greaterThan(p.xz, uHigh.xz))) {
+      col = fields(p.xz + uHome.xz, k) * (sunlight() * SUN.y + skylight(1.));
       dist = k;
       float haze = 1. - exp(-pow(max(k - 120., 0.) * .00125, 1.2));
       col = mix(col, sky(normalize(vec3(rd.x, .045, rd.z))), haze);
@@ -610,7 +628,7 @@ void main(){
       col = mix(col, sky(vec3(r.x, abs(r.y), r.z)), fr * .85);
       col += vec3(1., .8, .55) * pow(max(dot(r, SUN), 0.), 220.) * s * mix(3., .5, uNight);
       // The lamps on the bank swim in the water.
-      float g = texture(uGlow, (p + vec3(r.x * 9., 5., r.z * 9.)) / N).r;
+      float g = soft(uGlow, p + vec3(r.x * 9., 5., r.z * 9.), 2.);
       col += vec3(1., .6, .25) * g * g * 1.4 * uLit * uNight;
     }
     dist = tw;
@@ -672,6 +690,8 @@ export interface View {
   beam: [number, number, number, number];
   /** How high the country beyond the edge lies, or 0 if there is none. */
   plain: number;
+  /** How far this land is from the corner of the world. */
+  home?: [x: number, z: number];
   /** A ring road: middle, half its size, and how round its corners are. */
   ring?: Bend;
   /** The same for the railway. */
@@ -743,12 +763,9 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
     const how = soft ? gl.LINEAR : gl.NEAREST;
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, how);
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, how);
-    for (const side of [
-      gl.TEXTURE_WRAP_S,
-      gl.TEXTURE_WRAP_T,
-      gl.TEXTURE_WRAP_R,
-    ])
-      gl.texParameteri(gl.TEXTURE_3D, side, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.REPEAT);
   };
   texture(0, NX, NY, NZ, false);
   // One row for every thing and every part of it, four numbers in each field.
@@ -777,7 +794,6 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
   const shines = new Uint8Array(fx * fy * fz);
   const sum4 = new Float32Array(fx * fy * fz);
   const glow = new Uint8Array(fx * fy * fz);
-  let shone = false;
   /** Lights that are not made of cells. */
   const more = new Map<number, number>();
   const FAR = 5;
@@ -796,15 +812,28 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
   SHINE[PANES] = 2;
   for (let m = STONE + 1 + WINDOW; m <= STONE + WINDOW * 2; m++) SHINE[m] = 1;
 
+  /** As far as the land is unpacked, in blocks of four, seen from a block. */
+  const reach = (x: number, from: number, to: number, n: number) => {
+    const here = (((x - from / 4) % n) + n) % n;
+    return [-here, (to - from) / 4 - here];
+  };
   function shine(x: number, y: number, z: number, now: number) {
     const i = x + fx * (y + fy * z);
     const more = now - shines[i];
     if (!more) return;
     shines[i] = now;
-    shone = true;
+    const [a0, a1] = reach(x, earth.x0, earth.x1, fx);
+    const [c0, c1] = reach(z, earth.z0, earth.z1, fz);
+    // The land may end here. In a ring there is light on the other side, too.
+    const ends = !earth.beyond;
     for (const [a, b, c, k] of FALL) {
-      const [p, q, r] = [x + a, y + b, z + c];
-      if (p < 0 || q < 0 || r < 0 || p >= fx || q >= fy || r >= fz) continue;
+      const q = y + b;
+      if (q < 0 || q >= fy) continue;
+      if (ends && (a < a0 || a >= a1 || c < c0 || c >= c1)) continue;
+      const p = (x + a + fx) % fx;
+      const r = (z + c + fz) % fz;
+      if (r < glowFrom) glowFrom = r;
+      if (r > glowTo) glowTo = r;
       const j = p + fx * (q + fy * r);
       sum4[j] += more * k;
       glow[j] = 255 * (1 - Math.exp(-Math.max(0, sum4[j]) / 62));
@@ -836,6 +865,8 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
           n += four[x * 4 + a + fx * (y * 4 + b + fy * (z * 4 + c))];
     sixteen[x + sx * (y + sy * z)] = n && Math.max(1, n >> 6);
   }
+  /** The first and the last row of lamplight that changed. */
+  let [glowFrom, glowTo] = [fz, -1];
   function send(
     unit: number,
     data: Uint8Array,
@@ -845,6 +876,8 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
     y: number,
     z: number,
     size: number,
+    tall = size,
+    wide = size,
   ) {
     gl!.activeTexture(gl!.TEXTURE0 + unit);
     gl!.pixelStorei(gl!.UNPACK_ROW_LENGTH, w);
@@ -855,8 +888,8 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       x,
       y,
       z,
-      size,
-      size,
+      wide,
+      tall,
       size,
       gl!.RED,
       gl!.UNSIGNED_BYTE,
@@ -889,17 +922,35 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
     );
   }
 
+  /** The lamplight, as far as any of it changed. */
+  function sendGlow() {
+    if (glowTo >= glowFrom)
+      send(4, glow, fx, fy, 0, 0, glowFrom, glowTo - glowFrom + 1, fy, fx);
+    [glowFrom, glowTo] = [fz, -1];
+  }
+  /** A whole piece of land came in, from the ground to the sky. */
+  function welcome(id: number) {
+    const x = id % PX;
+    const z = Math.floor(id / PX);
+    send(0, earth.cells, NX, NY, x * P, 0, z * P, P, NY);
+    for (let c = 0; c < P / 4; c++)
+      for (let b = 0; b < fy; b++)
+        for (let a = 0; a < P / 4; a++)
+          count((x * P) / 4 + a, b, (z * P) / 4 + c);
+    send(1, four, fx, fy, (x * P) / 4, 0, (z * P) / 4, P / 4, fy);
+    for (let b = 0; b < sy; b++) sum(x, b, z);
+    send(2, sixteen, sx, sy, x, 0, z, 1, sy);
+  }
+
   /** Sends what changed. A landslide may take a few pictures to arrive. */
   function refresh() {
-    const { dirty } = earth;
-    if (!dirty.size) {
-      // A lantern went on, and no stone has moved.
-      if (shone) whole(4, glow, fx, fy, fz);
-      shone = false;
-      return;
-    }
-    if (dirty.size > 2500) {
+    const { dirty, came } = earth;
+    if (dirty.size > 2500 || came.size > 300) {
       dirty.clear();
+      came.clear();
+      shines.fill(0);
+      sum4.fill(0);
+      glow.fill(0);
       for (let z = 0; z < fz; z++)
         for (let y = 0; y < fy; y++)
           for (let x = 0; x < fx; x++) count(x, y, z);
@@ -909,9 +960,13 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       whole(1, four, fx, fy, fz);
       whole(2, sixteen, sx, sy, sz);
       whole(4, glow, fx, fy, fz);
-      shone = false;
+      [glowFrom, glowTo] = [fz, -1];
       return;
     }
+    came.forEach(welcome);
+    came.clear();
+    // A lantern may go on without any stone moving.
+    if (!dirty.size) return sendGlow();
     const big = new Set<number>();
     let n = 0;
     dirty.forEach((id) => {
@@ -930,8 +985,7 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       sum(id % sx, Math.floor(id / sx) % sy, Math.floor(id / (sx * sy))),
     );
     whole(2, sixteen, sx, sy, sz);
-    if (shone) whole(4, glow, fx, fy, fz);
-    shone = false;
+    sendGlow();
   }
 
   /** Packs the crowd. What doesn't fit any more stays at home. */
@@ -1049,6 +1103,9 @@ export function createLight(canvas: HTMLCanvasElement, earth: Earth) {
       gl.uniform1f(u("uNight"), v.night);
       gl.uniform1f(u("uLit"), v.lit);
       gl.uniform1f(u("uPlain"), v.plain);
+      gl.uniform3f(u("uLow"), earth.x0, 0, earth.z0);
+      gl.uniform3f(u("uHigh"), earth.x1, NY, earth.z1);
+      gl.uniform3f(u("uHome"), v.home?.[0] ?? 0, 0, v.home?.[1] ?? 0);
       const none: Bend = [0, 0, 0, 0, 0];
       const [ring, rail] = [v.ring ?? none, v.rail ?? none];
       gl.uniform4f(u("uRing"), ring[0], ring[1], ring[2], ring[3]);

@@ -175,7 +175,8 @@ export function ride(
     const [a, b] = path.slice(-2);
     let next = onward(e, a, b);
     // The land ends here, the line doesn't.
-    if (!next && t.kind === "local" && (b[0] >= NX - 1 || b[2] >= NZ - 1))
+    const edge = !e.beyond && (b[0] >= NX - 1 || b[2] >= NZ - 1);
+    if (!next && t.kind === "local" && edge)
       if (b[0] < NX + length(t) + 30)
         next = [b[0] + (b[0] - a[0]), b[1], b[2] + (b[2] - a[2])];
     if (!next) break;
@@ -187,7 +188,8 @@ export function ride(
     const c = path[Math.floor(t.at) + i];
     if (!c) break;
     // Out there, behind the edge, nobody has built anything.
-    const wall = c[0] < NX && c[2] < NZ && e.solid(c[0], c[1] + 1, c[2]);
+    const here = !!e.beyond || (c[0] < NX && c[2] < NZ);
+    const wall = here && e.solid(c[0], c[1] + 1, c[2]);
     if (wall || blocked(c[0], c[1], c[2])) {
       free = Math.max(0, i - 2);
       break;
@@ -248,10 +250,15 @@ const PAINT = [
 ];
 
 /** What it looks like, one list for every part. */
-export function wagons(t: Train, night = 0): Array<{ far: Deck; b: Box[] }> {
+export function wagons(
+  t: Train,
+  night = 0,
+  open = false,
+): Array<{ far: Deck; b: Box[] }> {
   return decks(t).flatMap((d, i) => {
     // Whatever left the land is out of sight.
-    if (d.x > NX - 1 || d.z > NZ - 1 || d.x < 1 || d.z < 1) return [];
+    if (!open && (d.x > NX - 1 || d.z > NZ - 1 || d.x < 1 || d.z < 1))
+      return [];
     const b: Box[] = [];
     const [s, c] = [Math.sin(d.yaw), Math.cos(d.yaw)];
     const add = (

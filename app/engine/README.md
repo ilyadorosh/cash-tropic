@@ -50,6 +50,7 @@ requestAnimationFrame(function draw(ms) {
 | File          | What it does                                                      |
 | ------------- | ----------------------------------------------------------------- |
 | `matter.ts`   | The cells: sand slides, water flows, a wall without support falls |
+| `roam.ts`     | A land without an end: packed, and only what is near is unpacked  |
 | `light.ts`    | The shader: sun, night, lamps, glass, and things that move        |
 | `machines.ts` | Walking, car, drone, excavator, dozer, borer, lifter, rover       |
 | `balls.ts`    | Round things: they roll, bounce and can be pushed                 |
@@ -72,6 +73,23 @@ its colour, and how much it glows. If its third size is 0 it is a ball, and if i
 is less than 0 it is a wheel with that many grooves. `boxes()` in `machines.ts`
 has examples of all of them.
 
+## A land without an end
+
+The cells lie in a ring. When you go on, the next row of pieces is unpacked into
+the place of the one behind you, a few of them in every picture, and nothing in
+the memory or on the graphics card ever grows.
+
+```js
+const roam = createRoam(earth, world, { high: 40, earth: SOIL, grass: GRASS });
+roam.open({ x: 0, z: 0 }, me.x, me.z);
+// In every picture:
+roam.follow(me.x, me.z);
+```
+
+`world` has every piece of 16 by 16 cells, packed with `pack`. A piece that
+nobody has made yet is null, and you see a meadow there until it comes. Whatever
+somebody digs is handed back to it before it gets forgotten.
+
 ## A new land in this game
 
 One file. It says how the ground is shaped, where things have names, and what
@@ -80,6 +98,6 @@ what a land can bring along.
 
 ## Limits
 
-- There is one size of world, 576 × 96 × 464 cells, about 26 MB. It is a constant
-  in `matter.ts`.
+- So much is unpacked at once: 576 × 96 × 464 cells, about 26 MB. It is a constant
+  in `matter.ts`. The world around it can be as large as you like, see below.
 - It needs WebGL 2.
