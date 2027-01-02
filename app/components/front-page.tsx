@@ -27,6 +27,7 @@ const KaivosLauncher = dynamic(() => import("@/app/kaivos/KaivosGame"), {
 const NAV_LINKS: { label: string; href: string }[] = [
   { label: "🏝️ The Island", href: "/world" },
   { label: "🥣 Soup", href: "/soup" },
+  { label: "💗 One number", href: "/t" },
   { label: "💬 Chat", href: Path.Chat },
   { label: "📄 CV", href: "/cv" },
   { label: "🎨 CSS tricks", href: "/css" },

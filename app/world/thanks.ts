@@ -72,6 +72,31 @@ export const CREDITS: { title: string; who: Credit[] }[] = [
     ],
   },
   {
+    title: "One number",
+    who: [
+      {
+        name: "Philippe de La Hire, Johann Castillon",
+        gave: "The heart that a rolling coin draws, and its name",
+      },
+      {
+        name: "Simon Plouffe",
+        gave: "Times tables as threads in a circle",
+      },
+      {
+        name: "Helmut Vogel",
+        gave: "A whole sunflower out of one angle",
+      },
+      {
+        name: "Ralph Merkle",
+        gave: "A tree of hashes: one number that vouches for all",
+      },
+      {
+        name: "Rudolf Bayer, Leonidas Guibas, Robert Sedgewick",
+        gave: "Trees that stay flat, in red and black",
+      },
+    ],
+  },
+  {
     title: "Learning machines",
     who: [
       {
@@ -90,6 +115,11 @@ export const CREDITS: { title: string; who: Credit[] }[] = [
       {
         name: "George Karniadakis and co-authors",
         gave: "Networks that know physics",
+      },
+      {
+        name: "Jon Como",
+        gave: "INTER-NET, 2017: a network you can touch while it learns",
+        url: "https://github.com/JonComo/INTER-NET",
       },
     ],
   },

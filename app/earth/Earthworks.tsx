@@ -137,6 +137,7 @@ function address(id: Trip["id"]) {
 const PAGES: Array<[icon: string, name: string, what: string, to: string]> = [
   ["❤️", "Act in Love", "Where all of this begins", "/"],
   ["🥣", "Soup", "Five plants, a pot, and what a cell needs", "/soup"],
+  ["💗", "One number", "A coin rolls around a coin, and draws a heart", "/t"],
   ["🦎", "Gecko", "It grows back when you hurt it", "/nca/player"],
   ["🏝️", "Island", "Everything here as a place", "/world"],
 ];

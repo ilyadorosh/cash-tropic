@@ -1175,6 +1175,9 @@ export default function LoveUniverse({ letters, children }: Props) {
             >
               🏝️ Island
             </Link>
+            <Link href="/t" className={`${styles.chip} ${styles.chipExtra}`}>
+              💗 One number
+            </Link>
             <Link href="/cv" className={`${styles.chip} ${styles.chipExtra}`}>
               📄 CV
             </Link>
