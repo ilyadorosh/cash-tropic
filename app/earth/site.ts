@@ -3750,7 +3750,10 @@ export function createSite(
      * picture. Gives back what shows a figure, or null on a friend's land.
      */
     wheel(step: (dt: number) => void) {
-      if (role === "guest") return null;
+      if (role === "guest") {
+        tell.say("This is your friend's land. Your own wheel turns at home.");
+        return null;
+      }
       if (me !== walker) sit(walker);
       held.clear();
       stick.x = stick.y = 0;
