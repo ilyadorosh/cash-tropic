@@ -154,6 +154,11 @@ vec2 along(int m, vec3 at, vec2 f){
     on[i] = cell(c + ivec3(W[i].x, 0, W[i].y)) == m || cell(c + ivec3(W[i].x, 1, W[i].y)) == m || cell(c + ivec3(W[i].x, -1, W[i].y)) == m;
     if (on[i]) n++;
   }
+  // The end of a dash goes on the way its middle does, or it would be a hook.
+  if (m == 30 && n == 1) for (int i = 0; i < 4; i++) for (int j = 1; j < 4; j += 2) {
+    ivec2 w = W[i] + W[(i + j) % 4];
+    if (n == 1 && on[i] && cell(c + ivec3(w.x, 0, w.y)) == m) { on[(i + j + 2) % 4] = true; n = 2; }
+  }
   vec2 q = f - .5, best = vec2(9.);
   for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) {
     if (n > 1 && !(on[i] && on[j])) continue;

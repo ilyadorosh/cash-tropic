@@ -231,7 +231,7 @@ export function createNet() {
   /** Where you could get onto a street. The nearest one may lead nowhere. */
   function beginnings(x: number, z: number): Array<[Path, number]> {
     const best = new Map<Path, { s: number; far: number }>();
-    for (const most of [50, 100]) {
+    for (const most of [50, 100, 300, 900]) {
       each(x - most, z - most, x + most, z + most, (k) =>
         squares.get(k)?.forEach(([p, i]) => {
           if (p.kind === "bahn") return;

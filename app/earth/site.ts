@@ -22,6 +22,7 @@ import * as map from "./city";
 import { iconOf, type Place as Building } from "./houses";
 import { CARS } from "./works";
 import { createGlobe, type Here } from "./globe";
+import { createCourse } from "./course";
 import { createNet, within as inCity } from "./streets";
 import { createTraffic, type Driver, sails, villages } from "./traffic";
 import { createHill } from "./hill";
@@ -467,7 +468,9 @@ export function createSite(
   const globe = createGlobe(e);
   /** Its streets, and who is on them. */
   const net = createNet();
+  const course = createCourse(net);
   let mapped = -1;
+  let mappedAt = 0;
   const VILLAGE = villages();
   const traffic = createTraffic(
     e,
@@ -2964,6 +2967,7 @@ export function createSite(
     globe.follow(mid.x, mid.z, some, count % 10 ? null : ahead);
     if (globe.on && globe.news !== mapped) {
       mapped = globe.news;
+      mappedAt = clock;
       net.sync(globe.streets());
     }
     if (e.came.size > 300) chart.whole();
@@ -3000,6 +3004,32 @@ export function createSite(
   }
 
   /** Keeps the way to the light up to date, a little in every frame. */
+  /** In memory, and not only just. */
+  const ready = (x: number, z: number) =>
+    x > e.x0 + 6 && x < e.x1 - 6 && z > e.z0 + 6 && z < e.z1 - 6;
+  /** Somewhere in between that you can look for already. */
+  let via: { for: string; id: string; x: number; z: number } | null = null;
+  function halfway(id: string, x: number, z: number) {
+    const far = (a: { x: number; z: number }, bx: number, bz: number) =>
+      Math.hypot(a.x - bx, a.z - bz);
+    if (via?.for === id && far(via, me.x, me.z) > 14 && ready(via.x, via.z))
+      return via;
+    const all = land.stops
+      .filter((s) => ready(s.x, s.z) && far(s, me.x, me.z) > 16)
+      .filter((s) => far(s, x, z) < far(me, x, z) - 20)
+      .sort((a, b) => far(a, x, z) - far(b, x, z));
+    return (via = all[0] ? { for: id, ...all[0] } : null);
+  }
+  /** Where to look on a road: not at the bumper, but where it goes. */
+  function onRoad() {
+    const k = Math.min(trail.length - 1, me.kind === "car" ? 14 : 8);
+    if (k < 2) return null;
+    return Math.atan2(trail[k][0] - me.x, trail[k][2] - me.z);
+  }
+  /**
+   * The way to your goal. Far away it goes by road, and only the first and the
+   * last bit of it is looked for cell by cell.
+   */
   function guide() {
     const aim = aimed();
     if (
@@ -3012,7 +3042,54 @@ export function createSite(
       lead = null;
       return;
     }
-    const old = routeTo && routeTo.to !== aim.id;
+    const [gx, gz] = aim.at;
+    let to = { id: aim.id, x: gx, z: gz, under: aim.under };
+    const inTown = local(gx, gz) && local(me.x, me.z);
+    const close = ready(gx, gz) && Math.hypot(gx - me.x, gz - me.z) < 90;
+    beaconAt = ready(gx, gz) ? e.top(gx, gz, aim.under) : FLAT;
+    if (!inTown && !close) {
+      const o = globe.corner();
+      const [x, z] = [me.x + o.x, me.z + o.z];
+      const more = course.at < mappedAt && clock - course.at > 2;
+      if (course.to !== aim.id || more || course.follow(x, z, clock)) {
+        course.plan(aim.id, x, z, gx + o.x, gz + o.z, clock);
+        course.follow(x, z, clock);
+      }
+      if (course.on) {
+        if (count % 5) return;
+        routeTo = null;
+        let y = me.y;
+        trail = course.ahead(me.kind === "car" ? 80 : 46).map((p) => {
+          const [a, c] = [p.x - o.x, p.z - o.z];
+          y = e.top(Math.floor(a), Math.floor(c), y + 3);
+          return [a, y, c];
+        });
+        lead = onRoad();
+        return;
+      }
+      const { k, last, ...next } = course.next;
+      if (!last)
+        to = {
+          id: `${aim.id} by ${k}`,
+          x: next.x - o.x,
+          z: next.z - o.z,
+          under: undefined,
+        };
+    } else if (course.to) course.clear();
+    if (!ready(to.x, to.z)) {
+      const by = halfway(to.id, to.x, to.z);
+      if (!by) {
+        trail = [];
+        lead = null;
+        return;
+      }
+      to = { id: `${to.id} over ${by.id}`, x: by.x, z: by.z, under: undefined };
+      to.under = roof(to.x, to.z);
+    }
+    const old = routeTo && routeTo.to !== to.id;
+    // You are about to leave the part of the land that it has looked at.
+    const thin =
+      routeTo && clock - routeTo.at > 2 && route.rim(me.x, me.z) < 20;
     // Somebody may have built a house in the middle of the street.
     const stale =
       routeTo &&
@@ -3023,11 +3100,9 @@ export function createSite(
         const t = e.top(x, z, y + 2);
         return Math.abs(t - y) < 2 && !e.solid(x, t + 1, z);
       });
-    if (!routeTo || old || stale) {
-      const [x, z] = aim.at;
-      beaconAt = e.top(x, z, aim.under);
-      route.aim(x, beaconAt, z);
-      routeTo = { to: aim.id, at: clock, changes: e.changes };
+    if (!routeTo || old || stale || thin) {
+      route.aim(to.x, e.top(to.x, to.z, to.under), to.z);
+      routeTo = { to: to.id, at: clock, changes: e.changes };
     }
     route.work(1.2, me.x, me.z);
     if (count % 5) return;
@@ -3987,7 +4062,12 @@ export function createSite(
       pen.drawImage(chart.canvas, 0, 0);
       const aim = aimed();
       // All of the way, as far as it is known by now.
-      const all = trail.length ? route.path(me.x, me.z, 1600) : [];
+      const o = globe.corner();
+      const all: Array<readonly [number, number, number]> = course.on
+        ? course.rest().map((p) => [p.x - o.x, FLAT, p.z - o.z])
+        : trail.length
+          ? route.path(me.x, me.z, 1600)
+          : [];
       if (aim && all.length) {
         pen.beginPath();
         pen.moveTo(me.x, me.z);
@@ -4183,6 +4263,9 @@ export function createSite(
       onto,
       globe,
       net,
+      chart,
+      course,
+      trail,
       traffic,
       meter,
     }),

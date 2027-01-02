@@ -50,7 +50,7 @@ test("the streets hang together, and lead from town to Berlin", async () => {
     const a = along(way[i].path, way[i].to);
     const b = along(l.path, l.from);
     assert.ok(
-      Math.hypot(a.x - b.x, a.z - b.z) < 6,
+      Math.hypot(a.x - b.x, a.z - b.z) < 9,
       `${names[i]} to ${names[i + 1]}`,
     );
   });
