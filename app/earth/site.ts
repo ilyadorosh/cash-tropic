@@ -2959,7 +2959,7 @@ export function createSite(
     const h = canvas.clientHeight;
     if (!w || !h) return;
     const most = w * h * Math.min(1.5, devicePixelRatio || 1) ** 2;
-    if (!area) area = touch ? 190_000 : 420_000;
+    if (!area) area = remembered() || (touch ? 190_000 : 420_000);
     area = clamp(area, 45_000, most);
     const s = Math.sqrt(area / (w * h));
     const nw = Math.max(1, Math.round(w * s));
@@ -2972,6 +2972,16 @@ export function createSite(
 
   /** Where the time of a picture goes: all of it, and four parts of ours. */
   const meter = { ms: [16, 0, 0, 0, 0], slow: 0, all: 0 };
+  /** So many pixels were fine on this screen the last time. */
+  function remembered() {
+    try {
+      return Number(localStorage.getItem("earth-pixels")) || 0;
+    } catch {
+      return 0;
+    }
+  }
+  /** The last four pictures, to see at once when a screen is far too slow. */
+  const lately = [0, 0, 0, 0];
   function beat(now: number) {
     frame = requestAnimationFrame(beat);
     try {
@@ -2981,6 +2991,7 @@ export function createSite(
       return tell.broken(error instanceof Error ? error.message : "");
     }
     const dt = Math.min(0.1, (now - last) / 1000);
+    lately[count % 4] = (now - last) / 1000;
     last = now;
     if (between) return;
     const t0 = performance.now();
@@ -2991,6 +3002,15 @@ export function createSite(
     const t1 = performance.now();
     // The screen says how many pixels it can take.
     slow += (dt - slow) * 0.08;
+    const least = Math.min(...lately);
+    if (least > 0.05 && !fixed && !document.hidden) {
+      // All four were slow. Not step by step, then, but to where it belongs.
+      area *= clamp(0.02 / least, 0.12, 0.7);
+      growAt = clock + 2;
+      slow = 0.017;
+      lately.fill(0);
+      fit();
+    }
     if (++count % 20 === 0 && !fixed) {
       if (slow > 0.022) {
         area *= 0.8;
@@ -3047,6 +3067,12 @@ export function createSite(
     meter.all++;
     const last4 = [dt * 1000, t1 - t0, t2 - t1, t3 - t2, t4 - t3];
     last4.forEach((ms, k) => (meter.ms[k] += (ms - meter.ms[k]) * 0.06));
+    if (count % 300 === 0 && !fixed)
+      try {
+        localStorage.setItem("earth-pixels", String(Math.round(area)));
+      } catch {
+        // Then it finds out again the next time.
+      }
     if (clock - savedAt > 8) void save();
     if (land.id === "city" && map.shared() && clock > askAt && !saving) {
       askAt = clock + 20;
@@ -3506,6 +3532,7 @@ export function createSite(
       last = performance.now();
     }
   }
+  let landing: { x: number; z: number } | null = null;
   async function ground() {
     closed = false;
     tell.kept("");
@@ -3513,7 +3540,12 @@ export function createSite(
     let kept: (Left & { moved?: boolean }) | null = null;
     if (h) {
       const here = await globe.left(h);
-      const { x, z } = here?.me ?? land.begin;
+      const o = globe.corner(h);
+      // A link leads straight there, and not by way of where you were.
+      const { x, z } = landing
+        ? { x: landing.x - o.x, z: landing.z - o.z }
+        : (here?.me ?? land.begin);
+      landing = null;
       if (!gone) await globe.open(h, x, z);
       e.load = clamp(here?.load ?? 0, 0, HOLD);
       kept = here;
@@ -3684,7 +3716,8 @@ export function createSite(
   }, 1000);
 
   return {
-    async open(at?: Trip["id"]) {
+    async open(at?: Trip["id"], to?: { x: number; z: number }) {
+      landing = to ?? null;
       let id: string | null = at ?? null;
       try {
         id ??= localStorage.getItem("earth-trip");
@@ -4125,6 +4158,19 @@ export function createSite(
       const g = gates.find((q) => q.id === to.id);
       if (g) put2(g.out);
       else if (!this.travel(to.id)) put2(kerbside(to));
+      goal();
+    },
+    /**
+     * Straight to a place in the world, counted from its corner: to this very
+     * spot, or to the street in front of it.
+     */
+    async visitSpot(x: number, z: number, exact: boolean) {
+      const o = globe.corner();
+      const to = { x: x - o.x, z: z - o.z };
+      if (!globe.knows(to.x, to.z)) await fetched(to.x, to.z);
+      if (gone) return;
+      net.sync(globe.streets());
+      put2(exact ? { ...to, yaw: look.yaw } : kerbside(to));
       goal();
     },
     /** That one next, from whichever story in this place. You go there. */

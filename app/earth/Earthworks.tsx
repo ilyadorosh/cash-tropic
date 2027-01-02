@@ -51,6 +51,7 @@ import {
   type Site,
   type Talk,
 } from "./site";
+import { linkTo, placeOf } from "./places";
 import { askTilt, compass, listen } from "../engine/tilt";
 import { setSound, SOUND, sound } from "./voices";
 import { wearing } from "../looks/Looks";
@@ -363,7 +364,8 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     const asked = new URLSearchParams(location.search);
     const own = asked.get("city");
     const code = nameFrom(asked.get("repo") ?? "");
-    const at = own ? "city" : code ? "repo" : asked.get("at");
+    const to = placeOf(asked.get("to") ?? "");
+    const at = own ? "city" : code ? "repo" : to ? "town" : asked.get("at");
     if (code) askFor(code, asked.get("in") ?? "");
     if (own) visit(own);
     const trip = TRIPS.find(
@@ -372,39 +374,50 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
         t.levels.some((l) => l.id === at) ||
         LANDS[t.land].stops.some((q) => q.id === at),
     );
-    void s.open(at === "credits" ? "town" : trip?.id).then((k) => {
-      if (!k) return;
-      setKind(k);
-      setReady(true);
-      try {
-        // Whoever has been here before can't know that there is more now. But
-        // whoever came for one place wants to see that place.
-        if (!at && localStorage.getItem("earth-new") !== "field") {
-          if (localStorage["earth-can"])
-            setSaid(
-              "New: 🥕 vegetables as tall as houses, on the map at the river.",
-            );
-          localStorage.setItem("earth-new", "field");
+    void s
+      .open(at === "credits" ? "town" : trip?.id, to ?? undefined)
+      .then((k) => {
+        if (!k) return;
+        setKind(k);
+        setReady(true);
+        try {
+          // Whoever has been here before can't know that there is more now. But
+          // whoever came for one place wants to see that place.
+          if (!at && localStorage.getItem("earth-new") !== "field") {
+            if (localStorage["earth-can"])
+              setSaid(
+                "New: 🥕 vegetables as tall as houses, on the map at the river.",
+              );
+            localStorage.setItem("earth-new", "field");
+          }
+        } catch {
+          // Then they find it on their own.
         }
-      } catch {
-        // Then they find it on their own.
-      }
-      if (at === "credits") {
-        s.fly(true);
-        setCredits(true);
-        // Afterwards a reload brings you to the city, not to the cinema.
-        history.replaceState(null, "", "/game?mode=earth");
-      }
-      if (!at || !trip) return;
-      if (trip.levels.some((l) => l.id === at)) s.start(at);
-      else s.travel(at);
-      setKind(s.mode() ?? "foot");
-      const file = trip.id === "repo" && asked.get("file");
-      if (trip.id === "repo" && trouble()) show("repo");
-      else if (file && s.travel(file)) setDoor(file);
-      else if (file) setSaid(`${nameOf(file)} isn't in here any more.`);
-      address(trip.id);
-    });
+        if (at === "credits") {
+          s.fly(true);
+          setCredits(true);
+          // Afterwards a reload brings you to the city, not to the cinema.
+          history.replaceState(null, "", "/game?mode=earth");
+        }
+        if (to) {
+          address("town");
+          const exact = /^-?\d/.test(to.id);
+          void s.visitSpot(to.x, to.z, exact).then(() => {
+            setKind(s.mode() ?? "foot");
+            if (!exact) setSaid(`📍 ${to.name}`);
+          });
+          return;
+        }
+        if (!at || !trip) return;
+        if (trip.levels.some((l) => l.id === at)) s.start(at);
+        else s.travel(at);
+        setKind(s.mode() ?? "foot");
+        const file = trip.id === "repo" && asked.get("file");
+        if (trip.id === "repo" && trouble()) show("repo");
+        else if (file && s.travel(file)) setDoor(file);
+        else if (file) setSaid(`${nameOf(file)} isn't in here any more.`);
+        address(trip.id);
+      });
     const letGo = createFingers(
       canvas.current!,
       ring.current!,
@@ -931,11 +944,21 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   };
   const act = foot ? facts.near : kind === "drone" ? "Land" : "Get out";
   const copyLink = async () => {
-    const stop = site.current!.nearest();
-    const url = `${location.origin}/game?mode=earth&at=${stop.id}`;
+    const s = site.current!;
+    const [stop, me, o] = [s.nearest(), s.spot(), s.corner()];
+    // In the open world this very spot, and elsewhere the nearest stop.
+    const here = s.world()
+      ? {
+          name: "where you stand",
+          to: linkTo({
+            id: `${Math.round(me.x + o.x)},${Math.round(me.z + o.z)}`,
+          }),
+        }
+      : { name: stop.name, to: `/game?mode=earth&at=${stop.id}` };
+    const url = location.origin + here.to;
     try {
       await navigator.clipboard.writeText(url);
-      setSaid(`Copied: a link straight to ${stop.name}.`);
+      setSaid(`Copied: a link straight to ${here.name}.`);
     } catch {
       setSaid(url);
     }
