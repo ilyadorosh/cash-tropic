@@ -284,6 +284,10 @@ const works: Land = {
       ["Das Schiff bringt Erz.", "The ship brings ore."],
       ["Morgen habe ich frei.", "Tomorrow I have the day off."],
     ],
+    ouch: [
+      ["Zum Glück habe ich einen Helm.", "Luckily I have a helmet."],
+      ["Augen auf, hier fahren Züge!", "Eyes open, trains run here!"],
+    ],
     near: [
       {
         x: FURNACE.x + 40,

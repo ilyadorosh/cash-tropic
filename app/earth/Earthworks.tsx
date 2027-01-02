@@ -49,6 +49,7 @@ import {
   type Talk,
 } from "./site";
 import { askTilt, compass, listen } from "../engine/tilt";
+import { setSound, SOUND, sound } from "./voices";
 import { wearing } from "../looks/Looks";
 import styles from "./earth.module.scss";
 
@@ -165,6 +166,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
   const [chat, setChat] = useState<Chat | null>(null);
   /** The door where you knocked: a file, if the city is made of files. */
   const [door, setDoor] = useState("");
+  const [voice, setVoice] = useState(0);
   const [plan, setPlan] = useState<Talk | null>(null);
   const [goal, setGoal] = useState<Goal>({
     level: null,
@@ -280,6 +282,7 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
     setLook(wearing());
     try {
       setSeen(Number(localStorage.getItem(SEEN_AT) ?? 1));
+      setVoice(sound());
       setLog(JSON.parse(localStorage.getItem(LOG_AT) ?? "[]"));
       const was = JSON.parse(localStorage.getItem(DECK_AT) ?? "{}");
       if (Array.isArray(was.rest)) {
@@ -976,6 +979,16 @@ export default function Earthworks({ worlds = [] }: { worlds?: World[] }) {
           },
         ]
       : []),
+    {
+      icon: ["🗣️", "💬", "🤫"][voice],
+      name: `Voices: ${SOUND[voice].toLowerCase()}`,
+      what: "",
+      go() {
+        const next = (voice + 1) % SOUND.length;
+        setVoice(next);
+        setSound(next);
+      },
+    },
     {
       icon: "📍",
       name: "Link to this place",

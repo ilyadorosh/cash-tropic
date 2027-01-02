@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Grip } from "./build";
 import { WISHES } from "./plan";
 import { type Chat, cubic, type Reading, type Site, type Talk } from "./site";
+import { aloud } from "./voices";
 import styles from "./earth.module.scss";
 
 /** Everything that opens comes from below, and the world moves out of its way. */
@@ -89,13 +90,6 @@ export function Agree({ plan, drop }: { plan: Talk; drop(): void }) {
   );
 }
 
-function aloud(text: string) {
-  speechSynthesis.cancel();
-  const words = new SpeechSynthesisUtterance(text);
-  words.lang = "de-DE";
-  words.rate = 0.85;
-  speechSynthesis.speak(words);
-}
 export function Listen({ text }: { text: string }) {
   if (!("speechSynthesis" in window)) return null;
   return (

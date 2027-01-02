@@ -2,6 +2,8 @@ import { createFlight } from "./flight";
 import { PIECES } from "./pieces";
 import { BED } from "./campus";
 import { bell } from "../engine/bell";
+import { buzz } from "../engine/fingers";
+import { speak } from "./voices";
 import { createBuild, type Grip } from "./build";
 import * as map from "./city";
 import { iconOf, type Place as Building } from "./houses";
@@ -90,6 +92,7 @@ import {
 import { createChart } from "../engine/map";
 import type { Sign } from "./signs";
 import {
+  bump,
   FELL,
   type Line as LineOf,
   locals,
@@ -1144,6 +1147,20 @@ export function createSite(
     publish();
   }
 
+  /** Whoever says something near you is heard, from where they are. */
+  function overhear() {
+    people.forEach((p, i) => {
+      if (!p.shout || p.until < clock || p.heard === p.shout) return;
+      p.heard = p.shout;
+      const dx = p.m.x - me.x;
+      const dz = p.m.z - me.z;
+      const far = Math.hypot(dx, dz);
+      if (far > 26) return;
+      const right = dz * Math.sin(look.yaw) - dx * Math.cos(look.yaw);
+      speak(p.shout[0], i, 1 / (1 + far / 7), (right / Math.max(3, far)) * 0.7);
+    });
+  }
+
   /** Changes over, and looks the same way as before. */
   function sit(m: Machine) {
     if (m === me) return;
@@ -1186,6 +1203,8 @@ export function createSite(
         STEP,
       );
     stroll(people, e, me, clock, STEP);
+    if (bump(people, me, clock, night)) buzz(12);
+    overhear();
     if (role !== "guest") {
       const watched = (m: Machine) => hill.near(m.x, m.z);
       if (!home()) hill.rest();

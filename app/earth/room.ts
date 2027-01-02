@@ -1294,6 +1294,10 @@ export const VOICES_HERE: Voices = {
     ["Zuerst das Minus, dann das Plus.", "First the minus, then the plus."],
     ["Ich wohne unter dem Regal.", "I live below the shelf."],
   ],
+  ouch: [
+    ["He, ich bin auch nur so klein!", "Hey, I'm only this small, too!"],
+    ["Pass auf, der Lötkolben ist heiß!", "Mind the soldering iron, it's hot!"],
+  ],
   near: [
     {
       x: 240,

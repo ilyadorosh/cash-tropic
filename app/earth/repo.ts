@@ -999,6 +999,11 @@ export const land: Land = {
       ["Hier war gestern noch nichts.", "Yesterday there was nothing here."],
     ],
     near: [],
+    ouch: [
+      ["Merge-Konflikt!", "Merge conflict!"],
+      ["Ich glaube, das war ein Bug.", "I think that was a bug."],
+      ["Erst fragen, dann schieben.", "Ask first, then push."],
+    ],
   },
   far: G,
   ...places(),

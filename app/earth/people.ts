@@ -18,10 +18,17 @@ export interface Person {
   /** A word they call out, and until when. */
   shout?: Line;
   until: number;
+  /** What you have heard of it already. */
+  heard?: Line;
   /** The way to a meeting, and how close to come. */
   goal?: { ways: Ways; near: number };
   /** Until when they jump for joy. */
   glad?: number;
+  /** You ran into them: where they step to, and until when. */
+  aside?: { x: number; z: number; until: number };
+  /** How often you did, and when it was the last time. */
+  bumps?: number;
+  bumped?: number;
   /** What people talk about where they live. */
   says?: Voices;
   /** From the map in the database: they stay where you put them. */
@@ -31,7 +38,16 @@ export interface Person {
 /** What is said anywhere in a land, and what near a certain place. */
 export interface Voices {
   any: Line[];
-  near: Array<{ x: number; z: number; r: number; lines: Line[] }>;
+  near: Place[];
+  /** When you run into somebody. */
+  ouch?: Line[];
+}
+interface Place {
+  x: number;
+  z: number;
+  r: number;
+  lines: Line[];
+  ouch?: Line;
 }
 export type Line = readonly [german: string, english: string];
 
@@ -75,10 +91,11 @@ const ANY: Line[] = [
   ["Ich gehe zu Fuß.", "I go on foot."],
   ["Heute ist das Licht schön.", "The light is beautiful today."],
 ];
-const NEAR: Array<{ x: number; z: number; r: number; lines: Line[] }> = [
+const NEAR: Place[] = [
   {
     ...CASTLE,
     r: 36,
+    ouch: ["Vorsicht, da geht es runter!", "Careful, it's a long way down!"],
     lines: [
       ["Von oben siehst du alles.", "From up there you see everything."],
       ["Die Burg steht auf einem Felsen.", "The castle stands on a rock."],
@@ -88,6 +105,7 @@ const NEAR: Array<{ x: number; z: number; r: number; lines: Line[] }> = [
   {
     ...MARKET,
     r: 32,
+    ouch: ["Meine Äpfel!", "My apples!"],
     lines: [
       ["Das Wasser im Brunnen ist kalt.", "The water in the fountain is cold."],
       ["Drei Äpfel, bitte.", "Three apples, please."],
@@ -101,6 +119,7 @@ const NEAR: Array<{ x: number; z: number; r: number; lines: Line[] }> = [
     x: 506,
     z: 356,
     r: 60,
+    ouch: ["In Fürth geht man rechts.", "In Fürth we walk on the right."],
     lines: [
       ["Fürth ist nicht Nürnberg!", "Fürth is not Nuremberg!"],
       [
@@ -118,6 +137,7 @@ const NEAR: Array<{ x: number; z: number; r: number; lines: Line[] }> = [
     x: MUSEUM.x + 14,
     z: MUSEUM.z + 16,
     r: 24,
+    ouch: ["Ich bin kein Ausstellungsstück!", "I am not an exhibit!"],
     lines: [
       ["Der Eintritt ist frei.", "Admission is free."],
       ["Bitte nicht anfassen! Ach, doch.", "Please don't touch! Oh, go on."],
@@ -130,6 +150,7 @@ const NEAR: Array<{ x: number; z: number; r: number; lines: Line[] }> = [
     x: (CAMPUS.x0 + CAMPUS.x1) / 2,
     z: 390,
     r: 130,
+    ouch: ["Ich muss zur Vorlesung!", "I have to get to my lecture!"],
     lines: [
       ["Ich studiere Informatik.", "I study computer science."],
       ["Morgen habe ich eine Prüfung.", "I have an exam tomorrow."],
@@ -156,6 +177,30 @@ const CAREFUL: Line[] = [
   ["Vorsicht!", "Careful!"],
   ["Langsam, bitte!", "Slowly, please!"],
 ];
+/** You run into somebody. The second time it gets personal. */
+const OUCH: Line[][] = [
+  [
+    ["Hoppla!", "Whoops!"],
+    ["Oh, Entschuldigung!", "Oh, sorry!"],
+    ["Langsam, langsam!", "Slowly, slowly!"],
+    ["Autsch, mein Fuß!", "Ouch, my foot!"],
+    ["Nichts passiert.", "No harm done."],
+    ["Tanzen wir?", "Shall we dance?"],
+  ],
+  [
+    ["Schon wieder du!", "You again!"],
+    ["Augen auf!", "Keep your eyes open!"],
+    ["Links ist auch noch Platz.", "There is room on the left, too."],
+    ["Jetzt kennen wir uns aber.", "Well, now we know each other."],
+  ],
+  [
+    ["Willst du mir etwas sagen?", "Do you want to tell me something?"],
+    ["Ich hole gleich den Bagger.", "I'll get the excavator in a minute."],
+    ["Soll ich dir den Weg zeigen?", "Shall I show you the way?"],
+    ["Gut, ich gehe ja schon.", "All right, I'm going."],
+  ],
+];
+const DARK: Line = ["Ich sehe dich kaum!", "I can hardly see you!"];
 
 const WAYS = [
   [0, 1],
@@ -272,7 +317,9 @@ export function stroll(
     let go: [number, number] = [0, 0];
     let jump = false;
     const wide = you.kind === "wheel" ? 16 : 7;
-    if (
+    const back = !!p.aside && p.aside.until > time;
+    if (back) go = [p.aside!.x, p.aside!.z];
+    else if (
       heavy &&
       far < wide &&
       Math.abs(you.speed) > 4 &&
@@ -307,7 +354,55 @@ export function stroll(
       go = [ax * 0.32, az * 0.32];
     }
     run(m, e, { ...QUIET, go, jump }, dt);
+    // One step back, and they look at who it was.
+    if (back) m.yaw = Math.atan2(-dx, -dz);
   }
+}
+
+/** How close two people can be before they touch. */
+const TOUCH = 1.3;
+let said = 0;
+/**
+ * You walk into somebody: they step aside and say what they think of that.
+ * Says who it was.
+ */
+export function bump(
+  people: Person[],
+  you: Machine,
+  time: number,
+  night: number,
+): Person | null {
+  if (you.kind !== "foot" || you.speed < 1) return null;
+  for (const p of people) {
+    const dx = p.m.x - you.x;
+    const dz = p.m.z - you.z;
+    const far = Math.hypot(dx, dz);
+    if (far > TOUCH || Math.abs(p.m.y - you.y) > 1.6) continue;
+    // Walking past somebody, or away, is not running into them.
+    if (Math.sin(you.turn) * dx + Math.cos(you.turn) * dz < far * 0.35)
+      continue;
+    // Out of the way, to the side where they already are.
+    const a = Math.atan2(dx, dz) + wrap(Math.atan2(dx, dz) - you.turn) * 0.8;
+    p.aside = { x: Math.sin(a), z: Math.cos(a), until: time + 0.45 };
+    if (p.bumped !== undefined && time - p.bumped < 1.6) continue;
+    p.bumps = time - (p.bumped ?? -99) > 60 ? 1 : (p.bumps ?? 0) + 1;
+    p.bumped = time;
+    const place = (p.says?.near ?? NEAR).find(
+      (q) => Math.hypot(q.x - p.m.x, q.z - p.m.z) < q.r,
+    );
+    const lines =
+      p.bumps > 1
+        ? OUCH[Math.min(p.bumps, OUCH.length) - 1]
+        : [
+            ...(place?.ouch ? [place.ouch] : []),
+            ...(p.says?.ouch ?? []),
+            ...(night > 0.6 ? [DARK] : []),
+            ...OUCH[0],
+          ];
+    say(p, lines[said++ % lines.length], time, 2.8);
+    return p;
+  }
+  return null;
 }
 
 export function say(p: Person, line: Line, time: number, long = 4) {

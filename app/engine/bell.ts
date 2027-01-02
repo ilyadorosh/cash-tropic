@@ -1,4 +1,14 @@
 let air: AudioContext | null = null;
+/** Where all sounds go. It wakes up with the first tap, and not before. */
+export function ear() {
+  try {
+    air ??= new AudioContext();
+    if (air.state !== "running") void air.resume();
+    return air;
+  } catch {
+    return null;
+  }
+}
 
 /** A bell, out of nothing but five tones that fade. Only after a tap. */
 export function bell(low: number, loud = 0.1, after = 0) {
