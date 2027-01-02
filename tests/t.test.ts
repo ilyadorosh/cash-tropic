@@ -301,7 +301,8 @@ test("it runs by itself, from one figure to the next, until you take over", () =
 });
 
 test("every leaf keeps what lies in it", () => {
-  const play = createPlay({ change() {}, click() {}, stop() {} }, 5);
+  const play = createPlay({ change() {}, click() {}, stop() {} });
+  play.open(5);
   const turn = (k: number, clicks: number) => {
     play.take(k);
     play.click(clicks);

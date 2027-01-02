@@ -30,11 +30,8 @@ export function drawn(t: number, k: number) {
   return (4 * (k + 1) * (arcs * 2 + 1 - Math.cos((k * rest) / 2))) / k;
 }
 
-const known = new Map<number, Float32Array>();
-/** For every place on the ground: when the arm passes it, or never. */
-export function passes(k: number) {
-  const before = known.get(k);
-  if (before) return before;
+/** For every place in this list (x, z, x, z …): when the arm passes it, or never. */
+export function passedBy(places: ArrayLike<number>, k: number) {
   const STEPS = 2048;
   const turn = (x: number, z: number) => (Math.atan2(x, -z) + TAU) % TAU;
   const ways: Array<[turn: number, far: number]> = [];
@@ -42,9 +39,9 @@ export function passes(k: number) {
     const [x, z] = pen((i / STEPS) * TAU, k);
     ways.push([i === STEPS ? TAU : i ? turn(x, z) : 0, Math.hypot(x, z)]);
   }
-  const when = new Float32Array(MANY).fill(Infinity);
-  for (let i = 0; i < MANY; i++) {
-    const [x, z] = [GRID[i * 2], GRID[i * 2 + 1]];
+  const when = new Float32Array(places.length / 2).fill(Infinity);
+  for (let i = 0; i < when.length; i++) {
+    const [x, z] = [places[i * 2], places[i * 2 + 1]];
     const at = turn(x, z);
     let lo = 0;
     let hi = STEPS;
@@ -57,8 +54,13 @@ export function passes(k: number) {
     const far = ways[lo][1] + (ways[hi][1] - ways[lo][1]) * part;
     if (Math.hypot(x, z) < far) when[i] = ((lo + part) / STEPS) * TAU;
   }
-  known.set(k, when);
   return when;
+}
+const known = new Map<number, Float32Array>();
+/** The same for all the stones. */
+export function passes(k: number) {
+  if (!known.has(k)) known.set(k, passedBy(GRID, k));
+  return known.get(k)!;
 }
 
 /** The second way: points on a circle, and a thread from each i to k times i. */

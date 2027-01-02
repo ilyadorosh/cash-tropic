@@ -195,147 +195,6 @@
   pointer-events: none;
 }
 
-.figures {
-  display: flex;
-  margin-bottom: 12px;
-
-  button {
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 34px;
-    font-size: 19px;
-    opacity: 0.5;
-    transition:
-      transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1),
-      opacity 0.2s;
-
-    &[aria-current] {
-      opacity: 1;
-      transform: scale(1.3);
-    }
-  }
-}
-
-.wheel {
-  position: relative;
-  width: 172px;
-  height: 172px;
-  border-radius: 50%;
-  background: var(--paper);
-  box-shadow: var(--lift);
-  cursor: grab;
-  touch-action: none;
-
-  &:active {
-    cursor: grabbing;
-  }
-
-  /* Sixty fine lines, like around a lens. */
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 4px;
-    border-radius: 50%;
-    background: repeating-conic-gradient(
-      from -0.5deg,
-      var(--ink) 0 1deg,
-      transparent 0 6deg
-    );
-    opacity: 0.28;
-    mask: radial-gradient(
-      closest-side,
-      transparent calc(100% - 4.5px),
-      #000 calc(100% - 4px)
-    );
-  }
-
-  > i {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-
-    &::before {
-      content: "";
-      position: absolute;
-      top: 2px;
-      left: 50%;
-      width: 8px;
-      height: 8px;
-      margin-left: -4px;
-      border-radius: 50%;
-      background: var(--coral);
-      box-shadow: 0 0 0 2px var(--paper);
-    }
-  }
-
-  button {
-    position: absolute;
-    display: grid;
-    place-items: center;
-    width: 54px;
-    height: 42px;
-    color: var(--soft);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-  }
-
-  svg {
-    height: 10px;
-    fill: currentcolor;
-  }
-
-  [data-does="side"] {
-    top: 11px;
-    left: calc(50% - 27px);
-  }
-
-  [data-does="play"] {
-    bottom: 11px;
-    left: calc(50% - 27px);
-  }
-
-  [data-does="back"] {
-    top: calc(50% - 21px);
-    left: 6px;
-  }
-
-  [data-does="next"] {
-    top: calc(50% - 21px);
-    right: 6px;
-  }
-
-  [data-does="take"] {
-    inset: 53px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    width: auto;
-    height: auto;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background: var(--page);
-    color: var(--ink);
-    letter-spacing: 0;
-    line-height: 1.1;
-    text-transform: none;
-
-    small {
-      color: var(--soft);
-      font-size: 10px;
-      font-weight: 500;
-    }
-
-    b {
-      font-size: 16px;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-  }
-}
-
 /* A wide screen has the wheel next to the figure. */
 @media (min-aspect-ratio: 1 / 1) {
   .head {
@@ -356,18 +215,10 @@
     padding: 12px 24px;
     transform: none;
   }
-
-  .figures button {
-    width: 36px;
-  }
 }
 @media (min-aspect-ratio: 1 / 1) and (max-height: 460px) {
   .foot {
     width: 300px;
-  }
-
-  .wheel {
-    transform: scale(0.9);
   }
 
   .says {
@@ -392,11 +243,5 @@
   .head h1,
   .comes {
     font-size: 15px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .figures button {
-    transition: none;
   }
 }

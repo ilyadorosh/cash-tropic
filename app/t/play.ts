@@ -1,7 +1,9 @@
-import { FIGURES } from "./figures";
+import { type Figure, FIGURES } from "./figures";
 import type { Stage } from "./stage";
 import { createWheel } from "./wheel";
 
+/** Where it can be seen. */
+export type Screen = Pick<Stage, "show" | "tilt" | "wake" | "tilted">;
 /** How long it waits where it stops by itself, in seconds. */
 const LOOK = 1.5;
 const END = 3.2;
@@ -20,19 +22,22 @@ export function createPlay(
     /** It is at a nice number, or it can't go on. */
     stop(): void;
   },
-  first = 0,
+  figures: Figure[] = FIGURES,
+  /** As you left it. Then it waits for you, and doesn't run by itself. */
+  from?: { at: number; values: number[] },
 ) {
-  const values = FIGURES.map((f) => f.knobs.map((k) => k.start));
-  let stage: Stage | null = null;
-  let at = first;
+  const values = figures.map((f) => f.knobs.map((k) => k.start));
+  let stage: Screen | null = null;
+  let at = from?.at ?? 0;
+  if (from) values[at] = from.values;
   let held = 0;
-  let runs = true;
+  let runs = !from;
   /** So long it still waits, and if it looks at the end already. */
   let rest = END;
   let last = false;
-  const figure = () => FIGURES[at];
+  const figure = () => figures[at];
   const knob = () => figure().knobs[held];
-  let wheel = createWheel(knob());
+  let wheel = createWheel(knob(), values[at][0]);
   let clicked = wheel.value;
 
   /** Only a thumb wants to hold on somewhere. */
@@ -59,7 +64,7 @@ export function createPlay(
     clicked = Math.floor(wheel.value / knob().step + 1e-6);
   }
   function open(n: number, fresh: boolean) {
-    at = (n + FIGURES.length) % FIGURES.length;
+    at = (n + figures.length) % figures.length;
     if (fresh) values[at] = figure().knobs.map((k) => k.start);
     values[at] = figure().turned?.(values[at], 0) ?? values[at];
     grab(0);
@@ -97,6 +102,7 @@ export function createPlay(
   let go = 0;
 
   return {
+    figures,
     get figure() {
       return figure();
     },
@@ -119,7 +125,7 @@ export function createPlay(
     get mark() {
       return (now() - knob().from) / knob().round;
     },
-    on(s: Stage) {
+    on(s: Screen) {
       stage = s;
       s.tilt(figure().tilt);
       show();
@@ -179,7 +185,7 @@ export function createPlay(
     /** Only for tests: a figure with these numbers. */
     jump(id: string, v: number[], deg?: number) {
       open(
-        FIGURES.findIndex((f) => f.id === id),
+        figures.findIndex((f) => f.id === id),
         true,
       );
       runs = false;
