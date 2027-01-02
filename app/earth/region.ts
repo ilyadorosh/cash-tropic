@@ -200,7 +200,8 @@ export function createRegion(e: Earth, chart: Chart, globe: Globe, net: Net) {
         return;
       let one = ready.get(name);
       if (one?.[0] !== photo) ready.set(name, (one = [photo, develop(photo)]));
-      pen.drawImage(one[1], x, z, NX, NZ);
+      // A hair larger, so that nothing shines through between two of them.
+      pen.drawImage(one[1], x, z, NX + 0.7 / k, NZ + 0.7 / k);
     });
   }
   /** From far away you would lose the big roads on a photo. */
